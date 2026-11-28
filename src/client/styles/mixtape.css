@@ -1385,6 +1385,54 @@ dialog.sheet--cases[open] {
 	color: var(--ink-2);
 }
 
+/* The shelf page (/sender): one case per card, the inserted one held in ink. */
+.tapecard {
+	border: 2px solid var(--line);
+	border-radius: var(--r);
+	background: var(--paper);
+	box-shadow: none;
+}
+
+.tapecard--in {
+	border-color: var(--line);
+	box-shadow: 0 0 0 2px var(--line);
+}
+
+.tapecard__name {
+	font-family: var(--marker);
+	font-weight: 400;
+	letter-spacing: 0;
+}
+
+.tapecard__in {
+	border: 2px solid var(--line);
+	background: var(--ink);
+	color: var(--paper);
+}
+
+/* Segmented choices (Mehr, Kassette): the chosen one is the held key. */
+.segmented__row,
+.segmented--mix {
+	border: 2px solid var(--line);
+	border-radius: var(--pill);
+	background: var(--paper);
+}
+
+.segmented__opt > span {
+	border-radius: var(--pill);
+}
+
+.segmented__opt input:checked + span {
+	background: var(--ink);
+	color: var(--paper);
+	box-shadow: none;
+	font-weight: 800;
+}
+
+.meter > span {
+	background: var(--ink);
+}
+
 /* ------------------------------------------------------------ desktop */
 
 @media (min-width: 960px) {
