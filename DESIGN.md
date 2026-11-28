@@ -217,6 +217,17 @@ components:
 
 # Design System: true-shuffle
 
+> **1.4 "Walkman" supersedes the look below (2026-11-28).** The deck is now a
+> portable cassette player that keeps its colours by day and night: midnight
+> anodised body (`--body`), chrome keys, one orange play key, a cream label
+> window with song, saved place and state right above the keys. The page is
+> paper by day and deep space by night; a 70s three-colour stripe (orange,
+> mustard, teal) marks the rail and headings; silkscreen text is Martian Mono.
+> Tokens and components: `src/client/styles/walkman.css` (loaded last).
+> Direction, screens and gates: `docs/design/WALKMAN-1.4.md`. The token list
+> in the front matter and the sections below still describe 1.3 and are kept
+> as history until the next full design-doc pass.
+
 ## Overview
 
 **Creative North Star: "The Mixtape on the Deck"**
