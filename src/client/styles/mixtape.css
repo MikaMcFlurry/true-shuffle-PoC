@@ -450,7 +450,7 @@ h3,
 .flash.flash--error {
 	border-color: var(--err);
 	background: var(--err);
-	color: #fff;
+	color: var(--paper);
 }
 
 .notice.notice--offline {
@@ -790,6 +790,12 @@ dialog.sheet {
 	font-weight: 700;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
+}
+
+.jcard__fresh:empty {
+	margin: 0;
+	padding: 0;
+	border: 0;
 }
 
 /* ---------------------------------------------------------------- song */
@@ -1485,6 +1491,10 @@ dialog.sheet--cases[open] {
 	font-weight: 800;
 }
 
+.mixscale .segmented__opt input:checked + span .mixscale__sub {
+	color: var(--paper);
+}
+
 .meter > span {
 	background: var(--ink);
 }
@@ -1552,7 +1562,9 @@ dialog.sheet--cases[open] {
 	.spine,
 	.spine-swap,
 	.tape-pick > button,
-	.transport-main {
+	.transport-main,
+	.switch,
+	.switch::after {
 		transition: none;
 	}
 }

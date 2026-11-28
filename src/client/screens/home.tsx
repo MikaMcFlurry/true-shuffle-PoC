@@ -324,6 +324,9 @@ export function Home({ state }: { state: AppState }) {
 	const sessionPlaying =
 		session?.status === "active" && (!!ownNow?.isPlaying || !!nativeController);
 	const playing = sessionPlaying && station?.id === session?.stationId;
+	/** Said as "still running" only on a current, confirmed look, never on an old snapshot. */
+	const stillRunning =
+		sessionPlaying && view.source !== "unavailable" && !view.awaitingObservation && !view.projected;
 	const expected = session
 		? {
 				sessionId: session.sessionId,
@@ -585,7 +588,7 @@ export function Home({ state }: { state: AppState }) {
 	// One plain sentence: what is true now and what the next step is.
 	const sentence =
 		startsOther && station && !command
-			? sessionPlaying
+			? stillRunning
 				? `${posterStation?.name ?? "Die vorige Kassette"} läuft noch. „Wiedergabe starten“ wechselt zu ${station.name}; deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
 				: `„Wiedergabe starten“ spielt ${station.name}. Deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
 			: command
@@ -689,7 +692,8 @@ export function Home({ state }: { state: AppState }) {
 	// One state class: a command's own state (wait/error) wins over the estimate's dotted square.
 	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}`;
 	/** The spine lamp says what really plays: the old tape still running, a failure, or the bay's reels. */
-	const lamp = line === "error" ? "error" : startsOther && sessionPlaying ? "running" : reels;
+	const lamp =
+		line === "error" ? "error" : startsOther && stillRunning && line === "ok" ? "running" : reels;
 
 	return (
 		<div class={stateClass}>
@@ -750,7 +754,7 @@ export function Home({ state }: { state: AppState }) {
 					) : (
 						<div class="jcard__empty">Leg eine Kassette ein</div>
 					)}
-					<p class="jcard__fresh" role="status" hidden={!fresh}>
+					<p class="jcard__fresh" role="status">
 						{fresh && inserted ? (
 							<>
 								<span class="sr-only">{inserted.name}: </span>Eingelegt · noch nicht gestartet
@@ -761,7 +765,7 @@ export function Home({ state }: { state: AppState }) {
 				{startsOther && posterStation ? (
 					<div class="jcard__from">
 						<p>
-							{sessionPlaying ? "Läuft noch:" : "Deine Stelle in"} {posterStation.name}
+							{stillRunning ? "Läuft noch:" : "Deine Stelle in"} {posterStation.name}
 						</p>
 						<button
 							type="button"
@@ -769,9 +773,16 @@ export function Home({ state }: { state: AppState }) {
 							onClick={() => {
 								setSelected(posterStation.id);
 								setConfirm(false);
+								// This button goes away with the switch: the focus moves on to the main key.
+								requestAnimationFrame(() =>
+									(mainKey.current && !mainKey.current.disabled
+										? mainKey.current
+										: swapKey.current
+									)?.focus(),
+								);
 							}}
 						>
-							{sessionPlaying ? "Zurück, Pause zeigen" : "Zurück zu dieser Kassette"}
+							{stillRunning ? "Zurück, Pause zeigen" : "Zurück zu dieser Kassette"}
 						</button>
 					</div>
 				) : null}

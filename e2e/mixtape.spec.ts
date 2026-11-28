@@ -104,7 +104,7 @@ test.describe("mixtape on a touch phone", () => {
 		await expect(page.locator(".jcard__spine .counter .sr-only")).toHaveText(
 			/^Lange Autofahrt: 0 von 600 Songs gehört$/,
 		);
-		await expect(page.locator(".jcard__from")).toHaveText("Deine Stelle in Indie & Gitarren");
+		await expect(page.locator(".jcard__from p")).toHaveText("Deine Stelle in Indie & Gitarren");
 		await expect(page.locator(".player-state__line")).toHaveText(
 			"„Wiedergabe starten“ spielt Lange Autofahrt. Deine Stelle in Indie & Gitarren bleibt gespeichert.",
 		);
@@ -232,8 +232,10 @@ test.describe("mixtape by keyboard", () => {
 		await expect(page.locator(".player-state__line")).toContainText(
 			"„Wiedergabe starten“ wechselt zu Indie & Gitarren",
 		);
-		await page.getByRole("button", { name: "Zurück, Pause zeigen" }).click();
+		await page.getByRole("button", { name: "Zurück, Pause zeigen" }).focus();
+		await page.keyboard.press("Enter");
 		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
 		await expect(page.locator(".jcard__from")).toHaveCount(0);
 		await fake("pause");
 	});

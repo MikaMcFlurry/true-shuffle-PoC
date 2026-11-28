@@ -29,7 +29,7 @@ export const RELEASE: Release = Object.freeze({
 	date: "2026-11-28",
 	changes: Object.freeze([
 		"Jetzt sieht aus wie die Hülle eines Mixtapes: oben der Rücken mit Zähler, darunter die Kassette, dein Song und die Tasten.",
-		"„Kassette wechseln“ steht oben auf dem Rücken: antippen, Kassette wählen, „Wiedergabe starten“. Jetzt musst du dafür nicht scrollen.",
+		"„Kassette wechseln“ steht oben auf dem Rücken: antippen, Kassette wählen, „Wiedergabe starten“ – auf Jetzt ohne zu scrollen.",
 		"Eine gewählte Kassette liegt sofort sichtbar im Fach, mit „Eingelegt · noch nicht gestartet“, bis du sie startest.",
 		"Ob es spielt, pausiert oder wartet, zeigt ein Quadrat plus Wort: gefüllt, leer, gestrichelt oder mit „!“.",
 	]),
