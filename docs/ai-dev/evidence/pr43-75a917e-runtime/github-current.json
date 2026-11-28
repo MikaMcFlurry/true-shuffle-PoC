@@ -1,0 +1,603 @@
+{
+  "inventory": [
+    {
+      "pr": 10,
+      "head": "75a917e546946821672f84a88db2e712ca098932",
+      "branch": "codex/implement-cloudflare-restart",
+      "base": "codex/cloudflare-restart-plan",
+      "base_sha": "5ffe99b929b6a8ddf93035370e156fe036fe6a83",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "fae647e28c023397ac4ed73ae72503a310ee2433"
+    },
+    {
+      "pr": 44,
+      "head": "d9bd0ac1811b873b01b33db1b2eaf448bf103efc",
+      "branch": "docs/1.4.0-live",
+      "base": "release/1.3.0",
+      "base_sha": "75a917e546946821672f84a88db2e712ca098932",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "6b1f16f97c288405cb6afa40b7d2d7c4528dac16"
+    },
+    {
+      "pr": 43,
+      "head": "1fe72326aae9a331c249e3955447cca9f0715877",
+      "branch": "feat/true-shuffle-mixtape-ux",
+      "base": "release/1.3.0",
+      "base_sha": "7c508712d8a0e6352e743fc85eea6a24aaebbd17",
+      "state": "closed",
+      "merged_at": "2026-11-28T14:50:35Z",
+      "merge_commit_sha": "75a917e546946821672f84a88db2e712ca098932"
+    },
+    {
+      "pr": 42,
+      "head": "d060f46a4e0a481236121836ffd207885d6f9c81",
+      "branch": "feat/true-shuffle-walkman-redesign",
+      "base": "release/1.3.0",
+      "base_sha": "7c508712d8a0e6352e743fc85eea6a24aaebbd17",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "e13b081d5a6a6d9faf550f793322e3bc58b9c023"
+    },
+    {
+      "pr": 41,
+      "head": "cdd8d7afc840d6ca29fbca0e1827e320efa5cc87",
+      "branch": "codex/review-1-3-2-c70e309",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "c70e309a2893891d918bd061e3165a4d19071d90",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "f87efb690dbb137146e0d314989dd6c2551053ee"
+    },
+    {
+      "pr": 40,
+      "head": "4aa2dfd1c9a8a3b50647dcca37b0ef75dc8cde81",
+      "branch": "docs/1.3.2-live",
+      "base": "release/1.3.0",
+      "base_sha": "c70e309a2893891d918bd061e3165a4d19071d90",
+      "state": "closed",
+      "merged_at": "2026-11-09T11:20:58Z",
+      "merge_commit_sha": "7c508712d8a0e6352e743fc85eea6a24aaebbd17"
+    },
+    {
+      "pr": 39,
+      "head": "a4a06d4fb5cc3b88692e45e3b95ff88df9f48f85",
+      "branch": "fix/1.3.2-review-blockers",
+      "base": "release/1.3.0",
+      "base_sha": "8c5243b9376c68e4ac3ad0d0678a47e647c139c8",
+      "state": "closed",
+      "merged_at": "2026-11-09T11:19:07Z",
+      "merge_commit_sha": "c70e309a2893891d918bd061e3165a4d19071d90"
+    },
+    {
+      "pr": 38,
+      "head": "b60978455d614c4d651b6032f831a93ebb426d37",
+      "branch": "codex/review-1-3-1-2c6118f",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "2c6118f69c7671ea9efe506377f28d5d0376737b",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "cc4fcf30b1050387c93fcbbf186b393954863a76"
+    },
+    {
+      "pr": 36,
+      "head": "99869b3f2d6e73fba7395022d847ab4474fad9b0",
+      "branch": "fix/1.3.0-pr35-blockers",
+      "base": "release/1.3.0",
+      "base_sha": "30795cb5e3ec61c8bbaaf9d75649e892b1b2807a",
+      "state": "closed",
+      "merged_at": "2026-11-08T16:14:50Z",
+      "merge_commit_sha": "2c6118f69c7671ea9efe506377f28d5d0376737b"
+    },
+    {
+      "pr": 37,
+      "head": "3b357631f479bcd15ce115a1da57849392ba10b7",
+      "branch": "docs/1.3.1-live",
+      "base": "release/1.3.0",
+      "base_sha": "2c6118f69c7671ea9efe506377f28d5d0376737b",
+      "state": "closed",
+      "merged_at": "2026-11-08T16:17:02Z",
+      "merge_commit_sha": "8c5243b9376c68e4ac3ad0d0678a47e647c139c8"
+    },
+    {
+      "pr": 32,
+      "head": "5cc1a74a66c73cbb4dfdf067adf1e9ae91dfb3fc",
+      "branch": "feat/1.3.0-p10-p14",
+      "base": "release/1.3.0",
+      "base_sha": "26371042b8d212adb921cf03cc173e8367c8baa3",
+      "state": "closed",
+      "merged_at": "2026-11-02T17:47:05Z",
+      "merge_commit_sha": "9341e0d3305778210adbf89e165ec3f66459a956"
+    },
+    {
+      "pr": 35,
+      "head": "684a6fd519ac3264bf42d2aaccd37912e09893be",
+      "branch": "codex/review-1-3-0-9341",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "9341e0d3305778210adbf89e165ec3f66459a956",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "58fe298d5e0cf2c865f286dfffc79f0fc9c5c880"
+    },
+    {
+      "pr": 34,
+      "head": "75ac1a97dd989759a9e0aa6284a768ae563e5f33",
+      "branch": "docs/1.3.0-live-fix",
+      "base": "release/1.3.0",
+      "base_sha": "ad66005a66d5a07ce9f0474c8208070299989c8e",
+      "state": "closed",
+      "merged_at": "2026-11-02T18:15:53Z",
+      "merge_commit_sha": "30795cb5e3ec61c8bbaaf9d75649e892b1b2807a"
+    },
+    {
+      "pr": 33,
+      "head": "6a9d9628dfa8e954de29446bfb846d7f39541a77",
+      "branch": "docs/1.3.0-live",
+      "base": "release/1.3.0",
+      "base_sha": "9341e0d3305778210adbf89e165ec3f66459a956",
+      "state": "closed",
+      "merged_at": "2026-11-02T18:14:52Z",
+      "merge_commit_sha": "ad66005a66d5a07ce9f0474c8208070299989c8e"
+    },
+    {
+      "pr": 30,
+      "head": "a858098dc278492870ad04699e9d5c33cb1c43a0",
+      "branch": "claude/history-personalization-playlist-counts",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "8d62138184be9397ea22d55170928a4edbbc0725",
+      "state": "closed",
+      "merged_at": "2026-11-02T17:47:16Z",
+      "merge_commit_sha": "a858098dc278492870ad04699e9d5c33cb1c43a0"
+    },
+    {
+      "pr": 31,
+      "head": "5349195ef0eaa62705e3bff384611578ac9866ca",
+      "branch": "feat/1.3.0-p1-do-reads",
+      "base": "release/1.3.0",
+      "base_sha": "b2aac5bd85bc9be16fcf13fe51adf80025bb9d19",
+      "state": "closed",
+      "merged_at": "2026-11-02T17:02:33Z",
+      "merge_commit_sha": "26371042b8d212adb921cf03cc173e8367c8baa3"
+    },
+    {
+      "pr": 14,
+      "head": "d7b4cb4ad23e10639107baaa438649b5b7e526f6",
+      "branch": "codex/four-design-review-evidence",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "e348e838f9526bc83b92070302ba15831a87d7b8",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "b7a646286c6ca59a45cba7df1c100b9e00295208"
+    },
+    {
+      "pr": 29,
+      "head": "27197dc5abbfdbb4fbd4d9ee6f874edb3becc6e6",
+      "branch": "claude/retest-probes",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "ac23aec48717ac22ef5348aeb04f6c042d091be2",
+      "state": "closed",
+      "merged_at": "2026-10-09T17:20:39Z",
+      "merge_commit_sha": "8d62138184be9397ea22d55170928a4edbbc0725"
+    },
+    {
+      "pr": 28,
+      "head": "78fcdf90425b5a800c18fb2dca0093a9436cc466",
+      "branch": "claude/overplayed",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "156ba06e232bd8f2f63335a19bea54c87d238f77",
+      "state": "closed",
+      "merged_at": "2026-10-09T16:18:06Z",
+      "merge_commit_sha": "ac23aec48717ac22ef5348aeb04f6c042d091be2"
+    },
+    {
+      "pr": 27,
+      "head": "1da5d55e49d67abd391ce17d0be27081c8a7d50b",
+      "branch": "claude/skip-openers",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "93241a7129e18689f5ea664bad5273f6613552a0",
+      "state": "closed",
+      "merged_at": "2026-10-09T15:32:08Z",
+      "merge_commit_sha": "156ba06e232bd8f2f63335a19bea54c87d238f77"
+    },
+    {
+      "pr": 26,
+      "head": "e94d9da9cca5799a546efa982531ca1c38f995cc",
+      "branch": "claude/profile-periods",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "d4fda283c59e1faba40f04153a9168cf48215aa7",
+      "state": "closed",
+      "merged_at": "2026-10-09T13:42:36Z",
+      "merge_commit_sha": "93241a7129e18689f5ea664bad5273f6613552a0"
+    },
+    {
+      "pr": 24,
+      "head": "148b08ba1a3af02683de259ca3d0dd61b36c5d59",
+      "branch": "claude/lane-proof",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "cee86fd0ad0b4ef45d862e0106de04ba6616f2af",
+      "state": "closed",
+      "merged_at": "2026-10-09T13:28:56Z",
+      "merge_commit_sha": "d0a597017b29f49928023e8ea8b9507f6217fad8"
+    },
+    {
+      "pr": 25,
+      "head": "bc645d263f39782e114e4024c280e56c815a1780",
+      "branch": "claude/resume-after-listed",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "cee86fd0ad0b4ef45d862e0106de04ba6616f2af",
+      "state": "closed",
+      "merged_at": "2026-10-09T13:29:02Z",
+      "merge_commit_sha": "d4fda283c59e1faba40f04153a9168cf48215aa7"
+    },
+    {
+      "pr": 23,
+      "head": "8921702e666d6da06d941364af5a219691057318",
+      "branch": "claude/genre-auth-lane-fix",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "bcb246371ba47546e16bbc466362fb21f6ff716d",
+      "state": "closed",
+      "merged_at": "2026-10-09T11:00:18Z",
+      "merge_commit_sha": "cee86fd0ad0b4ef45d862e0106de04ba6616f2af"
+    },
+    {
+      "pr": 22,
+      "head": "fd267446fddc556bc6254b146d6a224a13571e23",
+      "branch": "claude/listening-profile",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "e348e838f9526bc83b92070302ba15831a87d7b8",
+      "state": "closed",
+      "merged_at": "2026-10-09T09:29:30Z",
+      "merge_commit_sha": "bcb246371ba47546e16bbc466362fb21f6ff716d"
+    },
+    {
+      "pr": 20,
+      "head": "efee7e7c8a2fda0608cdc2f311f2b2fd5a87355e",
+      "branch": "claude/play-lane",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "e348e838f9526bc83b92070302ba15831a87d7b8",
+      "state": "closed",
+      "merged_at": "2026-10-09T09:29:08Z",
+      "merge_commit_sha": "04121bb7a5ebb6ec92b2d517e1eed85ddc6991e0"
+    },
+    {
+      "pr": 21,
+      "head": "728d276a614b4fd46640efb61aa9a0f25a2444b3",
+      "branch": "claude/guest-device",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "e348e838f9526bc83b92070302ba15831a87d7b8",
+      "state": "closed",
+      "merged_at": "2026-10-09T09:29:21Z",
+      "merge_commit_sha": "6d54ffd0d57c372b0b20dcbb9ea5f9f7f904bc15"
+    },
+    {
+      "pr": 19,
+      "head": "65c30a1db447542dc14f73a7f31b9eb4eb3b77c3",
+      "branch": "claude/mix-slider",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "e348e838f9526bc83b92070302ba15831a87d7b8",
+      "state": "closed",
+      "merged_at": "2026-10-09T09:28:55Z",
+      "merge_commit_sha": "c67b603d63c22499938d6545600d9527d271aba0"
+    },
+    {
+      "pr": 18,
+      "head": "4b0a2a21f64474416eaeda780e38b3c3585a2004",
+      "branch": "claude/tag-wording",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "97e6c0058f7885ad1e6e59e1d342b298d8e3c5d2",
+      "state": "closed",
+      "merged_at": "2026-10-08T21:10:46Z",
+      "merge_commit_sha": "e348e838f9526bc83b92070302ba15831a87d7b8"
+    },
+    {
+      "pr": 17,
+      "head": "74f3252536d5d353353aaa15130c3faca93ea46c",
+      "branch": "claude/resume-fix",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "5ea6f6d702487832b6c70157843c1bc7cbbbf67f",
+      "state": "closed",
+      "merged_at": "2026-10-08T16:57:16Z",
+      "merge_commit_sha": "9b73f07e8aaa61ef7b7f24c3e330b94c7d50033b"
+    },
+    {
+      "pr": 16,
+      "head": "ff1409c71d57d095a27bede954bb5d18780d73f1",
+      "branch": "claude/ux-rebuild",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "5ea6f6d702487832b6c70157843c1bc7cbbbf67f",
+      "state": "closed",
+      "merged_at": "2026-10-08T16:57:38Z",
+      "merge_commit_sha": "97e6c0058f7885ad1e6e59e1d342b298d8e3c5d2"
+    },
+    {
+      "pr": 15,
+      "head": "5ea6f6d702487832b6c70157843c1bc7cbbbf67f",
+      "branch": "claude/true-shuffle-queue-persistence-bx18fm",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "c05ae42216fd6d011d955e89de11198fef28b6e5",
+      "state": "closed",
+      "merged_at": "2026-10-08T10:37:18Z",
+      "merge_commit_sha": "5ea6f6d702487832b6c70157843c1bc7cbbbf67f"
+    },
+    {
+      "pr": 13,
+      "head": "54493f5cb934f7a29b4857d906c956ab4bf53776",
+      "branch": "codex/record-cloudflare-restoration",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "0d2799a1afa76a6c01c5b3e4c32258bd20682aa0",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": null
+    },
+    {
+      "pr": 12,
+      "head": "f7d95e5a1a3268f4a71356072e5ce1fede2e95af",
+      "branch": "codex/refused-start-recovery",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "b5a18561f8316ad83a2cfb09150fe7b3fb6b35ce",
+      "state": "closed",
+      "merged_at": "2026-10-01T14:23:30Z",
+      "merge_commit_sha": "4c15e21a94183712e4d4e0eee1c46287d4e7567c"
+    },
+    {
+      "pr": 11,
+      "head": "d4baa0e973423ba4f96208f09f19d26fbf94b20b",
+      "branch": "claude/true-shuffle-redesign",
+      "base": "codex/implement-cloudflare-restart",
+      "base_sha": "b5a18561f8316ad83a2cfb09150fe7b3fb6b35ce",
+      "state": "closed",
+      "merged_at": "2026-10-01T14:24:25Z",
+      "merge_commit_sha": "0cad1775b0c9d7e4723b3c864eb63b2b10a86580"
+    },
+    {
+      "pr": 8,
+      "head": "8e48cb7d4c315320a752016ed139f4b0ea2a0fc3",
+      "branch": "codex/cloudflare-persistent-queue",
+      "base": "claude/true-shuffle-spotify-95zw0m",
+      "base_sha": "c9bd08246487df1edcb5d19d39ec96c93f04fb9d",
+      "state": "closed",
+      "merged_at": null,
+      "merge_commit_sha": "fb21533a3831176ee7ba06cbdf0eb5c01cb87d81"
+    },
+    {
+      "pr": 9,
+      "head": "5ffe99b929b6a8ddf93035370e156fe036fe6a83",
+      "branch": "codex/cloudflare-restart-plan",
+      "base": "claude/true-shuffle-spotify-95zw0m",
+      "base_sha": "c9bd08246487df1edcb5d19d39ec96c93f04fb9d",
+      "state": "open",
+      "merged_at": null,
+      "merge_commit_sha": "6524a1f031f0ac46a4f0e0c0e3a959c3857d978c"
+    },
+    {
+      "pr": 7,
+      "head": "02f1b5d2d8b863be16a72ec4ece3e5dbd9790648",
+      "branch": "codex/persistent-queue-redesign",
+      "base": "main",
+      "base_sha": "db73bc522b847289405ce095a8ddc29080ebd0bd",
+      "state": "closed",
+      "merged_at": null,
+      "merge_commit_sha": "3bcbc4a03aadbd6ad2a8f8a51dea4db71dd64643"
+    },
+    {
+      "pr": 6,
+      "head": "4710cfa1c83757e37285430ddabbcb2cd8732d56",
+      "branch": "claude/true-shuffle-spotify-bugs-irputa",
+      "base": "main",
+      "base_sha": "b3c04240ccceebe05af0561000b40a4d3b5e524a",
+      "state": "closed",
+      "merged_at": "2026-08-02T09:11:38Z",
+      "merge_commit_sha": "db73bc522b847289405ce095a8ddc29080ebd0bd"
+    },
+    {
+      "pr": 5,
+      "head": "3082e1f993617d47d72f1d67da374685238c3da2",
+      "branch": "flyio-new-files",
+      "base": "main",
+      "base_sha": "24212ca83f877bed39063de5ec0498b3aee6f11a",
+      "state": "closed",
+      "merged_at": "2026-08-01T18:52:09Z",
+      "merge_commit_sha": "b3c04240ccceebe05af0561000b40a4d3b5e524a"
+    },
+    {
+      "pr": 4,
+      "head": "4dacb7148ee3c978d603d20bfd46cf962266e1cd",
+      "branch": "claude/true-shuffle-fable5-lead-928f25",
+      "base": "main",
+      "base_sha": "572c8822d0b75066542add3a1b6daffaf0f18eec",
+      "state": "closed",
+      "merged_at": "2026-08-01T18:46:28Z",
+      "merge_commit_sha": "d72b101fd0250540c195050fb9a6fd7817c2ab57"
+    },
+    {
+      "pr": 3,
+      "head": "019f29c34e976a01e825dd9aa077bb94fd0ce4de",
+      "branch": "claude/spotify-api-feb-2026-7toavt",
+      "base": "claude/true-shuffle-mvp-streaming-52jofw",
+      "base_sha": "4e8acf83079e88dbe277da8dfc68f08a7857ca51",
+      "state": "closed",
+      "merged_at": "2026-07-30T23:22:27Z",
+      "merge_commit_sha": "d626505ba63ab5a3a4d884b434bc32d58f9c0edc"
+    },
+    {
+      "pr": 2,
+      "head": "6b4138889aec0e788cf087f6497112a005f0410e",
+      "branch": "flyio-new-files",
+      "base": "claude/true-shuffle-mvp-streaming-52jofw",
+      "base_sha": "5f4a4076c491241a0abf98de8ddf1227978237e5",
+      "state": "closed",
+      "merged_at": "2026-07-30T22:12:59Z",
+      "merge_commit_sha": "4e8acf83079e88dbe277da8dfc68f08a7857ca51"
+    },
+    {
+      "pr": 1,
+      "head": "d0d3337f787f97bf543a1de09cfce5a318301427",
+      "branch": "claude/setup-true-shuffle-poc-uvmRb",
+      "base": "main",
+      "base_sha": "e848a4703d8836a2afb88c8dd8f477fb6cb625a9",
+      "state": "closed",
+      "merged_at": "2026-02-22T19:21:54Z",
+      "merge_commit_sha": "572c8822d0b75066542add3a1b6daffaf0f18eec"
+    }
+  ],
+  "related_comments": [
+    {
+      "pr": 44,
+      "comments": [
+        {
+          "id": 7241110536,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/44#issuecomment-7241110536",
+          "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null},\"security_review\":{\"commit_sha\":\"d9bd0ac1811b873b01b33db1b2eaf448bf103efc\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"completed\"}} -->\n<!-- codex-security-review:v1 {\"blockingSeverityThreshold\":\"P0\",\"headSha\":\"d9bd0ac1811b873b01b33db1b2eaf448bf103efc\",\"mergeGateEnabled\":false,\"pullRequestNumber\":44,\"repository\":\"MikaMcFlurry/true-shuffle-PoC\",\"status\":\"completed\"} -->\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 🔒 **Security Review** | ✅ **Completed** <relative-time datetime=\"2026-11-28T15:01:52.311343Z\">2026-11-28T15:01:52.311343Z</relative-time> | `d9bd0ac` | PR opened |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+          "user": {
+            "login": "chatgpt-codex-connector[bot]",
+            "name": "chatgpt-codex-connector[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/1144995?v=4",
+            "id": 199175422
+          },
+          "created_at": "2026-11-28T14:59:52Z",
+          "updated_at": "2026-11-28T15:01:53Z",
+          "path": null,
+          "line": null,
+          "review": null
+        },
+        {
+          "id": 7241151553,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/44#issuecomment-7241151553",
+          "body": "## 🚀 Deploying Preview to Cloudflare 🚀\n<!-- Preview URL -->\n\n<!-- Preview Deployments -->\n### Preview Deployments by commit\n\n<table>\n  <thead>\n    <tr>\n      <th align=\"left\">Status</th>\n      <th align=\"left\">Deployment URL</th>\n      <th align=\"left\">Commit</th>\n      <th align=\"left\">Updated (UTC)</th>\n      <th align=\"left\">See this deployment's details</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><ul><li><b>Build:</b> Failed ❌</li></ul><br/>\n        <a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/d5461c6b-34de-406d-9de3-666007831585\">View logs ↗</a></td>\n      <td></td>\n      <td>d9bd0ac</td>\n      <td>2026-11-28T14:59:47.917Z</td>\n      <td><a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/d5461c6b-34de-406d-9de3-666007831585\">View logs ↗</a></td>\n    </tr>\n  </tbody>\n</table>\n",
+          "user": {
+            "login": "cloudflare-workers-and-pages[bot]",
+            "name": "cloudflare-workers-and-pages[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/85455?v=4",
+            "id": 73139402
+          },
+          "created_at": "2026-11-28T15:02:26Z",
+          "updated_at": "2026-11-28T15:02:26Z",
+          "path": null,
+          "line": null,
+          "review": null
+        }
+      ]
+    },
+    {
+      "pr": 43,
+      "comments": [
+        {
+          "id": 7240797551,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/43#issuecomment-7240797551",
+          "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null},\"security_review\":{\"commit_sha\":\"1fe72326aae9a331c249e3955447cca9f0715877\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"completed\"}} -->\n<!-- codex-security-review:v1 {\"blockingSeverityThreshold\":\"P0\",\"headSha\":\"1fe72326aae9a331c249e3955447cca9f0715877\",\"mergeGateEnabled\":false,\"pullRequestNumber\":43,\"repository\":\"MikaMcFlurry/true-shuffle-PoC\",\"status\":\"completed\"} -->\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 🔒 **Security Review** | ✅ **Completed** <relative-time datetime=\"2026-11-28T14:40:13.030127Z\">2026-11-28T14:40:13.030127Z</relative-time> | `1fe7232` | PR opened |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+          "user": {
+            "login": "chatgpt-codex-connector[bot]",
+            "name": "chatgpt-codex-connector[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/1144995?v=4",
+            "id": 199175422
+          },
+          "created_at": "2026-11-28T14:36:35Z",
+          "updated_at": "2026-11-28T14:40:14Z",
+          "path": null,
+          "line": null,
+          "review": null
+        },
+        {
+          "id": 7240850242,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/43#issuecomment-7240850242",
+          "body": "## 🚀 Deploying Preview to Cloudflare 🚀\n<!-- Preview URL -->\n\n<!-- Preview Deployments -->\n### Preview Deployments by commit\n\n<table>\n  <thead>\n    <tr>\n      <th align=\"left\">Status</th>\n      <th align=\"left\">Deployment URL</th>\n      <th align=\"left\">Commit</th>\n      <th align=\"left\">Updated (UTC)</th>\n      <th align=\"left\">See this deployment's details</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><ul><li><b>Build:</b> Failed ❌</li></ul><br/>\n        <a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/1af6a500-17a6-45ac-9f6b-2c3efde46191\">View logs ↗</a></td>\n      <td></td>\n      <td>1fe7232</td>\n      <td>2026-11-28T14:36:17.613Z</td>\n      <td><a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/1af6a500-17a6-45ac-9f6b-2c3efde46191\">View logs ↗</a></td>\n    </tr>\n  </tbody>\n</table>\n",
+          "user": {
+            "login": "cloudflare-workers-and-pages[bot]",
+            "name": "cloudflare-workers-and-pages[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/85455?v=4",
+            "id": 73139402
+          },
+          "created_at": "2026-11-28T14:40:48Z",
+          "updated_at": "2026-11-28T14:40:48Z",
+          "path": null,
+          "line": null,
+          "review": null
+        }
+      ]
+    },
+    {
+      "pr": 42,
+      "comments": [
+        {
+          "id": 7236278842,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/42#issuecomment-7236278842",
+          "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null},\"security_review\":{\"commit_sha\":\"d060f46a4e0a481236121836ffd207885d6f9c81\",\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":\"completed\"}} -->\n<!-- codex-security-review:v1 {\"blockingSeverityThreshold\":\"P0\",\"headSha\":\"d060f46a4e0a481236121836ffd207885d6f9c81\",\"mergeGateEnabled\":false,\"pullRequestNumber\":42,\"repository\":\"MikaMcFlurry/true-shuffle-PoC\",\"status\":\"completed\"} -->\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 🔒 **Security Review** | ✅ **Completed** <relative-time datetime=\"2026-11-28T08:02:09.162138Z\">2026-11-28T08:02:09.162138Z</relative-time> | `d060f46` | PR opened |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>",
+          "user": {
+            "login": "chatgpt-codex-connector[bot]",
+            "name": "chatgpt-codex-connector[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/1144995?v=4",
+            "id": 199175422
+          },
+          "created_at": "2026-11-28T07:58:25Z",
+          "updated_at": "2026-11-28T08:02:10Z",
+          "path": null,
+          "line": null,
+          "review": null
+        },
+        {
+          "id": 7236279560,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/42#issuecomment-7236279560",
+          "body": "## 🚀 Deploying Preview to Cloudflare 🚀\n<!-- Preview URL -->\n\n<!-- Preview Deployments -->\n### Preview Deployments by commit\n\n<table>\n  <thead>\n    <tr>\n      <th align=\"left\">Status</th>\n      <th align=\"left\">Deployment URL</th>\n      <th align=\"left\">Commit</th>\n      <th align=\"left\">Updated (UTC)</th>\n      <th align=\"left\">See this deployment's details</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <td><ul><li><b>Build:</b> Failed ❌</li></ul><br/>\n        <a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/5d05a119-73d9-4673-88f7-61273aaced15\">View logs ↗</a></td>\n      <td></td>\n      <td>d060f46</td>\n      <td>2026-11-28T07:58:30.757Z</td>\n      <td><a href=\"https://dash.cloudflare.com/?to=/72c36b58b6a708fb6ddb61d30d2e2049/workers/services/view/true-shuffle/production/builds/5d05a119-73d9-4673-88f7-61273aaced15\">View logs ↗</a></td>\n    </tr>\n  </tbody>\n</table>\n",
+          "user": {
+            "login": "cloudflare-workers-and-pages[bot]",
+            "name": "cloudflare-workers-and-pages[bot]",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/in/85455?v=4",
+            "id": 73139402
+          },
+          "created_at": "2026-11-28T07:58:29Z",
+          "updated_at": "2026-11-28T07:58:35Z",
+          "path": null,
+          "line": null,
+          "review": null
+        },
+        {
+          "id": 7237251036,
+          "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/42#issuecomment-7237251036",
+          "body": "Releaseprüfung – erster Prüfstand für `d060f46a4e0a481236121836ffd207885d6f9c81` (1.4.0 Walkman).\n\nIch habe den tatsächlichen PR-Diff und die drei Commits gelesen. Zuordnung: MikaMcFlurry / Mika Hertler, jeweils mit Claude Opus 5.5 als Coautor. Basis ist `release/1.3.0@7c50871`; Integrationsziel dieses Releaseauftrags bleibt `codex/implement-cloudflare-restart@c70e309`.\n\nLokal im sauberen, getrennten Checkout: `npm ci`, Typecheck, Biome (286 Dateien), `npm run check` und Build PASS. Der rohe Vitest-Lauf hat 1331 PASS und exakt 3 bekannte FAIL (L2 zweimal, L7); der Known-Failures-Wrapper endet mit 0. GitHub checks/browser/gate sind für diesen Head erfolgreich, visual ist übersprungen. Workers Builds scheitert beim Klonen mit „root directory not found“ (Build `5d05a119-73d9-4673-88f7-61273aaced15`), bevor die App gebaut wird.\n\nNoch kein Merge/Deploy:\n1. In der aktuellen Conversation stehen nur Bot-Kommentare. Bitte melde den vollständigen Releaseumfang ausdrücklich per Kommentar fertig und nenne die exakten Heads sowie alle zugehörigen PRs/Abhängigkeiten. Der PR-Text bzw. ein Zwischenstand ersetzt diese Fertigmeldung nicht.\n2. Der PR erwähnt den noch ungepushten `fix/1.3.3-review-blockers`. Bitte veröffentliche den dazugehörigen Fix-PR und erkläre die Integrationsreihenfolge bzw. den kombinierten Releaseumfang. Die bekannten wesentlichen Befunde aus [der integrierten 1.3.2-Prüfung](https://github.com/MikaMcFlurry/true-shuffle-PoC/pull/39#issuecomment-6739437834) bleiben offen. Das sind keine neu behaupteten Walkman-Regressionen: Die Worker- und Core-Bäume sind hier bytegleich zu `c70e309`. Insbesondere kann ein bereits fälliges „nach diesem Song fortsetzen“ einen inzwischen beobachteten anderen Song abschneiden; der Likes-Retry nach POST-429 ohne Retry-After kann weiter ohne wirksamen POST-Probeversuch stehenbleiben. Bitte die dort dokumentierten Repros/Regressionen erhalten und die Korrekturen getrennt reviewbar liefern.\n\nNach feststehendem Gesamtumfang folgen die frische unabhängige Prüfung, eigene Browser-/Darstellungsprüfungen einschließlich Kassettentasche/Fokus/Navigation/Fehler/Pending und die integrierten Releasechecks. Diese neue Browserabnahme ist hier noch NOT_RUN; deine 155/155-Angabe und der erfolgreiche CI-Browserjob werden nicht als eigene neue Sichtprüfung ausgegeben. Physisches iPhone, echtes Spotify/Quota, private HA und gefülltes Restore bleiben ohne Zugang NOT_RUN.\n\nCloudflare-Readback dieses Laufs: weiterhin Version `6e3a9e8f-c217-49c2-8475-d1ac38cc2b06`, Deployment `6125571b-ef13-431f-bc07-e9e47f8eae1a`, 100 % Traffic (bestehende 1.3.2). Ich habe nichts hochgeladen oder umgeschaltet. Die dauerhafte Besitzerfreigabe für den vollständig geprüften Release liegt vor; eine erneute Zustimmung ist dafür nicht nötig.",
+          "user": {
+            "login": "MikaMcFlurry",
+            "name": "MikaMcFlurry",
+            "email": null,
+            "avatar_url": "https://avatars.githubusercontent.com/u/77012401?v=4",
+            "id": 77012401
+          },
+          "created_at": "2026-11-28T09:27:22Z",
+          "updated_at": "2026-11-28T09:27:22Z",
+          "path": null,
+          "line": null,
+          "review": null
+        }
+      ]
+    }
+  ],
+  "deployment": {
+    "success": true,
+    "errors": [],
+    "latest": [
+      {
+        "id": "a4567a76-ad29-42e9-8f22-d8f898357ca2",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "mikahertler@gmail.com",
+        "annotations": {
+          "workers/message": "true-shuffle 1.4.0 Mixtape from 75a917e (release/1.3.0, PR #43); config/vars/bindings/secrets unchanged; rollback: 6e3a9e8f (1.3.2)",
+          "workers/triggered_by": "deployment"
+        },
+        "versions": [
+          {
+            "version_id": "69f59aa4-35a5-4e54-9935-df842c5fc4ae",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-11-28T14:58:29.956771Z"
+      }
+    ]
+  }
+}

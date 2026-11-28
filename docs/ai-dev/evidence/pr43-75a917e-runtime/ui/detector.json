@@ -1,0 +1,200 @@
+[
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 404,
+    "snippet": "font-size: 1rem is off the DESIGN.md type ramp",
+    "ignoreValue": "1rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 505,
+    "snippet": "font-size: 0.875rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.875rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 674,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 789,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 818,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 924,
+    "snippet": "font-size: 0.6875rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.6875rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 953,
+    "snippet": "font-size: 1rem is off the DESIGN.md type ramp",
+    "ignoreValue": "1rem"
+  },
+  {
+    "antipattern": "design-system-color",
+    "name": "Color outside DESIGN.md",
+    "description": "A literal color is outside the DESIGN.md palette and sidecar tonal ramps. This may be legitimate, but it should be an intentional design-system addition rather than drift.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1145,
+    "snippet": "Undocumented color #8c8a84 is outside DESIGN.md colors",
+    "ignoreValue": "#8c8a84"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1173,
+    "snippet": "font-size: 11px is off the DESIGN.md type ramp",
+    "ignoreValue": "11px"
+  },
+  {
+    "antipattern": "design-system-color",
+    "name": "Color outside DESIGN.md",
+    "description": "A literal color is outside the DESIGN.md palette and sidecar tonal ramps. This may be legitimate, but it should be an intentional design-system addition rather than drift.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1193,
+    "snippet": "Undocumented color rgb(255 255 255 / 0.14) is outside DESIGN.md colors",
+    "ignoreValue": "rgb(255 255 255 / 0.14)"
+  },
+  {
+    "antipattern": "design-system-color",
+    "name": "Color outside DESIGN.md",
+    "description": "A literal color is outside the DESIGN.md palette and sidecar tonal ramps. This may be legitimate, but it should be an intentional design-system addition rather than drift.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1229,
+    "snippet": "Undocumented color #8c8a84 is outside DESIGN.md colors",
+    "ignoreValue": "#8c8a84"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1302,
+    "snippet": "font-size: clamp(1.25rem, 6vw, 1.5rem) has fluid endpoint 1.5rem off the DESIGN.md type ramp",
+    "ignoreValue": "1.5rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1389,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1400,
+    "snippet": "font-size: 0.875rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.875rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1453,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1553,
+    "snippet": "font-size: 0.875rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.875rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1561,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  },
+  {
+    "antipattern": "design-system-font-size",
+    "name": "Font size outside DESIGN.md",
+    "description": "A literal font-size is off the type ramp documented in DESIGN.md typography. Use a documented size step or update the design system if the new step is intentional.",
+    "severity": "advisory",
+    "category": "quality",
+    "file": "/workspace/true-shuffle-ui-review-140-mixtape/src/client/styles/mixtape.css",
+    "line": 1619,
+    "snippet": "font-size: 0.75rem is off the DESIGN.md type ramp",
+    "ignoreValue": "0.75rem"
+  }
+]
