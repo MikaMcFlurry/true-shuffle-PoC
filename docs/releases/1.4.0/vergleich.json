@@ -39,7 +39,7 @@
      "w": 102,
      "h": 86
     },
-    "seitenhoehe": 3119,
+    "seitenhoehe": 3068,
     "querUeberlauf": 0
    },
    "4-eingelegt": {
@@ -79,7 +79,7 @@
      "w": 102,
      "h": 86
     },
-    "seitenhoehe": 3172,
+    "seitenhoehe": 3121,
     "querUeberlauf": 0
    },
    "wechsel": {
@@ -87,7 +87,7 @@
      {
       "aktion": "scrollen",
       "was": "bis Andere Kassette einlegen",
-      "scrollPx": 2311
+      "scrollPx": 2260
      },
      {
       "aktion": "tippen",
@@ -97,7 +97,7 @@
      {
       "aktion": "scrollen",
       "was": "zurück zur Starttaste",
-      "scrollPx": 2328
+      "scrollPx": 2277
      },
      {
       "aktion": "tippen",
@@ -107,7 +107,7 @@
     ],
     "taps": 2,
     "scrollwege": 2,
-    "scrollPx": 4639,
+    "scrollPx": 4537,
     "fokusNachWahl": "",
     "starttasteImBlickOhneScrollen": false,
     "starttaste": "Wiedergabe starten"
@@ -149,7 +149,7 @@
      "w": 102,
      "h": 86
     },
-    "seitenhoehe": 3119,
+    "seitenhoehe": 3068,
     "querUeberlauf": 0
    },
    "2-spielt": {
@@ -189,7 +189,7 @@
      "w": 102,
      "h": 86
     },
-    "seitenhoehe": 3119,
+    "seitenhoehe": 3068,
     "querUeberlauf": 0
    }
   },
@@ -231,7 +231,7 @@
      "w": 102,
      "h": 60
     },
-    "seitenhoehe": 3129,
+    "seitenhoehe": 3078,
     "querUeberlauf": 0
    },
    "4-eingelegt": {
@@ -271,7 +271,7 @@
      "w": 102,
      "h": 60
     },
-    "seitenhoehe": 3197,
+    "seitenhoehe": 3146,
     "querUeberlauf": 0
    },
    "wechsel": {
@@ -336,7 +336,7 @@
      "w": 102,
      "h": 60
     },
-    "seitenhoehe": 3129,
+    "seitenhoehe": 3078,
     "querUeberlauf": 0
    },
    "2-spielt": {
@@ -376,7 +376,7 @@
      "w": 102,
      "h": 60
     },
-    "seitenhoehe": 3129,
+    "seitenhoehe": 3078,
     "querUeberlauf": 0
    }
   },
@@ -385,32 +385,32 @@
     "sichtbareHoehe": 773,
     "songtitel": {
      "top": 317,
-     "bottom": 362,
+     "bottom": 340,
      "state": "ganz"
     },
     "stelle": {
-     "top": 484,
-     "bottom": 504,
+     "top": 462,
+     "bottom": 481,
      "state": "ganz"
     },
     "status": {
-     "top": 516,
-     "bottom": 538,
+     "top": 493,
+     "bottom": 516,
      "state": "ganz"
     },
     "statussatz": {
-     "top": 542,
-     "bottom": 587,
+     "top": 520,
+     "bottom": 564,
      "state": "ganz"
     },
     "haupttaste": {
-     "top": 599,
-     "bottom": 659,
+     "top": 576,
+     "bottom": 636,
      "state": "ganz"
     },
     "weitereTasten": {
-     "top": 669,
-     "bottom": 725,
+     "top": 646,
+     "bottom": 702,
      "state": "ganz"
     },
     "kleinsteTaste": {
@@ -418,47 +418,47 @@
      "w": 102,
      "h": 56
     },
-    "seitenhoehe": 3095,
+    "seitenhoehe": 3018,
     "querUeberlauf": 0
    },
    "4-eingelegt": {
     "sichtbareHoehe": 773,
     "songtitel": {
-     "top": 355,
-     "bottom": 400,
+     "top": 399,
+     "bottom": 422,
      "state": "ganz"
     },
     "stelle": {
-     "top": 522,
-     "bottom": 542,
+     "top": 544,
+     "bottom": 563,
      "state": "ganz"
     },
     "status": {
-     "top": 554,
-     "bottom": 576,
+     "top": 575,
+     "bottom": 598,
      "state": "ganz"
     },
     "statussatz": {
-     "top": 580,
-     "bottom": 625,
+     "top": 602,
+     "bottom": 646,
      "state": "ganz"
     },
     "haupttaste": {
-     "top": 637,
-     "bottom": 697,
+     "top": 658,
+     "bottom": 718,
      "state": "ganz"
     },
     "weitereTasten": {
-     "top": 707,
-     "bottom": 763,
-     "state": "ganz"
+     "top": 728,
+     "bottom": 784,
+     "state": "angeschnitten"
     },
     "kleinsteTaste": {
      "name": "Weiter: Nächster Song",
      "w": 102,
      "h": 56
     },
-    "seitenhoehe": 3188,
+    "seitenhoehe": 3100,
     "querUeberlauf": 0
    },
    "wechsel": {
@@ -490,32 +490,32 @@
     "sichtbareHoehe": 773,
     "songtitel": {
      "top": 317,
-     "bottom": 362,
+     "bottom": 340,
      "state": "ganz"
     },
     "stelle": {
-     "top": 484,
-     "bottom": 504,
+     "top": 462,
+     "bottom": 481,
      "state": "ganz"
     },
     "status": {
-     "top": 516,
-     "bottom": 538,
+     "top": 493,
+     "bottom": 516,
      "state": "ganz"
     },
     "statussatz": {
-     "top": 542,
-     "bottom": 587,
+     "top": 520,
+     "bottom": 564,
      "state": "ganz"
     },
     "haupttaste": {
-     "top": 599,
-     "bottom": 659,
+     "top": 576,
+     "bottom": 636,
      "state": "ganz"
     },
     "weitereTasten": {
-     "top": 669,
-     "bottom": 725,
+     "top": 646,
+     "bottom": 702,
      "state": "ganz"
     },
     "kleinsteTaste": {
@@ -523,39 +523,39 @@
      "w": 102,
      "h": 56
     },
-    "seitenhoehe": 3095,
+    "seitenhoehe": 3018,
     "querUeberlauf": 0
    },
    "2-spielt": {
     "sichtbareHoehe": 773,
     "songtitel": {
      "top": 317,
-     "bottom": 362,
+     "bottom": 340,
      "state": "ganz"
     },
     "stelle": {
-     "top": 484,
-     "bottom": 504,
+     "top": 462,
+     "bottom": 481,
      "state": "ganz"
     },
     "status": {
-     "top": 516,
-     "bottom": 538,
+     "top": 493,
+     "bottom": 516,
      "state": "ganz"
     },
     "statussatz": {
-     "top": 542,
-     "bottom": 565,
+     "top": 520,
+     "bottom": 542,
      "state": "ganz"
     },
     "haupttaste": {
-     "top": 577,
-     "bottom": 637,
+     "top": 554,
+     "bottom": 614,
      "state": "ganz"
     },
     "weitereTasten": {
-     "top": 647,
-     "bottom": 703,
+     "top": 624,
+     "bottom": 680,
      "state": "ganz"
     },
     "kleinsteTaste": {
@@ -563,14 +563,14 @@
      "w": 102,
      "h": 56
     },
-    "seitenhoehe": 3072,
+    "seitenhoehe": 2995,
     "querUeberlauf": 0
    }
   }
  },
- "start": "2026-11-28T13:52:02.808Z",
+ "start": "2026-11-28T14:33:52.133Z",
  "fremdanfragen": [
-  "http://127.0.0.1:18488/accounts/authorize?client_id=vergleich-client&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A18487%2Fauth%2Fcallback&state=87vAnnmuB3rW7Xu0L2yoNg&scope=user-read-private+playlist-read-private+playlist-read-collaborative+playlist-modify-private+playlist-modify-public+user-library-read+user-top-read+user-read-recently-played+user-read-playback-state+user-read-currently-playing+user-modify-playback-state&code_challenge_method=S256&code_challenge=Wkg5ivTIqDtJKZond9okvo7TS-mQLKgH7DB9jWpQU-A"
+  "http://127.0.0.1:18488/accounts/authorize?client_id=vergleich-client&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A18487%2Fauth%2Fcallback&state=0du_qFB4P8v27KJHrKYDUA&scope=user-read-private+playlist-read-private+playlist-read-collaborative+playlist-modify-private+playlist-modify-public+user-library-read+user-top-read+user-read-recently-played+user-read-playback-state+user-read-currently-playing+user-modify-playback-state&code_challenge_method=S256&code_challenge=F-BMTc-LMcTwfUnmOl4ue7Ta1v7HeAmjy9egDISoJWM"
  ],
- "ende": "2026-11-28T13:53:33.648Z"
+ "ende": "2026-11-28T14:34:59.847Z"
 }
