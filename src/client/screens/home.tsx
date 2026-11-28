@@ -1,5 +1,6 @@
 import {
 	ChevronDown,
+	Disc3,
 	Heart,
 	Pause,
 	Play,
@@ -158,6 +159,10 @@ export function Home({ state }: { state: AppState }) {
 	const deviceNames = useRef(new Map<string, string>());
 	const deviceRequest = useRef(0);
 	const [confirm, setConfirm] = useState(false);
+	/** The cassette cases (a sheet of J-card spines) and the key a chosen tape is started with. */
+	const cases = useRef<HTMLDialogElement>(null);
+	const mainKey = useRef<HTMLButtonElement>(null);
+	const picked = useRef(false);
 	/** Progressive reveal of the stored plan; presentation only, no extra requests. */
 	const [shown, setShown] = useState(5);
 	const refreshDevices = () => {
@@ -661,191 +666,64 @@ export function Home({ state }: { state: AppState }) {
 
 	return (
 		<div class={stateClass}>
-			<section class="player" aria-labelledby="listen-title">
-				<div class="walkman">
-					<header class="player-heading">
-						<h1 id="listen-title" class="sr-only">
-							{posterStation?.name ?? "Noch keine Kassette eingelegt"}
-						</h1>
-						<p class="counter">
-							<span class="sr-only">{counterLabel}</span>
-							<span class="counter__digits" aria-hidden="true">
-								{String(heard ?? 0).padStart(
-									Math.max(3, String(posterStation?.poolSize ?? 0).length),
-									"0",
-								)}
-							</span>
-							<span class="player-heading__span" aria-hidden="true">
-								{heard !== null && posterStation?.poolSize
-									? `von ${num(posterStation.poolSize)} Songs gehört`
-									: posterStation
-										? "Zählt ab dem ersten Song"
-										: "Noch keine Kassette eingelegt"}
-							</span>
-						</p>
-						<span class={`led led--${reels}`} aria-hidden="true" />
-						{state.guest.active ? (
-							<p class="player-heading__guest">
-								<UserRound size={16} aria-hidden="true" />
-								{state.guest.device
-									? `Gast-Modus: „${state.guest.device}“ spielt, das zählt nicht`
-									: "Gast-Modus: was jetzt läuft, zählt nicht"}
-							</p>
-						) : null}
-					</header>
-					<div class="walkman__window">
-						{inserted ? (
-							<Cassette
-								key={inserted.id}
-								class="cassette--inserted"
-								name={inserted.name}
-								shell={shellOf(inserted)}
-								heard={inserted.progress}
-								reels={startsOther ? "still" : reels}
-							/>
-						) : (
-							<div class="walkman__empty">Leg eine Kassette ein</div>
-						)}
-					</div>
-					<div class="transport">
+			<section class="player jcard" aria-labelledby="listen-title">
+				{/* The J-card's spine: which tape, which side, how far; and the way to another tape. */}
+				<header class="jcard__spine player-heading">
+					<h1 id="listen-title" class="sr-only">
+						{posterStation?.name ?? "Noch keine Kassette eingelegt"}
+					</h1>
+					<span class={`led led--${reels}`} aria-hidden="true" />
+					<p class="counter">
+						<span class="sr-only">{counterLabel}</span>
+						<span class="counter__digits" aria-hidden="true">
+							{String(heard ?? 0).padStart(
+								Math.max(3, String(posterStation?.poolSize ?? 0).length),
+								"0",
+							)}
+						</span>
+						<span class="player-heading__span" aria-hidden="true">
+							{heard !== null && posterStation?.poolSize
+								? `von ${num(posterStation.poolSize)} gehört`
+								: posterStation
+									? "zählt ab dem ersten Song"
+									: "keine Kassette"}
+						</span>
+					</p>
+					{state.stations.length > 1 ? (
 						<button
 							type="button"
-							class="transport-main"
-							disabled={
-								unsettled ||
-								s.stale ||
-								!station?.ready ||
-								session?.pending ||
-								(playing && !!nativeController && !activeNative?.pause)
-							}
-							onClick={() => void act(playing ? "pause" : "play")}
-							aria-label={typeof mainLabel === "string" ? mainLabel : undefined}
+							class="spine-swap"
+							aria-haspopup="dialog"
+							onClick={() => cases.current?.showModal()}
 						>
-							{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-							<span
-								class="transport-main__label"
-								aria-hidden={typeof mainLabel === "string" ? "true" : undefined}
-							>
-								{typeof mainLabel === "string" ? syllables(mainLabel) : mainLabel}
-							</span>
+							<Disc3 size={18} aria-hidden="true" />
+							Kassette wechseln
 						</button>
-						<div class="transport-keys">
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Weiter: Nächster Song"
-								disabled={
-									view.source === "observed"
-										? !canSkipObserved
-										: view.source === "unavailable" ||
-											unsettled ||
-											s.stale ||
-											!session ||
-											view.projected ||
-											view.awaitingObservation ||
-											session.pending ||
-											session.status === "ambiguous" ||
-											(!!nativeController && !activeNative?.queue)
-								}
-								onClick={() => void (view.source === "observed" ? skipObserved() : act("next"))}
-							>
-								<SkipForward aria-hidden="true" />
-								<span aria-hidden="true">Weiter</span>
-							</button>
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Daumen hoch: Favorit"
-								aria-pressed={!!track && shownThumb === 1}
-								disabled={
-									!track || s.stale || view.projected || view.awaitingObservation || unsettled
-								}
-								onClick={() => void thumb(1)}
-							>
-								<Heart aria-hidden="true" />
-								<span aria-hidden="true">Favorit</span>
-							</button>
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Daumen runter: diesen Song nie wieder"
-								aria-pressed={!!track && shownThumb === -1}
-								disabled={
-									!track || s.stale || view.projected || view.awaitingObservation || unsettled
-								}
-								onClick={() => void thumb(-1)}
-							>
-								<ThumbsDown aria-hidden="true" />
-								<span aria-hidden="true">Nie wieder</span>
-							</button>
-						</div>
-						{state.observed?.device &&
-						(state.observed.state === "playing" || state.observed.state === "paused") ? (
-							<VolumeKeys device={state.observed.device} disabled={s.stale} />
-						) : null}
-						{observedSkip === "over" ||
-						observedSkip === "uncertain" ||
-						observedSkip === "pending" ? (
-							<p class="transport-note answer-note" role="status">
-								{observedSkip === "over"
-									? "Nie wieder gespeichert. Der Song lief da schon nicht mehr – übersprungen wurde nichts."
-									: observedSkip === "pending"
-										? "Nie wieder gespeichert. Weiter ist für diesen Song schon an Spotify gesendet – es wird nicht wiederholt."
-										: "Nie wieder gespeichert. Ob Spotify weitergesprungen ist, ist unklar. Es wird nicht wiederholt; die nächste Meldung von Spotify zeigt es."}
-							</p>
-						) : nextPending && !command?.observed ? (
-							<p class="transport-note answer-note" role="status">
-								Weiter ist für diesen Song schon an Spotify gesendet und noch nicht bestätigt. Es
-								wird nicht wiederholt; die nächste Meldung von Spotify zeigt es.
-							</p>
-						) : null}
-						{late && late.on === occurrence ? (
-							<p class="transport-note answer-note" role="status">
-								{late.text}
-							</p>
-						) : null}
-						{thumbHere &&
-						(thumbHere.phase !== "saved" || thumbSkipError) &&
-						observedSkip !== "uncertain" &&
-						observedSkip !== "pending" ? (
-							<div
-								class="transport-note answer-note"
-								role={thumbHere.phase === "failed" ? "alert" : "status"}
-							>
-								{thumbHere.phase === "saving" ? (
-									"Wird gespeichert …"
-								) : thumbHere.phase === "failed" ? (
-									<>
-										Nicht gespeichert: {thumbHere.error}{" "}
-										<button
-											type="button"
-											class="act"
-											disabled={s.stale}
-											onClick={() => track && thumbs.retry(track.id)}
-										>
-											Nochmal speichern
-										</button>
-									</>
-								) : (
-									<>
-										Nie wieder gespeichert. Überspringen fehlgeschlagen: {thumbSkipError}{" "}
-										{canSkip ? (
-											<button type="button" class="act" onClick={skipNow}>
-												Jetzt überspringen
-											</button>
-										) : null}
-									</>
-								)}
-							</div>
-						) : null}
-						{startsOther && !playing && !unsettled ? (
-							<p class="transport-note">
-								Startet {station.name}. Dein Platz in {posterStation?.name} bleibt gespeichert.
-							</p>
-						) : null}
-					</div>
+					) : null}
+					{state.guest.active ? (
+						<p class="player-heading__guest">
+							<UserRound size={16} aria-hidden="true" />
+							{state.guest.device
+								? `Gast-Modus: „${state.guest.device}“ spielt, das zählt nicht`
+								: "Gast-Modus: was jetzt läuft, zählt nicht"}
+						</p>
+					) : null}
+				</header>
+				<div class={`jcard__bay${startsOther ? " jcard__bay--fresh" : ""}`}>
+					{inserted ? (
+						<Cassette
+							key={inserted.id}
+							class="cassette--inserted"
+							name={inserted.name}
+							shell={shellOf(inserted)}
+							heard={inserted.progress}
+							reels={startsOther ? "still" : reels}
+						/>
+					) : (
+						<div class="jcard__empty">Leg eine Kassette ein</div>
+					)}
+					{startsOther ? <p class="jcard__fresh">Eingelegt · noch nicht gestartet</p> : null}
 				</div>
-
 				<div class="player-song">
 					<Cover src={track?.imageUrl ?? posterStation?.imageUrl} class="player-song__art" eager />
 					<div class="now-copy">
@@ -1017,6 +895,143 @@ export function Home({ state }: { state: AppState }) {
 								</li>
 							))}
 						</ol>
+					) : null}
+				</div>
+
+				<div class="transport">
+					<button
+						ref={mainKey}
+						type="button"
+						class="transport-main"
+						disabled={
+							unsettled ||
+							s.stale ||
+							!station?.ready ||
+							session?.pending ||
+							(playing && !!nativeController && !activeNative?.pause)
+						}
+						onClick={() => void act(playing ? "pause" : "play")}
+						aria-label={typeof mainLabel === "string" ? mainLabel : undefined}
+					>
+						{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+						<span
+							class="transport-main__label"
+							aria-hidden={typeof mainLabel === "string" ? "true" : undefined}
+						>
+							{typeof mainLabel === "string" ? syllables(mainLabel) : mainLabel}
+						</span>
+					</button>
+					<div class="transport-keys">
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Weiter: Nächster Song"
+							disabled={
+								view.source === "observed"
+									? !canSkipObserved
+									: view.source === "unavailable" ||
+										unsettled ||
+										s.stale ||
+										!session ||
+										view.projected ||
+										view.awaitingObservation ||
+										session.pending ||
+										session.status === "ambiguous" ||
+										(!!nativeController && !activeNative?.queue)
+							}
+							onClick={() => void (view.source === "observed" ? skipObserved() : act("next"))}
+						>
+							<SkipForward aria-hidden="true" />
+							<span aria-hidden="true">Weiter</span>
+						</button>
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Daumen hoch: Favorit"
+							aria-pressed={!!track && shownThumb === 1}
+							disabled={
+								!track || s.stale || view.projected || view.awaitingObservation || unsettled
+							}
+							onClick={() => void thumb(1)}
+						>
+							<Heart aria-hidden="true" />
+							<span aria-hidden="true">Favorit</span>
+						</button>
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Daumen runter: diesen Song nie wieder"
+							aria-pressed={!!track && shownThumb === -1}
+							disabled={
+								!track || s.stale || view.projected || view.awaitingObservation || unsettled
+							}
+							onClick={() => void thumb(-1)}
+						>
+							<ThumbsDown aria-hidden="true" />
+							<span aria-hidden="true">Nie wieder</span>
+						</button>
+					</div>
+					{state.observed?.device &&
+					(state.observed.state === "playing" || state.observed.state === "paused") ? (
+						<VolumeKeys device={state.observed.device} disabled={s.stale} />
+					) : null}
+					{observedSkip === "over" || observedSkip === "uncertain" || observedSkip === "pending" ? (
+						<p class="transport-note answer-note" role="status">
+							{observedSkip === "over"
+								? "Nie wieder gespeichert. Der Song lief da schon nicht mehr – übersprungen wurde nichts."
+								: observedSkip === "pending"
+									? "Nie wieder gespeichert. Weiter ist für diesen Song schon an Spotify gesendet – es wird nicht wiederholt."
+									: "Nie wieder gespeichert. Ob Spotify weitergesprungen ist, ist unklar. Es wird nicht wiederholt; die nächste Meldung von Spotify zeigt es."}
+						</p>
+					) : nextPending && !command?.observed ? (
+						<p class="transport-note answer-note" role="status">
+							Weiter ist für diesen Song schon an Spotify gesendet und noch nicht bestätigt. Es wird
+							nicht wiederholt; die nächste Meldung von Spotify zeigt es.
+						</p>
+					) : null}
+					{late && late.on === occurrence ? (
+						<p class="transport-note answer-note" role="status">
+							{late.text}
+						</p>
+					) : null}
+					{thumbHere &&
+					(thumbHere.phase !== "saved" || thumbSkipError) &&
+					observedSkip !== "uncertain" &&
+					observedSkip !== "pending" ? (
+						<div
+							class="transport-note answer-note"
+							role={thumbHere.phase === "failed" ? "alert" : "status"}
+						>
+							{thumbHere.phase === "saving" ? (
+								"Wird gespeichert …"
+							) : thumbHere.phase === "failed" ? (
+								<>
+									Nicht gespeichert: {thumbHere.error}{" "}
+									<button
+										type="button"
+										class="act"
+										disabled={s.stale}
+										onClick={() => track && thumbs.retry(track.id)}
+									>
+										Nochmal speichern
+									</button>
+								</>
+							) : (
+								<>
+									Nie wieder gespeichert. Überspringen fehlgeschlagen: {thumbSkipError}{" "}
+									{canSkip ? (
+										<button type="button" class="act" onClick={skipNow}>
+											Jetzt überspringen
+										</button>
+									) : null}
+								</>
+							)}
+						</div>
+					) : null}
+					{startsOther && !playing && !unsettled ? (
+						<p class="transport-note">
+							Startet {station.name}. Dein Platz in {posterStation?.name} bleibt gespeichert.
+						</p>
 					) : null}
 				</div>
 
@@ -1372,6 +1387,69 @@ export function Home({ state }: { state: AppState }) {
 					</div>
 				) : null}
 			</section>
+
+			<dialog
+				ref={cases}
+				class="sheet sheet--cases"
+				aria-labelledby="cases-title"
+				onClose={() => {
+					// Focus moves only after the native close, onto the key that starts the tape.
+					if (picked.current) mainKey.current?.focus();
+					picked.current = false;
+				}}
+			>
+				<div class="sheet__body">
+					<div class="cases__head">
+						<h2 id="cases-title">Kassette wechseln</h2>
+						<button type="button" class="key" onClick={() => cases.current?.close()}>
+							Schließen
+						</button>
+					</div>
+					<p class="hint">
+						Tippe eine Kassette an. Sie wird eingelegt, gespielt wird erst mit „Wiedergabe starten“.
+						{posterStation ? ` Deine Stelle in ${posterStation.name} bleibt gespeichert.` : ""}
+					</p>
+					<ul class="spines">
+						{state.stations.map((x) => {
+							const here = inserted?.id === x.id;
+							const xHeard =
+								x.poolSize !== null && x.freshRemaining !== null
+									? x.poolSize - x.freshRemaining
+									: null;
+							return (
+								<li key={x.id}>
+									<button
+										type="button"
+										class={`spine spine--${shellOf(x)}${here ? " spine--in" : ""}`}
+										aria-current={here ? "true" : undefined}
+										onClick={() => {
+											picked.current = true;
+											setSelected(x.id);
+											setConfirm(false);
+											cases.current?.close();
+										}}
+									>
+										<span class="spine__name">{x.name}</span>
+										<span class="spine__meta">
+											{x.importing
+												? "wird eingelesen …"
+												: xHeard !== null && x.poolSize !== null
+													? `${num(xHeard)} von ${num(x.poolSize)} gehört`
+													: `${x.poolSize ?? "–"} Songs`}
+											{session?.stationId === x.id ? " · deine Stelle" : ""}
+										</span>
+										<span class="spine__state">{here ? "Im Fach" : "Einlegen"}</span>
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+					<a class="act" href="/sender/neu">
+						<Plus size={16} aria-hidden="true" />
+						Neue Kassette
+					</a>
+				</div>
+			</dialog>
 		</div>
 	);
 }
