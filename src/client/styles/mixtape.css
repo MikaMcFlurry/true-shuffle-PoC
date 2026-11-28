@@ -582,7 +582,7 @@ dialog.sheet {
 }
 
 .jcard > .player-song {
-	margin-top: 16px;
+	margin-top: 14px;
 }
 
 .jcard > .progress-area {
@@ -594,7 +594,7 @@ dialog.sheet {
 }
 
 .jcard > .transport {
-	margin-top: 14px;
+	margin-top: 12px;
 }
 
 .jcard > .device-row {
@@ -617,21 +617,22 @@ dialog.sheet {
 	align-items: center;
 	column-gap: 10px;
 	row-gap: 6px;
-	padding: 8px 8px 8px 14px;
+	padding: 6px 6px 6px 14px;
 	background: var(--ink);
 	color: var(--paper);
 }
 
 .jcard__spine .counter {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
+	display: grid;
+	gap: 1px;
 	min-width: 0;
 	margin: 0;
 }
 
 .jcard__spine .counter__digits {
-	font-size: 1.25rem;
+	white-space: nowrap;
+	overflow-wrap: normal;
+	font-size: 1.125rem;
 	font-weight: 800;
 	letter-spacing: 0.06em;
 	line-height: 1.1;
@@ -644,11 +645,11 @@ dialog.sheet {
 	font-family: var(--mono);
 	font-size: 0.75rem;
 	font-weight: 600;
-	letter-spacing: 0.08em;
+	letter-spacing: 0.06em;
+	line-height: 1.25;
 	text-transform: uppercase;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: normal;
+	hyphens: none;
 }
 
 .jcard__spine .player-heading__guest {
@@ -723,13 +724,13 @@ dialog.sheet {
 	position: relative;
 	display: grid;
 	justify-items: center;
-	padding: 14px 16px 12px;
+	padding: 10px 16px 8px;
 	border-bottom: 2px dashed var(--rule-strong);
 	background: var(--ground);
 }
 
 .jcard__bay .cassette {
-	width: min(100%, 300px);
+	width: min(100%, 250px);
 }
 
 .jcard__empty {
@@ -745,7 +746,7 @@ dialog.sheet {
 
 /* Inserted but not started: said in words, and drawn as a dashed ember tag. */
 .jcard__fresh {
-	margin-top: 10px;
+	margin-top: 8px;
 	padding: 4px 12px;
 	border: 2px dashed var(--tape-text);
 	border-radius: var(--pill);
@@ -759,13 +760,17 @@ dialog.sheet {
 /* ---------------------------------------------------------------- song */
 
 .jcard .player-song {
-	grid-template-columns: 56px minmax(0, 1fr);
-	gap: 14px;
+	grid-template-columns: 48px minmax(0, 1fr);
+	gap: 12px;
+}
+
+.jcard .player-song .tags {
+	margin-top: 6px;
 }
 
 .jcard .cover.player-song__art {
-	width: 56px;
-	height: 56px;
+	width: 48px;
+	height: 48px;
 	border: 2px solid var(--line);
 	border-radius: 8px;
 	box-shadow: none;
@@ -774,7 +779,7 @@ dialog.sheet {
 .now-copy h2 {
 	font-family: var(--font-display);
 	font-variation-settings: "wdth" 110;
-	font-size: clamp(1.375rem, 6.2vw, 1.75rem);
+	font-size: clamp(1.25rem, 5.4vw, 1.625rem);
 	font-weight: 800;
 	line-height: 1.08;
 	letter-spacing: -0.02em;
@@ -903,7 +908,7 @@ dialog.sheet {
 	align-items: center;
 	justify-content: center;
 	gap: 12px;
-	min-height: 64px;
+	min-height: 60px;
 	padding: 0 20px;
 	border: 2px solid var(--line);
 	border-radius: var(--pill);
@@ -961,8 +966,8 @@ dialog.sheet {
 	align-items: center;
 	justify-content: center;
 	gap: 3px;
-	min-height: 60px;
-	padding: 6px 4px;
+	min-height: 56px;
+	padding: 5px 4px;
 	border: 2px solid var(--line);
 	border-radius: 16px;
 	background: var(--paper);
@@ -1201,22 +1206,34 @@ dialog.sheet--cases {
 	width: min(520px, calc(100vw - 16px));
 }
 
+dialog.sheet--cases[open] {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
 .sheet--cases .sheet__body {
 	display: grid;
 	gap: 14px;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
 }
 
 .cases__head {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
 }
 
 .cases__head h2 {
-	font-size: 1.5rem;
+	font-size: clamp(1.25rem, 6vw, 1.5rem);
 	font-weight: 800;
+	overflow-wrap: normal;
+	hyphens: none;
 }
 
 .spines {
@@ -1225,9 +1242,6 @@ dialog.sheet--cases {
 	margin: 0;
 	padding: 0;
 	list-style: none;
-	max-height: min(56dvh, 520px);
-	overflow-y: auto;
-	overscroll-behavior: contain;
 }
 
 /* One case per row, seen from its spine: band, hand-written name, count, action. */
@@ -1384,6 +1398,20 @@ dialog.sheet--cases {
 }
 
 @media (max-width: 359px) {
+	.spine {
+		padding-left: 18px;
+		column-gap: 8px;
+	}
+
+	.spine__name {
+		font-size: 1.0625rem;
+	}
+
+	.spine__state {
+		padding: 4px 10px;
+		font-size: 0.8125rem;
+	}
+
 	.spine-swap {
 		padding: 0 10px;
 		font-size: 0.875rem;
@@ -1404,5 +1432,75 @@ dialog.sheet--cases {
 	.spine,
 	.transport-main {
 		transition: none;
+	}
+}
+
+/* Short phones (320 × 640, landscape): the tape shrinks first, so the state
+ * and the key that acts on it stay in the first screen. */
+@media (max-height: 720px) and (max-width: 959px) {
+	.jcard__bay {
+		padding: 6px 16px 4px;
+	}
+
+	.jcard__bay .cassette,
+	.jcard__empty {
+		width: min(100%, 150px);
+	}
+
+	.jcard > .player-song {
+		margin-top: 10px;
+	}
+
+	.jcard .player-song {
+		grid-template-columns: 40px minmax(0, 1fr);
+		gap: 10px;
+	}
+
+	.jcard .cover.player-song__art {
+		width: 40px;
+		height: 40px;
+	}
+
+	.now-copy h2 {
+		font-size: 1.1875rem;
+	}
+
+	.now-copy .artist {
+		font-size: 0.9375rem;
+	}
+
+	.jcard .player-song .tags {
+		margin-top: 4px;
+		gap: 4px;
+	}
+
+	.jcard .player-song .tag {
+		font-size: 0.75rem;
+		padding-block: 0;
+	}
+
+	.jcard > .progress-area {
+		margin-top: 8px;
+	}
+
+	.progress-labels {
+		margin-top: 4px;
+	}
+
+	.jcard > .player-state {
+		margin-top: 8px;
+	}
+
+	.player-state__line {
+		font-size: 0.9375rem;
+		line-height: 1.3;
+	}
+
+	.jcard > .transport {
+		margin-top: 10px;
+	}
+
+	.transport-main {
+		min-height: 56px;
 	}
 }
