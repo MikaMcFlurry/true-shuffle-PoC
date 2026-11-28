@@ -589,8 +589,9 @@ export function Home({ state }: { state: AppState }) {
 	const sentence =
 		startsOther && station && !command
 			? stillRunning
-				? `${posterStation?.name ?? "Die vorige Kassette"} läuft noch. „Wiedergabe starten“ wechselt zu ${station.name}; deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
-				: `„Wiedergabe starten“ spielt ${station.name}. Deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
+				? // The song card above already names the old tape; the sentence says what the key does.
+					`„Wiedergabe starten“ wechselt zu ${station.name}. Die Stelle oben bleibt gespeichert.`
+				: `„Wiedergabe starten“ spielt ${station.name}. Die Stelle oben bleibt gespeichert.`
 			: command
 				? command.phase === "sending"
 					? "Befehl wird gesendet …"
@@ -770,6 +771,7 @@ export function Home({ state }: { state: AppState }) {
 						<button
 							type="button"
 							class="act"
+							aria-label={`Zurück zu ${posterStation.name}${stillRunning ? ", Pause zeigen" : ""}`}
 							onClick={() => {
 								setSelected(posterStation.id);
 								setConfirm(false);
@@ -782,7 +784,7 @@ export function Home({ state }: { state: AppState }) {
 								);
 							}}
 						>
-							{stillRunning ? "Zurück, Pause zeigen" : "Zurück zu dieser Kassette"}
+							Zurück
 						</button>
 					</div>
 				) : null}

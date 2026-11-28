@@ -106,7 +106,7 @@ test.describe("mixtape on a touch phone", () => {
 		);
 		await expect(page.locator(".jcard__from p")).toHaveText("Deine Stelle in Indie & Gitarren");
 		await expect(page.locator(".player-state__line")).toHaveText(
-			"„Wiedergabe starten“ spielt Lange Autofahrt. Deine Stelle in Indie & Gitarren bleibt gespeichert.",
+			"„Wiedergabe starten“ spielt Lange Autofahrt. Die Stelle oben bleibt gespeichert.",
 		);
 
 		// Choosing is local: the saved place and Spotify are untouched until the start key.
@@ -232,7 +232,7 @@ test.describe("mixtape by keyboard", () => {
 		await expect(page.locator(".player-state__line")).toContainText(
 			"„Wiedergabe starten“ wechselt zu Indie & Gitarren",
 		);
-		await page.getByRole("button", { name: "Zurück, Pause zeigen" }).focus();
+		await page.getByRole("button", { name: "Zurück zu Lange Autofahrt, Pause zeigen" }).focus();
 		await page.keyboard.press("Enter");
 		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
 		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
