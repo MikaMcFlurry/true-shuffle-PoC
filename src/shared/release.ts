@@ -28,9 +28,9 @@ export const RELEASE: Release = Object.freeze({
 	version,
 	date: "2026-11-28",
 	changes: Object.freeze([
-		"Dein Walkman: Song, gespeicherte Stelle und alle Tasten stehen zusammen auf dem ersten Bildschirm, Fortsetzen liegt unter dem Daumen.",
-		"Andere Kassette? Tippe aufs Kassettenfenster: Die Kassettentasche öffnet sich, ohne dass du die Tasten aus den Augen verlierst.",
-		"Unter „Kassetten“ siehst du jetzt drei, vier Kassetten auf einmal, und „Einlegen“ ist die deutliche Hauptaktion.",
+		"Dein Walkman: Song, gespeicherte Stelle und Status stehen im Etikettfenster direkt über den Tasten, Fortsetzen liegt unter dem Daumen.",
+		"Andere Kassette? Tippe aufs Kassettenfenster: Die Kassettentasche öffnet sich, ohne Scrollen. Gestartet wird danach am Walkman.",
+		"Das Regal unter „Kassetten“ ist kompakter: eine Zeile je Kassette, „Einlegen“ ist die deutliche Hauptaktion.",
 		"Neues Gesicht: dunkles Gehäuse, Chromtasten, 70er-Streifen und nachts ein Sternenhimmel. Funktionen und Daten bleiben, wie sie sind.",
 	]),
 	known:

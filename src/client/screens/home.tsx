@@ -163,6 +163,7 @@ export function Home({ state }: { state: AppState }) {
 	const [confirm, setConfirm] = useState(false);
 	/** The tape case: every cassette within thumb reach, without leaving the deck. */
 	const [tapeCase, setTapeCase] = useState(false);
+	const picked = useRef(false);
 	/** Progressive reveal of the stored plan; presentation only, no extra requests. */
 	const [shown, setShown] = useState(5);
 	const refreshDevices = () => {
@@ -707,14 +708,22 @@ export function Home({ state }: { state: AppState }) {
 
 	return (
 		<div class={stateClass}>
-			<TapeCase open={tapeCase} onClose={() => setTapeCase(false)}>
+			<TapeCase
+				open={tapeCase}
+				onClose={() => setTapeCase(false)}
+				onClosed={() => {
+					// A tape was chosen: the key that starts it takes the focus, once the
+					// dialog has handed focus back. Cancelled or not startable: the window keeps it.
+					if (!picked.current) return;
+					picked.current = false;
+					const key = document.querySelector<HTMLButtonElement>(".transport-main");
+					if (key && !key.disabled) key.focus();
+				}}
+			>
 				{tapeCase
 					? rack(() => {
+							picked.current = true;
 							setTapeCase(false);
-							// Back on the deck, the key that starts the chosen tape has the focus.
-							requestAnimationFrame(() =>
-								document.querySelector<HTMLButtonElement>(".transport-main")?.focus(),
-							);
 						})
 					: null}
 			</TapeCase>
@@ -817,6 +826,14 @@ export function Home({ state }: { state: AppState }) {
 							{statusText}
 						</p>
 						<p class="player-state__line">{sentence}</p>
+						{view.checkpoint && view.source !== "station" ? (
+							<p class="label-place">
+								Deine Stelle: {view.checkpoint.track.name}
+								{view.checkpoint.position === null
+									? " · von vorn"
+									: ` · bei ${duration(view.checkpoint.position)}`}
+							</p>
+						) : null}
 					</div>
 					<div class="transport">
 						<button
@@ -953,6 +970,128 @@ export function Home({ state }: { state: AppState }) {
 							<p class="transport-note">
 								Startet {station.name}. Dein Platz in {posterStation?.name} bleibt gespeichert.
 							</p>
+						) : null}
+					</div>
+					<div class="notices">
+						{view.awaitingObservation ? (
+							<p class="notice">
+								Zuletzt bestätigter Song. Eine aktuelle Meldung vom Gerät fehlt noch.
+							</p>
+						) : null}
+						{view.projected ? (
+							<p class="notice notice--estimate">
+								Geschätzter Songwechsel aus deiner Warteschlange. Spotify hat diesen Song noch nicht
+								bestätigt.
+							</p>
+						) : null}
+						{command?.observed &&
+						(command.phase === "failed" || command.phase === "unconfirmed") ? (
+							// An observed "next" is never sent again from here: a new look decides (NP06).
+							<div
+								class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
+								role={command.phase === "failed" ? "alert" : "status"}
+							>
+								<p>
+									{command.phase === "failed"
+										? `${command.error} Deine TrueShuffle-Stelle bleibt gespeichert.`
+										: `${command.error ? `${command.error} ` : ""}Ob Spotify weitergesprungen ist, ist noch unklar. Es wird nicht wiederholt. Deine TrueShuffle-Stelle bleibt gespeichert.`}
+								</p>
+								<div class="row-actions">
+									<button
+										type="button"
+										class="key"
+										disabled={s.stale}
+										onClick={() => void store.refresh(true, false, true)}
+									>
+										Spotify neu ansehen
+									</button>
+								</div>
+							</div>
+						) : command && (command.phase === "failed" || command.phase === "unconfirmed") ? (
+							<div
+								class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
+								role={command.phase === "failed" ? "alert" : "status"}
+							>
+								<p>
+									{command.phase === "failed"
+										? `${command.error} Bitte erneut versuchen.`
+										: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
+								</p>
+								<div class="row-actions">
+									{command.phase === "unconfirmed" && command.action === "pause" ? (
+										<button
+											type="button"
+											class="key"
+											disabled={s.stale}
+											onClick={() => void act("play", true)}
+										>
+											Gespeicherten Song fortsetzen
+										</button>
+									) : null}
+									<button
+										type="button"
+										class="key"
+										disabled={s.stale}
+										onClick={() =>
+											void act(
+												command.action === "new" ||
+													(command.phase === "unconfirmed" && command.action === "next")
+													? "play"
+													: command.action,
+												true,
+											)
+										}
+									>
+										{command.phase === "unconfirmed"
+											? command.action === "pause"
+												? "Pause erneut versuchen"
+												: "Gespeicherten Befehl erneut versuchen"
+											: "Befehl erneut versuchen"}
+									</button>
+								</div>
+							</div>
+						) : null}
+						{session?.pending && !command ? (
+							<p class="notice">
+								Das Gerät bestätigt den Wechsel noch. Der bisherige Song bleibt gesichert.
+							</p>
+						) : null}
+						{session?.pending && !nativeController && !command ? (
+							<div class="notice notice--warn">
+								<p>
+									Es ist unklar, ob Spotify den Befehl ausgeführt hat. Erneutes Fortsetzen spielt
+									denselben gespeicherten Song und kann auf die zuletzt gespeicherte Position
+									zurückspringen.
+								</p>
+								<button
+									type="button"
+									class="key"
+									disabled={busy || s.stale}
+									onClick={() => void retrySaved()}
+								>
+									Gespeicherten Song erneut fortsetzen
+								</button>
+							</div>
+						) : null}
+						{nativeController && session?.pending ? (
+							<div class="notice notice--warn">
+								<p>
+									Ein Gerätebefehl ist noch ungeklärt. Du kannst ihn verwerfen und die gespeicherte
+									Position behalten.
+								</p>
+								<button
+									type="button"
+									class="key"
+									onClick={() =>
+										void api
+											.nativeCancel(expected)
+											.then(() => store.refresh(false))
+											.catch((e: Error) => store.say(e.message, "error"))
+									}
+								>
+									Befehl verwerfen · Position beibehalten
+								</button>
+							</div>
 						) : null}
 					</div>
 					<div class="walkman__out">
@@ -1165,128 +1304,6 @@ export function Home({ state }: { state: AppState }) {
 				</div>
 			</section>
 
-			<div class="notices">
-				{view.awaitingObservation ? (
-					<p class="notice">
-						Zuletzt bestätigter Song. Eine aktuelle Meldung vom Gerät fehlt noch.
-					</p>
-				) : null}
-				{view.projected ? (
-					<p class="notice notice--estimate">
-						Geschätzter Songwechsel aus deiner Warteschlange. Spotify hat diesen Song noch nicht
-						bestätigt.
-					</p>
-				) : null}
-				{command?.observed && (command.phase === "failed" || command.phase === "unconfirmed") ? (
-					// An observed "next" is never sent again from here: a new look decides (NP06).
-					<div
-						class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
-						role={command.phase === "failed" ? "alert" : "status"}
-					>
-						<p>
-							{command.phase === "failed"
-								? `${command.error} Deine TrueShuffle-Stelle bleibt gespeichert.`
-								: `${command.error ? `${command.error} ` : ""}Ob Spotify weitergesprungen ist, ist noch unklar. Es wird nicht wiederholt. Deine TrueShuffle-Stelle bleibt gespeichert.`}
-						</p>
-						<div class="row-actions">
-							<button
-								type="button"
-								class="key"
-								disabled={s.stale}
-								onClick={() => void store.refresh(true, false, true)}
-							>
-								Spotify neu ansehen
-							</button>
-						</div>
-					</div>
-				) : command && (command.phase === "failed" || command.phase === "unconfirmed") ? (
-					<div
-						class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
-						role={command.phase === "failed" ? "alert" : "status"}
-					>
-						<p>
-							{command.phase === "failed"
-								? `${command.error} Bitte erneut versuchen.`
-								: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
-						</p>
-						<div class="row-actions">
-							{command.phase === "unconfirmed" && command.action === "pause" ? (
-								<button
-									type="button"
-									class="key"
-									disabled={s.stale}
-									onClick={() => void act("play", true)}
-								>
-									Gespeicherten Song fortsetzen
-								</button>
-							) : null}
-							<button
-								type="button"
-								class="key"
-								disabled={s.stale}
-								onClick={() =>
-									void act(
-										command.action === "new" ||
-											(command.phase === "unconfirmed" && command.action === "next")
-											? "play"
-											: command.action,
-										true,
-									)
-								}
-							>
-								{command.phase === "unconfirmed"
-									? command.action === "pause"
-										? "Pause erneut versuchen"
-										: "Gespeicherten Befehl erneut versuchen"
-									: "Befehl erneut versuchen"}
-							</button>
-						</div>
-					</div>
-				) : null}
-				{session?.pending && !command ? (
-					<p class="notice">
-						Das Gerät bestätigt den Wechsel noch. Der bisherige Song bleibt gesichert.
-					</p>
-				) : null}
-				{session?.pending && !nativeController && !command ? (
-					<div class="notice notice--warn">
-						<p>
-							Es ist unklar, ob Spotify den Befehl ausgeführt hat. Erneutes Fortsetzen spielt
-							denselben gespeicherten Song und kann auf die zuletzt gespeicherte Position
-							zurückspringen.
-						</p>
-						<button
-							type="button"
-							class="key"
-							disabled={busy || s.stale}
-							onClick={() => void retrySaved()}
-						>
-							Gespeicherten Song erneut fortsetzen
-						</button>
-					</div>
-				) : null}
-				{nativeController && session?.pending ? (
-					<div class="notice notice--warn">
-						<p>
-							Ein Gerätebefehl ist noch ungeklärt. Du kannst ihn verwerfen und die gespeicherte
-							Position behalten.
-						</p>
-						<button
-							type="button"
-							class="key"
-							onClick={() =>
-								void api
-									.nativeCancel(expected)
-									.then(() => store.refresh(false))
-									.catch((e: Error) => store.say(e.message, "error"))
-							}
-						>
-							Befehl verwerfen · Position beibehalten
-						</button>
-					</div>
-				) : null}
-			</div>
-
 			<section class="queue" aria-labelledby="queue-title">
 				<div class="section-head">
 					<h2 id="queue-title">Als Nächstes</h2>
@@ -1416,7 +1433,13 @@ export function Home({ state }: { state: AppState }) {
  * goes in without scrolling away from the keys. Picking one only inserts it;
  * the big key then says "Wiedergabe starten", exactly as on the page.
  */
-function TapeCase(props: { open: boolean; onClose: () => void; children: ComponentChildren }) {
+function TapeCase(props: {
+	open: boolean;
+	onClose: () => void;
+	/** After the native close, when the browser has already restored focus. */
+	onClosed: () => void;
+	children: ComponentChildren;
+}) {
 	const ref = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		const d = ref.current;
@@ -1430,7 +1453,10 @@ function TapeCase(props: { open: boolean; onClose: () => void; children: Compone
 			ref={ref}
 			class="sheet sheet--case"
 			aria-labelledby="case-title"
-			onClose={props.onClose}
+			onClose={() => {
+				props.onClose();
+				props.onClosed();
+			}}
 			onClick={(e) => {
 				if (e.target === ref.current) props.onClose();
 			}}

@@ -600,8 +600,13 @@
 	text-transform: uppercase;
 }
 
+.walkman__out .device-select {
+	/* The dropdown arrow (app.css) is drawn in --ink-2: light on the body. */
+	--ink-2: var(--chrome-hi);
+}
+
 .walkman__out .device-select select {
-	background: transparent;
+	background-color: transparent;
 	color: var(--chrome-hi);
 }
 
@@ -1017,5 +1022,159 @@ dialog.sheet--case {
 	.walkman .transport-main,
 	.walkman .tkey {
 		transition: none;
+	}
+}
+
+/* ------------------------------------------- review fixes (1.4.0 review) */
+
+/* Focus on the dark body and rail: a light ring (8:1 on the body), with a
+ * dark inner edge so it also reads against the chrome and orange keys. */
+.walkman,
+.tabbar,
+.walkman .notices {
+	--focus: #a9c8ff;
+}
+
+.walkman :focus-visible,
+.tabbar :focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.walkman__label {
+	--focus: #1d5bd6;
+}
+
+/* Focused keys and fields never hide under the fixed rail. */
+html {
+	scroll-padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 16px);
+}
+
+@media (min-width: 960px) {
+	html {
+		scroll-padding-bottom: 16px;
+	}
+}
+
+/* The saved true-shuffle place, on the label when Spotify plays something else. */
+.walkman__label .label-place {
+	margin: -4px 0 0;
+	padding: 6px 8px;
+	border-left: 3px solid var(--lcd-ink);
+	background: rgb(25 27 41 / 0.06);
+	font-size: 0.875rem;
+	color: var(--lcd-ink);
+}
+
+/* Command notes and errors sit at the keys they are about. */
+.walkman .notices {
+	margin: 0;
+}
+
+.walkman .notices .notice {
+	margin: 0;
+	border: 1px solid rgb(194 202 220 / 0.3);
+	background: var(--paper);
+	color: var(--ink);
+}
+
+/* Short phones (iPhone SE and smaller): the device gets more compact so the
+ * play key stays above the rail. */
+@media (max-height: 740px) and (max-width: 559px) {
+	.app-header {
+		padding-top: max(6px, env(safe-area-inset-top));
+		padding-bottom: 2px;
+	}
+
+	.brand {
+		min-height: 36px;
+	}
+
+	.walkman {
+		gap: 8px;
+		padding-top: 18px;
+	}
+
+	.walkman::before {
+		inset: 6px 22px auto;
+		height: 5px;
+	}
+
+	.walkman__window {
+		padding: 6px 6px 24px;
+	}
+
+	.walkman__window .cassette {
+		max-width: min(170px, 60%);
+	}
+
+	.walkman__label {
+		gap: 6px;
+		padding: 8px 10px;
+	}
+
+	.walkman__label .player-song {
+		grid-template-columns: 40px minmax(0, 1fr);
+		gap: 8px;
+	}
+
+	.walkman__label .cover.player-song__art {
+		width: 40px;
+		height: 40px;
+	}
+
+	.walkman__label .now-copy h2 {
+		font-size: 1.0625rem;
+	}
+
+	.walkman__label .now-copy .artist {
+		font-size: 0.875rem;
+	}
+
+	.walkman__label .player-state__line {
+		font-size: 0.8125rem;
+	}
+
+	.walkman .transport-main {
+		min-height: 56px;
+	}
+
+	.walkman .tkey {
+		min-height: 50px;
+	}
+
+	.tabbar a {
+		min-height: 50px;
+	}
+
+	:root {
+		--tabbar: 60px;
+	}
+}
+
+/* Narrow phones: the rail and the tape case use the reading font, no capitals,
+ * so "Kassetten" never breaks into syllables. */
+@media (max-width: 359px) {
+	.tabbar a {
+		font-family: var(--font);
+		font-size: 0.75rem;
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	.case-head {
+		flex-wrap: wrap;
+	}
+
+	.case-head h2 {
+		font-size: 1.1875rem;
+	}
+
+	.case-actions {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.sheet--case .tape-strip {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }
