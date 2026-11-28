@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "project": "true-shuffle",
+  "subject": {
+    "revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+    "artifact_ref": "https://true-shuffle.mikahertler-72c.workers.dev/"
+  },
+  "phase": "REVIEW",
+  "status": "BLOCKED",
+  "active_plan_ref": "docs/ai-dev/EXECUTION_PLAN.md",
+  "owners": [
+    "MikaMcFlurry:repository owner; Claude provenance via real commit coauthor metadata",
+    "Codex:read-only verification/review evidence; no application edits"
+  ],
+  "completed": [
+    "AllrelatedPR39/40actualheads/comments/provenance/dependencies; explicitcompletionread",
+    "Exact integrated static/build/unit/browser gates; rawlogs authoritative",
+    "Fresh separatebackend/UIreviews; previous17reprosPASS",
+    "Actual externaldeployment/resources/namespaces/runtime/19assets/health/auth/publicbrowser readback"
+  ],
+  "in_progress": [],
+  "blocked": [
+    "B9341-02: Queued continue-after starts despite a newer explicitly observed unrelated song (due-state race)",
+    "R132B-LIKES-UNKNOWN-RETRY: Explicit Likes retry after append429 without deadline cannot probe/recover the held endpoint and truncates partial playlist"
+  ],
+  "capability_blockers": [
+    "Physical iPhone/liveSpotify/privateHA/populatedrestore access unavailable"
+  ],
+  "recovery_state": [
+    "No reviewerappfix/merge/deploy/rollback",
+    "External1.3.2 sourcec70/version6e3a9e8f/deployment6125571b at100%; previousfc236a78 retained butnotpopulatedrestoreaccepted"
+  ],
+  "next_actions": [
+    "Claude repairs due-state ownership race and boundedunknown429Likesretry recovery",
+    "Preserve strict assertions/deadlines/order/observedstates; fresh exactheadreview",
+    "Do not repeat externalmerge/deploy; revalidate currenttarget/runtime beforefutureintegration"
+  ],
+  "updated_at": "2026-11-09T11:54:07.510759+00:00"
+}

@@ -1,0 +1,91 @@
+{
+  "schema_version": "true-shuffle.review.v1",
+  "observed_at": "2026-11-28T15:34:33.374153+00:00",
+  "source_revision": "75a917e546946821672f84a88db2e712ca098932",
+  "pr_head": "1fe72326aae9a331c249e3955447cca9f0715877",
+  "target_branch": "codex/implement-cloudflare-restart",
+  "verdict": "BLOCKED",
+  "independence": "FRESH separate technical and UI reviewers; root made no app fixes",
+  "provenance": "GitHub MikaMcFlurry; commit author Mika Hertler and Claude Opus 5.5 coauthor",
+  "author_completion_comment": null,
+  "external_merge": {
+    "pr": 43,
+    "merged_by": "MikaMcFlurry",
+    "merged_at": "2026-11-28T14:50:35Z",
+    "source": "75a917e546946821672f84a88db2e712ca098932"
+  },
+  "related_prs": [
+    {
+      "pr": 42,
+      "head": "d060f46a4e0a481236121836ffd207885d6f9c81",
+      "state": "open alternative; do not combine duplicate1.4.0 redesigns"
+    },
+    {
+      "pr": 43,
+      "state": "externally merged squash; active integrated source"
+    },
+    {
+      "pr": 44,
+      "head": "d9bd0ac1811b873b01b33db1b2eaf448bf103efc",
+      "state": "open deployment documentation only"
+    },
+    {
+      "pr": 41,
+      "state": "historical own c70 review evidence draft"
+    }
+  ],
+  "open_findings": [
+    {
+      "id": "B9341-02",
+      "severity": "P1",
+      "blocking": true,
+      "title": "Queued continue-after starts despite a newer explicitly observed unrelated song (due-state race)"
+    },
+    {
+      "id": "R132B-LIKES-UNKNOWN-RETRY",
+      "severity": "P2",
+      "blocking": true,
+      "title": "Explicit Likes retry after append429 without deadline cannot probe/recover the held endpoint and truncates partial playlist"
+    }
+  ],
+  "functional_client_scope": [
+    "Saved-song retry explicitly targets saved session station",
+    "Return from inserted alternative exposes Pause and restores focus",
+    "Station detail selects a different cassette before start"
+  ],
+  "scope_boundary": "These functional client changes are separately reviewed and disclosed, not accepted as incidental CSS; no backend/scheduler/auth/DB/core/store/API/projection module changes.",
+  "checks": {
+    "check": "PASS wrapper; raw1331PASS/3knownL2/L7FAIL; Biome287 files",
+    "build": "PASS",
+    "worker_dry_run": "PASS no upload",
+    "browser": "PASS",
+    "backend": "89 tests87PASS2FAIL inherited boundary blockers; protected client62PASS",
+    "ui_report": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/report.md",
+    "ci": "source checks/browser/gate success; visual skipped; Workers Builds fails separately",
+    "public": "23/23 shipped resources byte-identical; health2001.4.0/build75a917e54694, state401, hostileoriginPOST403;4 Chromium day/night phone/desktop renders PASS"
+  },
+  "deployment": {
+    "account": "72c36b58b6a708fb6ddb61d30d2e2049",
+    "version": "69f59aa4-35a5-4e54-9935-df842c5fc4ae",
+    "deployment": "a4567a76-ad29-42e9-8f22-d8f898357ca2",
+    "traffic_percent": 100,
+    "source": "75a917e546946821672f84a88db2e712ca098932",
+    "runtime_bindings_plainvars_equal_to_previous": true,
+    "migration_tag": "v1",
+    "USER_HUB": "59222ef9f3a642d4b90776fafa0eac84",
+    "REGISTRY": "2ccba352966f46a3b289eb159ccb3bc4",
+    "previous_version": "6e3a9e8f-c217-49c2-8475-d1ac38cc2b06",
+    "secret_value_verification": "Names/types retained; values neither read nor claimed equal"
+  },
+  "reviewer_merged": false,
+  "reviewer_deployed": false,
+  "reviewer_rolled_back": false,
+  "rollback_reason": "No live outage established; same material backend defects exist in previous1.3.2; no safer populated rollback verified.",
+  "not_run": [
+    "Physical iPhone/Safari/PWA",
+    "Real Spotify writes/latency/quota/end/crossfade",
+    "Private HomeAssistant/MA",
+    "Populated production restore/rollback-forward",
+    "Authenticated production owner journeys"
+  ]
+}

@@ -1,0 +1,60 @@
+[WebServer] (node:89481) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:89490) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+
+Running 8 tests using 1 worker
+
+(node:89553) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/review-ui.spec.ts:69:2 › review matrix 320 day: rendered navigation, long metadata, offline (4.5s)
+  ✓  2 e2e/review-ui.spec.ts:69:2 › review matrix 320 night: rendered navigation, long metadata, offline (2.0s)
+  ✓  3 e2e/review-ui.spec.ts:69:2 › review matrix 390 day: rendered navigation, long metadata, offline (2.3s)
+  ✓  4 e2e/review-ui.spec.ts:69:2 › review matrix 390 night: rendered navigation, long metadata, offline (3.0s)
+  ✓  5 e2e/review-ui.spec.ts:69:2 › review matrix 1440 day: rendered navigation, long metadata, offline (3.1s)
+  ✓  6 e2e/review-ui.spec.ts:69:2 › review matrix 1440 night: rendered navigation, long metadata, offline (2.8s)
+  ✘  7 e2e/review-ui.spec.ts:99:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection (17.1s)
+(node:90275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  8 e2e/review-ui.spec.ts:123:1 › review pending command and failed command remain honest and readable (1.5s)
+
+
+  1) e2e/review-ui.spec.ts:99:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection 
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('button', { name: 'Pause', exact: true })
+    Expected: enabled
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('button', { name: 'Pause', exact: true }) with timeout 15000ms
+      - waiting for getByRole('button', { name: 'Pause', exact: true })
+
+
+      109 |  expect(sent.find(x=>x.url.includes('/play')).body.sessionId).toBe(saved.sessionId);
+      110 |  await page.unroute('**/api/state*');await page.goto('/');
+    > 111 |  await expect(page.getByRole('button',{name:'Pause',exact:true})).toBeEnabled();
+          |                                                                   ^
+      112 |  const mark=(await fake('status') as any).calls;
+      113 |  await page.getByRole('button',{name:'Kassette wechseln'}).click();await page.getByRole('dialog',{name:'Kassette wechseln'}).getByRole('button',{name:/^Lange Autofahrt/}).click();
+      114 |  await page.getByRole('button',{name:'Zurück zu Indie & Gitarren, Pause zeigen'}).click();
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:111:67
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/review-ui.spec.ts:99:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection 
+  7 passed (40.5s)

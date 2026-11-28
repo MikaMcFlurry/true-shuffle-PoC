@@ -1,0 +1,12 @@
+
+ RUN  v5.0.2 /workspace/true-shuffle-mixtape-backend
+
+
+ Test Files  7 passed (7)
+      Tests  62 passed (62)
+   Start at  15:23:17
+   Duration  986ms (transform 40%, tests 36%, import 17%, worker 6%)
+
+    Isolate  7 workers spawned · ~204ms startup each (spawn + environment, per file)
+             at least ~273ms faster with isolate: false — reuses workers across files instead of one per file
+
