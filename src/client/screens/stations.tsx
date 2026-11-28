@@ -84,7 +84,7 @@ function TapeCard({ s, inserted }: { s: StationSummary; inserted: boolean }) {
 			<div class="tapecard__actions">
 				<button
 					type="button"
-					class="key"
+					class={inserted ? "key" : "key key--lit"}
 					aria-label={inserted ? `${s.name}: zum Walkman` : `${s.name} einlegen`}
 					onClick={() => navigate(`/?sender=${s.id}`)}
 				>
