@@ -1,0 +1,50 @@
+{
+  "label": "before",
+  "firstScreen": {
+    "visibleHeight": 767,
+    "songTitle": "full",
+    "savedPlace": "full",
+    "state": "full",
+    "stateSentence": "partly",
+    "mainKey": "full",
+    "otherKeys": "full",
+    "y_songTitle": 528,
+    "y_state": 737,
+    "y_mainKey": 348,
+    "stateToKeyPx": 389
+  },
+  "changeTape": {
+    "steps": [
+      {
+        "action": "scroll",
+        "what": "bis Andere Kassette einlegen",
+        "scrollPx": 2311
+      },
+      {
+        "action": "tap",
+        "what": "Kassette Lange Autofahrt",
+        "scrollPx": 0
+      },
+      {
+        "action": "scroll",
+        "what": "zurück zur Starttaste",
+        "scrollPx": 2328
+      },
+      {
+        "action": "tap",
+        "what": "Starttaste „Wiedergabe starten“ (im Blick: true)",
+        "scrollPx": 0
+      }
+    ],
+    "taps": 2,
+    "scrolls": 2,
+    "scrollPx": 4639
+  },
+  "shelf": {
+    "cards": 3,
+    "fullyInFirstScreen": 1,
+    "startedInFirstScreen": 2,
+    "cardHeightPx": 397
+  },
+  "homePageHeightPx": 3119
+}

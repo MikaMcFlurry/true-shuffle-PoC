@@ -1,10 +1,12 @@
 import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 import "@fontsource/permanent-marker/latin-400.css";
 import "@fontsource-variable/bricolage-grotesque/standard.css";
+import "@fontsource-variable/martian-mono/standard.css";
 import "./styles/app.css";
 import "./styles/sender.css";
 import "./styles/mehr.css";
 import "./styles/profile.css";
+import "./styles/walkman.css";
 import { render } from "preact";
 import { App } from "./app";
 import { onLink } from "./router";

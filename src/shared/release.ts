@@ -26,12 +26,12 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-11-08",
+	date: "2026-11-28",
 	changes: Object.freeze([
-		"Pausierst du selbst, bleibt es still – bis zur letzten Sekunde: „Nach diesem Song fortsetzen“ startet nichts von allein.",
-		"Startest du selbst einen anderen Song, läuft er weiter, auch kurz vor dem Ende. true-shuffle schneidet ihn nicht ab.",
-		"TrueShuffle Likes: Nach einem Spotify-Aussetzer oder „Erneut abgleichen“ landet jeder Song genau einmal in der Playlist.",
-		"Ist der Speicher des Servers voll, sagt die App das ehrlich, ohne eine Uhrzeit zu versprechen.",
+		"Dein Walkman: Song, gespeicherte Stelle und Status stehen im Etikettfenster direkt über den Tasten, Fortsetzen liegt unter dem Daumen.",
+		"Andere Kassette? Tippe aufs Kassettenfenster: Die Kassettentasche öffnet sich, ohne Scrollen. Gestartet wird danach am Walkman.",
+		"Das Regal unter „Kassetten“ ist kompakter: eine Zeile je Kassette, „Einlegen“ ist die deutliche Hauptaktion.",
+		"Neues Gesicht: dunkles Gehäuse, Chromtasten, 70er-Streifen und nachts ein Sternenhimmel. Funktionen und Daten bleiben, wie sie sind.",
 	]),
 	known:
 		"Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Läuft danach ein anderer Song (auch Autoplay oder Crossfade) oder steht die Wiedergabe, startet es nichts und sagt dir, dass du mit „TrueShuffle fortsetzen“ weitermachen kannst. Bei manchen alten Bewertungsdaten können Listen und Bewertungsfenster noch unterschiedliche Werte zeigen. Nicht jeder Song hat eine Hörprobe; sie ist nur zum privaten Anhören gedacht, und ob andere Audio-Apps dabei pausieren, entscheidet dein Gerät.",

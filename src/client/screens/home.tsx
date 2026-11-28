@@ -1,6 +1,8 @@
 import {
 	ChevronDown,
+	Disc3,
 	Heart,
+	ListPlus,
 	Pause,
 	Play,
 	Plus,
@@ -12,6 +14,7 @@ import {
 	ThumbsDown,
 	UserRound,
 } from "lucide-preact";
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { sharesForRules } from "../../core/mix";
 import type {
@@ -158,6 +161,9 @@ export function Home({ state }: { state: AppState }) {
 	const deviceNames = useRef(new Map<string, string>());
 	const deviceRequest = useRef(0);
 	const [confirm, setConfirm] = useState(false);
+	/** The tape case: every cassette within thumb reach, without leaving the deck. */
+	const [tapeCase, setTapeCase] = useState(false);
+	const picked = useRef(false);
 	/** Progressive reveal of the stored plan; presentation only, no extra requests. */
 	const [shown, setShown] = useState(5);
 	const refreshDevices = () => {
@@ -659,8 +665,68 @@ export function Home({ state }: { state: AppState }) {
 						: "held";
 	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}${view.projected ? " now--estimate" : ""}`;
 
+	/** Every cassette as a tape to pick: in the tape case and at the foot of the page. */
+	const rack = (after?: () => void) => (
+		<ul class="tape-strip">
+			{state.stations.map((x) => {
+				const xHeard =
+					x.poolSize !== null && x.freshRemaining !== null ? x.poolSize - x.freshRemaining : null;
+				return (
+					<li
+						class={`tape-pick${station?.id === x.id ? " tape-pick--selected" : ""}${session?.stationId === x.id ? " tape-pick--saved" : ""}`}
+						key={x.id}
+					>
+						<button
+							type="button"
+							aria-pressed={station?.id === x.id}
+							onClick={() => {
+								setSelected(x.id);
+								setConfirm(false);
+								after?.();
+							}}
+						>
+							<span class="tape-pick__name">{x.name}</span>
+							<Cassette name={x.name} shell={shellOf(x)} heard={x.progress} />
+							<span class="tape-pick__meta">
+								{x.importing
+									? "Wird eingelesen …"
+									: xHeard !== null && x.poolSize !== null
+										? `${num(xHeard)} von ${num(x.poolSize)} gehört`
+										: `${x.poolSize ?? "–"} Songs`}
+								{session?.stationId === x.id ? " · eingelegt" : ""}
+							</span>
+						</button>
+						<a href={`/sender/${x.id}`} aria-label={`${x.name}: Mix und Regeln`}>
+							<SlidersHorizontal size={16} aria-hidden="true" />
+							Einstellen
+						</a>
+					</li>
+				);
+			})}
+		</ul>
+	);
+
 	return (
 		<div class={stateClass}>
+			<TapeCase
+				open={tapeCase}
+				onClose={() => setTapeCase(false)}
+				onClosed={() => {
+					// A tape was chosen: the key that starts it takes the focus, once the
+					// dialog has handed focus back. Cancelled or not startable: the window keeps it.
+					if (!picked.current) return;
+					picked.current = false;
+					const key = document.querySelector<HTMLButtonElement>(".transport-main");
+					if (key && !key.disabled) key.focus();
+				}}
+			>
+				{tapeCase
+					? rack(() => {
+							picked.current = true;
+							setTapeCase(false);
+						})
+					: null}
+			</TapeCase>
 			<section class="player" aria-labelledby="listen-title">
 				<div class="walkman">
 					<header class="player-heading">
@@ -693,7 +759,13 @@ export function Home({ state }: { state: AppState }) {
 							</p>
 						) : null}
 					</header>
-					<div class="walkman__window">
+					<button
+						type="button"
+						class="walkman__window"
+						aria-haspopup="dialog"
+						aria-label={`Kassette wechseln: ${inserted ? `${inserted.name} ist eingelegt` : "noch keine eingelegt"}`}
+						onClick={() => setTapeCase(true)}
+					>
 						{inserted ? (
 							<Cassette
 								key={inserted.id}
@@ -704,8 +776,64 @@ export function Home({ state }: { state: AppState }) {
 								reels={startsOther ? "still" : reels}
 							/>
 						) : (
-							<div class="walkman__empty">Leg eine Kassette ein</div>
+							<span class="walkman__empty">Leg eine Kassette ein</span>
 						)}
+						<span class="walkman__eject" aria-hidden="true">
+							<Disc3 size={16} />
+							Kassette wechseln
+						</span>
+					</button>
+					<div class="walkman__label">
+						<div class="player-song">
+							<Cover
+								src={track?.imageUrl ?? posterStation?.imageUrl}
+								class="player-song__art"
+								eager
+							/>
+							<div class="now-copy">
+								<h2>
+									{posterTitle(
+										track?.name ??
+											(view.unavailable ? UNAVAILABLE[view.unavailable].title : "Noch kein Song"),
+									)}
+								</h2>
+								<p class="artist">
+									{track?.artists ??
+										(view.unavailable
+											? UNAVAILABLE[view.unavailable].line
+											: "Hier steht dein Song, sobald die Kassette läuft.")}
+								</p>
+								{track ? (
+									<SongTags
+										kind={view.projected ? null : (ownNow?.kind ?? null)}
+										facts={factsOf(session?.queue.find((e) => e.entryId === view.entryId))}
+										thumb={store.thumbOf(track)}
+										known={(state.history.effectiveTracks ?? state.history.importedTracks) > 0}
+									/>
+								) : null}
+							</div>
+						</div>
+						{track ? (
+							<SongProgress
+								position={view.position}
+								estimating={view.estimating}
+								pending={unsettled}
+								projected={view.projected}
+								durationMs={track.durationMs}
+							/>
+						) : null}
+						<p class="session-status" role="status">
+							{statusText}
+						</p>
+						<p class="player-state__line">{sentence}</p>
+						{view.checkpoint && view.source !== "station" ? (
+							<p class="label-place">
+								Deine Stelle: {view.checkpoint.track.name}
+								{view.checkpoint.position === null
+									? " · von vorn"
+									: ` · bei ${duration(view.checkpoint.position)}`}
+							</p>
+						) : null}
 					</div>
 					<div class="transport">
 						<button
@@ -844,30 +972,199 @@ export function Home({ state }: { state: AppState }) {
 							</p>
 						) : null}
 					</div>
-				</div>
-
-				<div class="player-song">
-					<Cover src={track?.imageUrl ?? posterStation?.imageUrl} class="player-song__art" eager />
-					<div class="now-copy">
-						<h2>
-							{posterTitle(
-								track?.name ??
-									(view.unavailable ? UNAVAILABLE[view.unavailable].title : "Noch kein Song"),
-							)}
-						</h2>
-						<p class="artist">
-							{track?.artists ??
-								(view.unavailable
-									? UNAVAILABLE[view.unavailable].line
-									: "Hier steht dein Song, sobald die Kassette läuft.")}
+					<div class="notices">
+						{view.awaitingObservation ? (
+							<p class="notice">
+								Zuletzt bestätigter Song. Eine aktuelle Meldung vom Gerät fehlt noch.
+							</p>
+						) : null}
+						{view.projected ? (
+							<p class="notice notice--estimate">
+								Geschätzter Songwechsel aus deiner Warteschlange. Spotify hat diesen Song noch nicht
+								bestätigt.
+							</p>
+						) : null}
+						{command?.observed &&
+						(command.phase === "failed" || command.phase === "unconfirmed") ? (
+							// An observed "next" is never sent again from here: a new look decides (NP06).
+							<div
+								class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
+								role={command.phase === "failed" ? "alert" : "status"}
+							>
+								<p>
+									{command.phase === "failed"
+										? `${command.error} Deine TrueShuffle-Stelle bleibt gespeichert.`
+										: `${command.error ? `${command.error} ` : ""}Ob Spotify weitergesprungen ist, ist noch unklar. Es wird nicht wiederholt. Deine TrueShuffle-Stelle bleibt gespeichert.`}
+								</p>
+								<div class="row-actions">
+									<button
+										type="button"
+										class="key"
+										disabled={s.stale}
+										onClick={() => void store.refresh(true, false, true)}
+									>
+										Spotify neu ansehen
+									</button>
+								</div>
+							</div>
+						) : command && (command.phase === "failed" || command.phase === "unconfirmed") ? (
+							<div
+								class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
+								role={command.phase === "failed" ? "alert" : "status"}
+							>
+								<p>
+									{command.phase === "failed"
+										? `${command.error} Bitte erneut versuchen.`
+										: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
+								</p>
+								<div class="row-actions">
+									{command.phase === "unconfirmed" && command.action === "pause" ? (
+										<button
+											type="button"
+											class="key"
+											disabled={s.stale}
+											onClick={() => void act("play", true)}
+										>
+											Gespeicherten Song fortsetzen
+										</button>
+									) : null}
+									<button
+										type="button"
+										class="key"
+										disabled={s.stale}
+										onClick={() =>
+											void act(
+												command.action === "new" ||
+													(command.phase === "unconfirmed" && command.action === "next")
+													? "play"
+													: command.action,
+												true,
+											)
+										}
+									>
+										{command.phase === "unconfirmed"
+											? command.action === "pause"
+												? "Pause erneut versuchen"
+												: "Gespeicherten Befehl erneut versuchen"
+											: "Befehl erneut versuchen"}
+									</button>
+								</div>
+							</div>
+						) : null}
+						{session?.pending && !command ? (
+							<p class="notice">
+								Das Gerät bestätigt den Wechsel noch. Der bisherige Song bleibt gesichert.
+							</p>
+						) : null}
+						{session?.pending && !nativeController && !command ? (
+							<div class="notice notice--warn">
+								<p>
+									Es ist unklar, ob Spotify den Befehl ausgeführt hat. Erneutes Fortsetzen spielt
+									denselben gespeicherten Song und kann auf die zuletzt gespeicherte Position
+									zurückspringen.
+								</p>
+								<button
+									type="button"
+									class="key"
+									disabled={busy || s.stale}
+									onClick={() => void retrySaved()}
+								>
+									Gespeicherten Song erneut fortsetzen
+								</button>
+							</div>
+						) : null}
+						{nativeController && session?.pending ? (
+							<div class="notice notice--warn">
+								<p>
+									Ein Gerätebefehl ist noch ungeklärt. Du kannst ihn verwerfen und die gespeicherte
+									Position behalten.
+								</p>
+								<button
+									type="button"
+									class="key"
+									onClick={() =>
+										void api
+											.nativeCancel(expected)
+											.then(() => store.refresh(false))
+											.catch((e: Error) => store.say(e.message, "error"))
+									}
+								>
+									Befehl verwerfen · Position beibehalten
+								</button>
+							</div>
+						) : null}
+					</div>
+					<div class="walkman__out">
+						<div class="device-row">
+							<label class="device-select">
+								<span class="device-select__label">
+									<Speaker size={18} aria-hidden="true" />
+									Gerät
+								</span>
+								<select
+									aria-label="Wiedergabegerät"
+									value={device}
+									disabled={busy}
+									onChange={(e) => chooseDevice(e.currentTarget.value)}
+								>
+									<option value="">
+										{nativeController
+											? `Gespeichert: ${nativeController.deviceName ?? nativeController.deviceId}`
+											: "Aktives Spotify-Gerät"}
+									</option>
+									<option value="spotify">Spotify · aktives Gerät</option>
+									{missingDevice ? (
+										<option value={device}>
+											{savedDeviceName ?? "Gespeichertes Gerät"} · zurzeit nicht sichtbar
+										</option>
+									) : null}
+									{nativeDevices.map((d) => (
+										<option key={d.id} value={`native:${d.id}`}>
+											{d.name} · Home Assistant{d.queue ? "" : " · nur ein Song"}
+										</option>
+									))}
+									{devices?.map((d) => (
+										<option key={d.id} value={d.id} disabled={d.restricted}>
+											{d.name}
+											{d.restricted ? " · nicht steuerbar" : d.active ? " · aktiv" : ""}
+										</option>
+									))}
+								</select>
+							</label>
+							<button
+								type="button"
+								class="icon-key"
+								aria-label="Geräte aktualisieren"
+								title="Geräte aktualisieren"
+								onClick={refreshDevices}
+							>
+								<RefreshCw size={18} aria-hidden="true" />
+							</button>
+						</div>
+						<p class="device-note">
+							{ownNow?.deviceName
+								? `Zuletzt auf ${ownNow.deviceName}`
+								: devices?.length === 0
+									? "Kein Spotify-Gerät sichtbar. Öffne Spotify auf deinem Gerät."
+									: "Alle Geräte, die du in Spotify siehst."}
 						</p>
-						{track ? (
-							<SongTags
-								kind={view.projected ? null : (ownNow?.kind ?? null)}
-								facts={factsOf(session?.queue.find((e) => e.entryId === view.entryId))}
-								thumb={store.thumbOf(track)}
-								known={(state.history.effectiveTracks ?? state.history.importedTracks) > 0}
-							/>
+						{selectedNative || nativeController ? (
+							<p class="hint">
+								{(selectedNative ?? activeNative)?.queue
+									? "Home Assistant spielt deine Warteschlange der Reihe nach."
+									: "Dieses Gerät spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
+								{(selectedNative ?? activeNative)?.seek
+									? "Es setzt an der gespeicherten Stelle ein."
+									: "Es beginnt den Song von vorn."}
+							</p>
+						) : null}
+						{nativeError && !deviceError ? (
+							<p class="note note--error">Home-Assistant-Geräte nicht erreichbar: {nativeError}</p>
+						) : null}
+						{deviceError ? (
+							<p class="note note--error" role="alert">
+								Geräte nicht geladen: {deviceError}
+							</p>
 						) : null}
 					</div>
 				</div>
@@ -971,21 +1268,7 @@ export function Home({ state }: { state: AppState }) {
 					</fieldset>
 				) : null}
 
-				{track ? (
-					<SongProgress
-						position={view.position}
-						estimating={view.estimating}
-						pending={unsettled}
-						projected={view.projected}
-						durationMs={track.durationMs}
-					/>
-				) : null}
-
 				<div class="player-state">
-					<p class="session-status" role="status">
-						{statusText}
-					</p>
-					<p class="player-state__line">{sentence}</p>
 					{state.warnings.map((w) => (
 						<div class="notice notice--warn" key={w.code}>
 							<p>{w.message}</p>
@@ -1019,201 +1302,7 @@ export function Home({ state }: { state: AppState }) {
 						</ol>
 					) : null}
 				</div>
-
-				<div class="device-row">
-					<label class="device-select">
-						<span class="device-select__label">
-							<Speaker size={18} aria-hidden="true" />
-							Gerät
-						</span>
-						<select
-							aria-label="Wiedergabegerät"
-							value={device}
-							disabled={busy}
-							onChange={(e) => chooseDevice(e.currentTarget.value)}
-						>
-							<option value="">
-								{nativeController
-									? `Gespeichert: ${nativeController.deviceName ?? nativeController.deviceId}`
-									: "Aktives Spotify-Gerät"}
-							</option>
-							<option value="spotify">Spotify · aktives Gerät</option>
-							{missingDevice ? (
-								<option value={device}>
-									{savedDeviceName ?? "Gespeichertes Gerät"} · zurzeit nicht sichtbar
-								</option>
-							) : null}
-							{nativeDevices.map((d) => (
-								<option key={d.id} value={`native:${d.id}`}>
-									{d.name} · Home Assistant{d.queue ? "" : " · nur ein Song"}
-								</option>
-							))}
-							{devices?.map((d) => (
-								<option key={d.id} value={d.id} disabled={d.restricted}>
-									{d.name}
-									{d.restricted ? " · nicht steuerbar" : d.active ? " · aktiv" : ""}
-								</option>
-							))}
-						</select>
-					</label>
-					<button
-						type="button"
-						class="icon-key"
-						aria-label="Geräte aktualisieren"
-						title="Geräte aktualisieren"
-						onClick={refreshDevices}
-					>
-						<RefreshCw size={18} aria-hidden="true" />
-					</button>
-				</div>
-				<p class="device-note">
-					{ownNow?.deviceName
-						? `Zuletzt auf ${ownNow.deviceName}`
-						: devices?.length === 0
-							? "Kein Spotify-Gerät sichtbar. Öffne Spotify auf deinem Gerät."
-							: "Alle Geräte, die du in Spotify siehst."}
-				</p>
-				{selectedNative || nativeController ? (
-					<p class="hint">
-						{(selectedNative ?? activeNative)?.queue
-							? "Home Assistant spielt deine Warteschlange der Reihe nach."
-							: "Dieses Gerät spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
-						{(selectedNative ?? activeNative)?.seek
-							? "Es setzt an der gespeicherten Stelle ein."
-							: "Es beginnt den Song von vorn."}
-					</p>
-				) : null}
-				{nativeError && !deviceError ? (
-					<p class="note note--error">Home-Assistant-Geräte nicht erreichbar: {nativeError}</p>
-				) : null}
-				{deviceError ? (
-					<p class="note note--error" role="alert">
-						Geräte nicht geladen: {deviceError}
-					</p>
-				) : null}
 			</section>
-
-			<div class="notices">
-				{view.awaitingObservation ? (
-					<p class="notice">
-						Zuletzt bestätigter Song. Eine aktuelle Meldung vom Gerät fehlt noch.
-					</p>
-				) : null}
-				{view.projected ? (
-					<p class="notice notice--estimate">
-						Geschätzter Songwechsel aus deiner Warteschlange. Spotify hat diesen Song noch nicht
-						bestätigt.
-					</p>
-				) : null}
-				{command?.observed && (command.phase === "failed" || command.phase === "unconfirmed") ? (
-					// An observed "next" is never sent again from here: a new look decides (NP06).
-					<div
-						class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
-						role={command.phase === "failed" ? "alert" : "status"}
-					>
-						<p>
-							{command.phase === "failed"
-								? `${command.error} Deine TrueShuffle-Stelle bleibt gespeichert.`
-								: `${command.error ? `${command.error} ` : ""}Ob Spotify weitergesprungen ist, ist noch unklar. Es wird nicht wiederholt. Deine TrueShuffle-Stelle bleibt gespeichert.`}
-						</p>
-						<div class="row-actions">
-							<button
-								type="button"
-								class="key"
-								disabled={s.stale}
-								onClick={() => void store.refresh(true, false, true)}
-							>
-								Spotify neu ansehen
-							</button>
-						</div>
-					</div>
-				) : command && (command.phase === "failed" || command.phase === "unconfirmed") ? (
-					<div
-						class={`notice${command.phase === "failed" ? " notice--error" : " notice--warn"}`}
-						role={command.phase === "failed" ? "alert" : "status"}
-					>
-						<p>
-							{command.phase === "failed"
-								? `${command.error} Bitte erneut versuchen.`
-								: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
-						</p>
-						<div class="row-actions">
-							{command.phase === "unconfirmed" && command.action === "pause" ? (
-								<button
-									type="button"
-									class="key"
-									disabled={s.stale}
-									onClick={() => void act("play", true)}
-								>
-									Gespeicherten Song fortsetzen
-								</button>
-							) : null}
-							<button
-								type="button"
-								class="key"
-								disabled={s.stale}
-								onClick={() =>
-									void act(
-										command.action === "new" ||
-											(command.phase === "unconfirmed" && command.action === "next")
-											? "play"
-											: command.action,
-										true,
-									)
-								}
-							>
-								{command.phase === "unconfirmed"
-									? command.action === "pause"
-										? "Pause erneut versuchen"
-										: "Gespeicherten Befehl erneut versuchen"
-									: "Befehl erneut versuchen"}
-							</button>
-						</div>
-					</div>
-				) : null}
-				{session?.pending && !command ? (
-					<p class="notice">
-						Das Gerät bestätigt den Wechsel noch. Der bisherige Song bleibt gesichert.
-					</p>
-				) : null}
-				{session?.pending && !nativeController && !command ? (
-					<div class="notice notice--warn">
-						<p>
-							Es ist unklar, ob Spotify den Befehl ausgeführt hat. Erneutes Fortsetzen spielt
-							denselben gespeicherten Song und kann auf die zuletzt gespeicherte Position
-							zurückspringen.
-						</p>
-						<button
-							type="button"
-							class="key"
-							disabled={busy || s.stale}
-							onClick={() => void retrySaved()}
-						>
-							Gespeicherten Song erneut fortsetzen
-						</button>
-					</div>
-				) : null}
-				{nativeController && session?.pending ? (
-					<div class="notice notice--warn">
-						<p>
-							Ein Gerätebefehl ist noch ungeklärt. Du kannst ihn verwerfen und die gespeicherte
-							Position behalten.
-						</p>
-						<button
-							type="button"
-							class="key"
-							onClick={() =>
-								void api
-									.nativeCancel(expected)
-									.then(() => store.refresh(false))
-									.catch((e: Error) => store.say(e.message, "error"))
-							}
-						>
-							Befehl verwerfen · Position beibehalten
-						</button>
-					</div>
-				) : null}
-			</div>
 
 			<section class="queue" aria-labelledby="queue-title">
 				<div class="section-head">
@@ -1257,40 +1346,6 @@ export function Home({ state }: { state: AppState }) {
 				</p>
 			</section>
 
-			<section class="promise" aria-labelledby="promise-title">
-				<h2 id="promise-title">Was true-shuffle für dich tut</h2>
-				<ul class="promise-list">
-					<li>
-						<strong>Jeder Song kommt dran.</strong>{" "}
-						{heard !== null && posterStation?.poolSize
-							? heard === 0
-								? `Alle ${num(posterStation.poolSize)} Songs aus ${posterStation.name} kommen der Reihe nach je einmal dran. Erst danach beginnt alles von vorn.`
-								: `${num(heard)} von ${num(posterStation.poolSize)} Songs aus ${posterStation.name} hast du schon gehört, ${num(posterStation.poolSize - heard)} kommen noch. Erst danach beginnt alles von vorn.`
-							: "Erst wenn du alle Songs einer Kassette gehört hast, beginnt sie von vorn."}
-					</li>
-					<li>
-						<strong>Keine schnellen Wiederholungen.</strong> Was du gehört hast, kommt eine Weile
-						nicht wieder. Favoriten kommen öfter, aber erst nach einer Pause von{" "}
-						{pause(posterStation?.rules.favoriteCooldownDays ?? 7)}.
-					</li>
-					<li>
-						<strong>Deine Stelle bleibt.</strong> Auch wenn du zwischendurch etwas anderes in
-						Spotify hörst oder die App schließt.
-					</li>
-					<li>
-						<strong>Es weiß, was du kennst.</strong>{" "}
-						{(state.history.effectiveTracks ?? state.history.importedTracks) > 0 ? (
-							`Dein Spotify-Hörverlauf mit ${num(state.history.effectiveTracks ?? state.history.importedTracks)} Songs ist eingerechnet.`
-						) : (
-							<>
-								Mit deinem Spotify-Hörverlauf weiß es sofort, was du schon oft gehört hast.{" "}
-								<a href="/import">Hörverlauf importieren</a>
-							</>
-						)}
-					</li>
-				</ul>
-			</section>
-
 			<section class="switcher" aria-labelledby="stations-title">
 				<div class="section-head">
 					<h2 id="stations-title">Andere Kassette einlegen</h2>
@@ -1299,44 +1354,7 @@ export function Home({ state }: { state: AppState }) {
 						Neue Kassette
 					</a>
 				</div>
-				<ul class="tape-strip">
-					{state.stations.map((x) => {
-						const xHeard =
-							x.poolSize !== null && x.freshRemaining !== null
-								? x.poolSize - x.freshRemaining
-								: null;
-						return (
-							<li
-								class={`tape-pick${station?.id === x.id ? " tape-pick--selected" : ""}${session?.stationId === x.id ? " tape-pick--saved" : ""}`}
-								key={x.id}
-							>
-								<button
-									type="button"
-									aria-pressed={station?.id === x.id}
-									onClick={() => {
-										setSelected(x.id);
-										setConfirm(false);
-									}}
-								>
-									<span class="tape-pick__name">{x.name}</span>
-									<Cassette name={x.name} shell={shellOf(x)} heard={x.progress} />
-									<span class="tape-pick__meta">
-										{x.importing
-											? "Wird eingelesen …"
-											: xHeard !== null && x.poolSize !== null
-												? `${num(xHeard)} von ${num(x.poolSize)} gehört`
-												: `${x.poolSize ?? "–"} Songs`}
-										{session?.stationId === x.id ? " · eingelegt" : ""}
-									</span>
-								</button>
-								<a href={`/sender/${x.id}`} aria-label={`${x.name}: Mix und Regeln`}>
-									<SlidersHorizontal size={16} aria-hidden="true" />
-									Einstellen
-								</a>
-							</li>
-						);
-					})}
-				</ul>
+				{rack()}
 				{station ? (
 					<div class="station-actions">
 						{confirm ? (
@@ -1372,7 +1390,98 @@ export function Home({ state }: { state: AppState }) {
 					</div>
 				) : null}
 			</section>
+
+			<section class="promise" aria-labelledby="promise-title">
+				<h2 id="promise-title">Was true-shuffle für dich tut</h2>
+				<ul class="promise-list">
+					<li>
+						<strong>Jeder Song kommt dran.</strong>{" "}
+						{heard !== null && posterStation?.poolSize
+							? heard === 0
+								? `Alle ${num(posterStation.poolSize)} Songs aus ${posterStation.name} kommen der Reihe nach je einmal dran. Erst danach beginnt alles von vorn.`
+								: `${num(heard)} von ${num(posterStation.poolSize)} Songs aus ${posterStation.name} hast du schon gehört, ${num(posterStation.poolSize - heard)} kommen noch. Erst danach beginnt alles von vorn.`
+							: "Erst wenn du alle Songs einer Kassette gehört hast, beginnt sie von vorn."}
+					</li>
+					<li>
+						<strong>Keine schnellen Wiederholungen.</strong> Was du gehört hast, kommt eine Weile
+						nicht wieder. Favoriten kommen öfter, aber erst nach einer Pause von{" "}
+						{pause(posterStation?.rules.favoriteCooldownDays ?? 7)}.
+					</li>
+					<li>
+						<strong>Deine Stelle bleibt.</strong> Auch wenn du zwischendurch etwas anderes in
+						Spotify hörst oder die App schließt.
+					</li>
+					<li>
+						<strong>Es weiß, was du kennst.</strong>{" "}
+						{(state.history.effectiveTracks ?? state.history.importedTracks) > 0 ? (
+							`Dein Spotify-Hörverlauf mit ${num(state.history.effectiveTracks ?? state.history.importedTracks)} Songs ist eingerechnet.`
+						) : (
+							<>
+								Mit deinem Spotify-Hörverlauf weiß es sofort, was du schon oft gehört hast.{" "}
+								<a href="/import">Hörverlauf importieren</a>
+							</>
+						)}
+					</li>
+				</ul>
+			</section>
 		</div>
+	);
+}
+
+/**
+ * The tape case: a sheet over the deck with every cassette, so another tape
+ * goes in without scrolling away from the keys. Picking one only inserts it;
+ * the big key then says "Wiedergabe starten", exactly as on the page.
+ */
+function TapeCase(props: {
+	open: boolean;
+	onClose: () => void;
+	/** After the native close, when the browser has already restored focus. */
+	onClosed: () => void;
+	children: ComponentChildren;
+}) {
+	const ref = useRef<HTMLDialogElement>(null);
+	useEffect(() => {
+		const d = ref.current;
+		if (!d) return;
+		if (props.open && !d.open) d.showModal();
+		if (!props.open && d.open) d.close();
+	}, [props.open]);
+	return (
+		// biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes a modal dialog natively; the tap beside it is only a pointer convenience
+		<dialog
+			ref={ref}
+			class="sheet sheet--case"
+			aria-labelledby="case-title"
+			onClose={() => {
+				props.onClose();
+				props.onClosed();
+			}}
+			onClick={(e) => {
+				if (e.target === ref.current) props.onClose();
+			}}
+		>
+			<div class="sheet__body">
+				<div class="case-head">
+					<h2 id="case-title">Kassettentasche</h2>
+					<button type="button" class="act" onClick={props.onClose}>
+						Schließen
+					</button>
+				</div>
+				<p class="hint">Tippe eine Kassette an, um sie einzulegen. Starten tust du am Walkman.</p>
+				{props.children}
+				<div class="case-actions">
+					<a class="key" href="/sender/neu" onClick={props.onClose}>
+						<Plus size={18} aria-hidden="true" />
+						Neue Kassette
+					</a>
+					<a class="key" href="/suchlauf" onClick={props.onClose}>
+						<ListPlus size={18} aria-hidden="true" />
+						Playlists hinzufügen
+					</a>
+				</div>
+			</div>
+		</dialog>
 	);
 }
 
