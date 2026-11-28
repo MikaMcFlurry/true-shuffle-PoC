@@ -69,10 +69,10 @@ Spurenpult-Zeitachse, Lavendel-Glühen (Schwarzkant), Tischlerei-Inhalte.
 
 | Ebene | Umsetzung in true-shuffle 1.4 |
 |---|---|
-| **Typografie** | Archivo Variable: Anzeige 800 mit Breite 110–118 (Songtitel, Seitentitel, Haupttaste), UI 650–800 bei Breite 100. JetBrains Mono: Zähler, Zeiten, Zustandswort, Abschnittsköpfe in Versalien +0,1 em. Permanent Marker nur dort, wo im Mixtape Handschrift steht: Kassettenetikett, Hüllenrücken, Kassettenname im Regal. Atkinson und Bricolage entfallen. |
+| **Typografie** | Archivo Variable: Anzeige 800 mit Breite 110–118 (Songtitel, Seitentitel, Haupttaste), UI 650–800 bei Breite 100. JetBrains Mono: Zähler, Zeiten, Zustandswort in Versalien +0,1 em; Abschnittsköpfe in Mono ohne Versalien (der Markenname bleibt klein). Permanent Marker nur dort, wo im Mixtape Handschrift steht: Kassettenetikett, Hüllenrücken, Kassettenname im Regal. Atkinson und Bricolage entfallen. |
 | **Konturen** | 2 px Tinte um J-Karte, Listen, Tasten, Hüllenrücken, Blätter; 1 px Haarlinie zwischen Zeilen; gestrichelt = Faltkante der J-Karte und gesperrte Taste; gepunktet = Schätzung. |
 | **Abstände** | 16 px Seitenrand und Kartenrand, 8–10 px innerhalb von Tastengruppen, 12–16 px zwischen Song, Stelle, Status und Tasten, 32 px zwischen Abschnitten. |
-| **Formen** | Pille = Aktion (Haupttaste 64 px hoch, Nebentasten 60 px mit 16-px-Radius, Hüllenrücken-Aktion, Navigation); 18-px-Radius = J-Karte/Blatt; 10 px = Liste und Hülle; Quadrat = Zustand. |
+| **Formen** | Pille = Aktion (Haupttaste 60 px hoch, auf kurzen Telefonen 56 px; Nebentasten 56 px mit 16-px-Radius, Hüllenrücken-Aktion, Navigation); 18-px-Radius = J-Karte/Blatt; 10 px = Liste und Hülle; Quadrat = Zustand. |
 | **Aktiv** | Navigation: Symbol in einer gefüllten Tintenpille, Beschriftung fett (Form + Gewicht, nicht Farbe). Gehaltene Taste (Favorit/Nie wieder): Taste wird Tinte, Symbol gefüllt. Kassette im Fach: Hüllenrücken mit 3-px-Rahmen und gefülltem „Im Fach“. |
 | **Gedrückt** | Haupttaste sinkt 3 px auf ihre gezeichnete Kante (Schatten 3 px → 0); Nebentasten, Rücken und Navigation 1 px mit eingesunkener Fläche. Während ein Befehl läuft bleibt die Haupttaste unten, gestrichelt. |
 | **Zustand** | Quadrat + Wort: gefüllt = bestätigt, leer = gehalten, gestrichelt = wartet, gepunktet = geschätzt, „!“ = fehlgeschlagen. Lampe im Rücken genauso. Mika hat Protanomalie; Farbe ist nie allein Träger. |

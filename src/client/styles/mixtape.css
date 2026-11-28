@@ -203,8 +203,7 @@ h3,
 	font-variation-settings: normal;
 	font-size: 0.9375rem;
 	font-weight: 750;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
+	letter-spacing: 0.04em;
 	text-shadow: none;
 	box-shadow: none;
 	transform: none;
@@ -258,7 +257,11 @@ h3,
 }
 
 .key[aria-pressed="true"],
-.btn[aria-pressed="true"] {
+.btn[aria-pressed="true"],
+.key[aria-pressed="true"]:hover:not(:disabled),
+.btn[aria-pressed="true"]:hover:not(:disabled),
+.key[aria-pressed="true"]:active:not(:disabled),
+.btn[aria-pressed="true"]:active:not(:disabled) {
 	background: var(--ink);
 	color: var(--paper);
 }
@@ -425,6 +428,7 @@ h3,
 
 .notice,
 .panel {
+	box-shadow: none;
 	border: 2px solid var(--rule);
 	border-radius: var(--r);
 	background: var(--paper);
@@ -445,6 +449,7 @@ h3,
 }
 
 .flash {
+	box-shadow: none;
 	border: 2px solid var(--line);
 	border-radius: var(--r);
 	background: var(--ink);
@@ -610,7 +615,7 @@ dialog.sheet {
 	margin-top: 12px;
 }
 
-/* The spine: a black band like the folded edge of the card. */
+/* The spine: an ink band like the folded edge of the card (dark by day, light by night). */
 .jcard__spine {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
@@ -758,6 +763,17 @@ dialog.sheet {
 }
 
 /* ---------------------------------------------------------------- song */
+
+/* With another tape inserted, the song card says whose song and place it is. */
+.jcard > .jcard__from {
+	margin-top: 14px;
+	margin-bottom: -6px;
+	color: var(--ink-2);
+	font-family: var(--mono);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}
 
 .jcard .player-song {
 	grid-template-columns: 48px minmax(0, 1fr);
@@ -997,7 +1013,9 @@ dialog.sheet {
 }
 
 /* Held on (Favorit, Nie wieder): the key turns ink, the icon fills. */
-.tkey[aria-pressed="true"] {
+.tkey[aria-pressed="true"],
+.tkey[aria-pressed="true"]:hover:not(:disabled),
+.tkey[aria-pressed="true"]:active:not(:disabled) {
 	background: var(--ink);
 	color: var(--paper);
 }
@@ -1431,6 +1449,21 @@ dialog.sheet--cases[open] {
 
 .meter > span {
 	background: var(--ink);
+}
+
+/* Sign-in: the tape sits in its case, drawn like the J-card bay. */
+.signin__deck {
+	padding: 14px;
+	border: 2px solid var(--line);
+	border-radius: var(--r-lg);
+	background: var(--ground);
+	box-shadow: none;
+}
+
+/* Numbered steps (Import, Fernbedienung): ember as text needs its darker tone on paper. */
+.step::before {
+	border-color: var(--line);
+	color: var(--tape-text);
 }
 
 /* ------------------------------------------------------------ desktop */

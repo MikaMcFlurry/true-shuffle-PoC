@@ -100,6 +100,14 @@ test.describe("mixtape on a touch phone", () => {
 		await expect(key).toHaveAccessibleName("Wiedergabe starten");
 		await expect(key).toBeFocused();
 		expect(await inFirstScreen(page, ".transport-main")).toBe(true);
+		// The spine counts the inserted tape; the song card says whose song and place it is.
+		await expect(page.locator(".jcard__spine .counter .sr-only")).toHaveText(
+			/^Lange Autofahrt: 0 von 600 Songs gehört$/,
+		);
+		await expect(page.locator(".jcard__from")).toHaveText("Deine Stelle in Indie & Gitarren");
+		await expect(page.locator(".player-state__line")).toHaveText(
+			"„Wiedergabe starten“ spielt Lange Autofahrt. Deine Stelle in Indie & Gitarren bleibt gespeichert.",
+		);
 
 		// Choosing is local: the saved place and Spotify are untouched until the start key.
 		const after = await (await page.request.get("/api/state")).json();
@@ -133,6 +141,26 @@ test.describe("mixtape on a touch phone", () => {
 		await page.getByRole("button", { name: "Kassette wechseln" }).tap();
 		await expect(page.getByRole("dialog", { name: "Kassette wechseln" })).toBeVisible();
 		expect(await small()).toEqual([]);
+	});
+});
+
+test.describe("mixtape from the cassette page", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+	test("another tape is inserted on Jetzt first, never started from its page", async ({ page }) => {
+		await pausedAt137(page);
+		const state = await (await page.request.get("/api/state")).json();
+		const long = state.stations.find((s: { name: string }) => s.name === "Lange Autofahrt");
+		const mark = ((await (await fetch(`${FAKE}/status`)).json()) as { calls: number }).calls;
+		await page.goto(`/sender/${long.id}`);
+		await expect(page.getByRole("button", { name: "Abspielen" })).toHaveCount(0);
+		await page.getByRole("button", { name: "Einlegen", exact: true }).tap();
+		await page.waitForURL((u) => u.pathname === "/");
+		await expect(page.getByText("Eingelegt · noch nicht gestartet")).toBeVisible();
+		await expect(page.locator(".transport-main")).toHaveAccessibleName("Wiedergabe starten");
+		const sent = ((await (await fetch(`${FAKE}/calls?since=${mark}`)).json()) as { log: string[] })
+			.log;
+		expect(sent.filter((c) => /^(PUT|POST) \/v1\/me\/player\/play/.test(c))).toEqual([]);
 	});
 });
 

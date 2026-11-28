@@ -15,7 +15,7 @@ export function heardLine(s: StationSummary): string {
 	return s.ready ? "Zählt ab dem ersten Song" : "Wird vorbereitet …";
 }
 
-/** The shelf: every station as a cassette, ready to put into the Walkman. */
+/** The shelf: every station as a cassette, ready to be inserted on Jetzt. */
 export function StationsScreen({ state }: { state: AppState }) {
 	const inserted = state.session?.stationId ?? null;
 	return (
@@ -85,10 +85,10 @@ function TapeCard({ s, inserted }: { s: StationSummary; inserted: boolean }) {
 				<button
 					type="button"
 					class="key"
-					aria-label={inserted ? `${s.name}: zum Walkman` : `${s.name} einlegen`}
+					aria-label={inserted ? `${s.name}: zu Jetzt` : `${s.name} einlegen`}
 					onClick={() => navigate(`/?sender=${s.id}`)}
 				>
-					{inserted ? "Zum Walkman" : "Einlegen"}
+					{inserted ? "Zu Jetzt" : "Einlegen"}
 				</button>
 				<a class="key" href={`/sender/${s.id}`} aria-label={`${s.name} einstellen`}>
 					<SlidersHorizontal size={18} aria-hidden="true" />
