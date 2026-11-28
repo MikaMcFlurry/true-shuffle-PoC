@@ -1,5 +1,6 @@
 import {
 	ChevronDown,
+	Disc3,
 	Heart,
 	Pause,
 	Play,
@@ -158,6 +159,11 @@ export function Home({ state }: { state: AppState }) {
 	const deviceNames = useRef(new Map<string, string>());
 	const deviceRequest = useRef(0);
 	const [confirm, setConfirm] = useState(false);
+	/** The cassette cases (a sheet of J-card spines) and the key a chosen tape is started with. */
+	const cases = useRef<HTMLDialogElement>(null);
+	const mainKey = useRef<HTMLButtonElement>(null);
+	const swapKey = useRef<HTMLButtonElement>(null);
+	const picked = useRef(false);
 	/** Progressive reveal of the stored plan; presentation only, no extra requests. */
 	const [shown, setShown] = useState(5);
 	const refreshDevices = () => {
@@ -314,10 +320,13 @@ export function Home({ state }: { state: AppState }) {
 		session?.controller?.kind === "home-assistant" ? session.controller : null;
 	const activeNative = nativeDevices.find((d) => d.id === nativeController?.deviceId);
 	const selectedNative = nativeDevices.find((d) => `native:${d.id}` === device);
-	const playing =
-		session?.status === "active" &&
-		(!!ownNow?.isPlaying || !!nativeController) &&
-		station?.id === session.stationId;
+	/** The saved session's tape is playing, whatever tape sits in the bay. */
+	const sessionPlaying =
+		session?.status === "active" && (!!ownNow?.isPlaying || !!nativeController);
+	const playing = sessionPlaying && station?.id === session?.stationId;
+	/** Said as "still running" only on a current, confirmed look, never on an old snapshot. */
+	const stillRunning =
+		sessionPlaying && view.source !== "unavailable" && !view.awaitingObservation && !view.projected;
 	const expected = session
 		? {
 				sessionId: session.sessionId,
@@ -325,13 +334,16 @@ export function Home({ state }: { state: AppState }) {
 				orderRevision: session.orderRevision,
 			}
 		: undefined;
-	const act = async (action: PlaybackAction, retry = false) => {
+	const act = async (action: PlaybackAction, retry = false, saved = false) => {
 		const targetStation =
 			action === "pause" || action === "next"
 				? state.stations.find((candidate) => candidate.id === session?.stationId)
 				: retry && command
 					? state.stations.find((candidate) => candidate.id === command.stationId)
-					: station;
+					: // Retrying the saved song is about the saved session's tape, never the one just inserted.
+						saved
+						? state.stations.find((candidate) => candidate.id === session?.stationId)
+						: station;
 		if (
 			busy ||
 			s.stale ||
@@ -424,7 +436,7 @@ export function Home({ state }: { state: AppState }) {
 			void store.refresh(false, true);
 		}
 	};
-	const retrySaved = () => act("play", true);
+	const retrySaved = () => act("play", true, true);
 	/**
 	 * "Weiter" on the song Spotify plays outside true-shuffle (NP06): the observed
 	 * target, in the store's one command slot. The server looks again first; an
@@ -574,43 +586,49 @@ export function Home({ state }: { state: AppState }) {
 		(selectedNative ? selectedNative.name : undefined) ??
 		(device && device !== "spotify" ? savedDeviceName : undefined);
 	// One plain sentence: what is true now and what the next step is.
-	const sentence = command
-		? command.phase === "sending"
-			? "Befehl wird gesendet …"
-			: command.phase === "accepted"
-				? "Befehl angenommen. Wir warten, bis das Gerät ihn bestätigt."
-				: command.phase === "unconfirmed"
-					? "Das Gerät hat noch nicht bestätigt. Dein Song bleibt gespeichert."
-					: "Das hat nicht geklappt. Dein Song bleibt gespeichert."
-		: view.source === "observed" && view.observed
-			? `${view.playing ? "Läuft" : "Pausiert"} in Spotify${view.observed.deviceName ? ` auf ${view.observed.deviceName}` : ""}${
-					view.observed.attribution === "unconfirmed"
-						? " – in deiner Kassette, aber nicht als ihr nächster Song bestätigt."
-						: " – außerhalb deiner TrueShuffle-Folge."
-				}${session ? " Deine TrueShuffle-Stelle bleibt gespeichert." : ""}`
-			: view.source === "unavailable" && view.unavailable
-				? `${UNAVAILABLE[view.unavailable].line} Deine TrueShuffle-Stelle bleibt gespeichert.`
-				: view.projected
-					? "Der nächste Song ist geschätzt. Spotify hat ihn noch nicht bestätigt."
-					: statusText === "Gerätebestätigung steht aus"
-						? "Wir warten auf eine aktuelle Meldung vom Gerät."
-						: !session
-							? state.stations.length
-								? `${station?.name ?? "Eine Kassette"} ist eingelegt. Tippe auf „Wiedergabe starten“.`
-								: "Mach zuerst aus deinen Playlists eine Kassette."
-							: session.status === "active"
-								? where
-									? `Läuft auf ${where}.`
-									: "Läuft in Spotify."
-								: session.status === "paused"
-									? "Fortsetzen spielt genau an dieser Stelle weiter."
-									: session.status === "external"
-										? "Deine Warteschlange wartet. Fortsetzen holt sie zurück."
-										: session.status === "disconnected"
-											? "Kein Gerät verbunden. Öffne Spotify auf einem Gerät und tippe auf Fortsetzen."
-											: session.status === "ambiguous"
-												? "Unklar, wo Spotify gerade steht. Fortsetzen spielt deinen gespeicherten Song."
-												: "Fortsetzen spielt genau an dieser Stelle weiter.";
+	const sentence =
+		startsOther && station && !command
+			? stillRunning
+				? // The song card above already names the old tape; the sentence says what the key does.
+					`„Wiedergabe starten“ wechselt zu ${station.name}. Die Stelle oben bleibt gespeichert.`
+				: `„Wiedergabe starten“ spielt ${station.name}. Die Stelle oben bleibt gespeichert.`
+			: command
+				? command.phase === "sending"
+					? "Befehl wird gesendet …"
+					: command.phase === "accepted"
+						? "Befehl angenommen. Wir warten, bis das Gerät ihn bestätigt."
+						: command.phase === "unconfirmed"
+							? "Das Gerät hat noch nicht bestätigt. Dein Song bleibt gespeichert."
+							: "Das hat nicht geklappt. Dein Song bleibt gespeichert."
+				: view.source === "observed" && view.observed
+					? `${view.playing ? "Läuft" : "Pausiert"} in Spotify${view.observed.deviceName ? ` auf ${view.observed.deviceName}` : ""}${
+							view.observed.attribution === "unconfirmed"
+								? " – in deiner Kassette, aber nicht als ihr nächster Song bestätigt."
+								: " – außerhalb deiner TrueShuffle-Folge."
+						}${session ? " Deine TrueShuffle-Stelle bleibt gespeichert." : ""}`
+					: view.source === "unavailable" && view.unavailable
+						? `${UNAVAILABLE[view.unavailable].line} Deine TrueShuffle-Stelle bleibt gespeichert.`
+						: view.projected
+							? "Der nächste Song ist geschätzt. Spotify hat ihn noch nicht bestätigt."
+							: statusText === "Gerätebestätigung steht aus"
+								? "Wir warten auf eine aktuelle Meldung vom Gerät."
+								: !session
+									? state.stations.length
+										? `${station?.name ?? "Eine Kassette"} ist eingelegt. Tippe auf „Wiedergabe starten“.`
+										: "Mach zuerst aus deinen Playlists eine Kassette."
+									: session.status === "active"
+										? where
+											? `Läuft auf ${where}.`
+											: "Läuft in Spotify."
+										: session.status === "paused"
+											? "Fortsetzen spielt genau an dieser Stelle weiter."
+											: session.status === "external"
+												? "Deine Warteschlange wartet. Fortsetzen holt sie zurück."
+												: session.status === "disconnected"
+													? "Kein Gerät verbunden. Öffne Spotify auf einem Gerät und tippe auf Fortsetzen."
+													: session.status === "ambiguous"
+														? "Unklar, wo Spotify gerade steht. Fortsetzen spielt deinen gespeicherten Song."
+														: "Fortsetzen spielt genau an dieser Stelle weiter.";
 	const heard =
 		posterStation && posterStation.poolSize !== null && posterStation.freshRemaining !== null
 			? posterStation.poolSize - posterStation.freshRemaining
@@ -626,13 +644,20 @@ export function Home({ state }: { state: AppState }) {
 		? keyLabel(commandLabel)
 		: playing
 			? "Pause"
-			: session?.stationId === station?.id
+			: station && session?.stationId === station.id
 				? // Says plainly that it is true-shuffle that resumes, not the song shown.
 					view.source !== "station"
 					? "TrueShuffle fortsetzen"
 					: "Fortsetzen"
 				: "Wiedergabe starten";
 	const inserted = startsOther ? station : (posterStation ?? station ?? null);
+	/** A tape in the bay that has not been started yet: another one, or the first one ever. */
+	const fresh = !!inserted && !playing && !unsettled && (startsOther || !session);
+	// The spine counts the tape in the bay, so a freshly inserted one shows its own count.
+	const tapeHeard =
+		inserted && inserted.poolSize !== null && inserted.freshRemaining !== null
+			? inserted.poolSize - inserted.freshRemaining
+			: null;
 	const reels: ReelState =
 		unsettled || statusText === "Gerätebestätigung steht aus" || view.projected
 			? "waiting"
@@ -640,212 +665,129 @@ export function Home({ state }: { state: AppState }) {
 				? "running"
 				: "still";
 	const counterLabel =
-		heard !== null && posterStation?.poolSize
-			? `${num(heard)} von ${num(posterStation.poolSize)} Songs gehört`
-			: posterStation
-				? "Zählt ab dem ersten Song"
+		tapeHeard !== null && inserted?.poolSize
+			? `${inserted.name}: ${num(tapeHeard)} von ${num(inserted.poolSize)} Songs gehört`
+			: inserted
+				? `${inserted.name}: zählt ab dem ersten Song`
 				: "Noch keine Kassette eingelegt";
-	// The state line's form: solid green only when playback is confirmed.
-	const line = !session
-		? "held"
-		: signal.tone !== "ok"
+	// The state line's form: solid green only when playback is confirmed; a command's own state first.
+	const line =
+		signal.tone !== "ok"
 			? signal.tone
-			: session.status === "active"
-				? "ok"
-				: session.status === "disconnected"
+			: view.source === "unavailable" && view.unavailable
+				? // No device is a stop to act on, an unknown state is a wait, the rest is held.
+					view.unavailable === "none"
 					? "error"
-					: session.status === "ambiguous"
+					: view.unavailable === "unknown"
 						? "wait"
-						: "held";
-	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}${view.projected ? " now--estimate" : ""}`;
+						: "held"
+				: !session
+					? "held"
+					: session.status === "active"
+						? "ok"
+						: session.status === "disconnected"
+							? "error"
+							: session.status === "ambiguous"
+								? "wait"
+								: "held";
+	// One state class: a command's own state (wait/error) wins over the estimate's dotted square.
+	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}`;
+	/** The spine lamp says what really plays: the old tape still running, a failure, or the bay's reels. */
+	const lamp =
+		line === "error" ? "error" : startsOther && stillRunning && line === "ok" ? "running" : reels;
 
 	return (
 		<div class={stateClass}>
-			<section class="player" aria-labelledby="listen-title">
-				<div class="walkman">
-					<header class="player-heading">
-						<h1 id="listen-title" class="sr-only">
-							{posterStation?.name ?? "Noch keine Kassette eingelegt"}
-						</h1>
-						<p class="counter">
-							<span class="sr-only">{counterLabel}</span>
-							<span class="counter__digits" aria-hidden="true">
-								{String(heard ?? 0).padStart(
-									Math.max(3, String(posterStation?.poolSize ?? 0).length),
-									"0",
-								)}
-							</span>
-							<span class="player-heading__span" aria-hidden="true">
-								{heard !== null && posterStation?.poolSize
-									? `von ${num(posterStation.poolSize)} Songs gehört`
-									: posterStation
-										? "Zählt ab dem ersten Song"
-										: "Noch keine Kassette eingelegt"}
-							</span>
+			<section class="player jcard" aria-labelledby="listen-title">
+				{/* The J-card's spine: which tape, which side, how far; and the way to another tape. */}
+				<header class="jcard__spine player-heading">
+					<h1 id="listen-title" class="sr-only">
+						{posterStation?.name ?? "Noch keine Kassette eingelegt"}
+					</h1>
+					<span class={`led led--${lamp}`} aria-hidden="true" />
+					<p class="counter">
+						<span class="sr-only">{counterLabel}</span>
+						<span class="counter__digits" aria-hidden="true">
+							{String(tapeHeard ?? 0).padStart(
+								Math.max(3, String(inserted?.poolSize ?? 0).length),
+								"0",
+							)}
+						</span>
+						<span class="player-heading__span" aria-hidden="true">
+							{tapeHeard !== null && inserted?.poolSize
+								? `von ${num(inserted.poolSize)} gehört`
+								: inserted
+									? "zählt ab dem ersten Song"
+									: "keine Kassette"}
+						</span>
+					</p>
+					{state.stations.length > 1 ? (
+						<button
+							ref={swapKey}
+							type="button"
+							class="spine-swap"
+							aria-haspopup="dialog"
+							onClick={() => cases.current?.showModal()}
+						>
+							<Disc3 size={18} aria-hidden="true" />
+							Kassette wechseln
+						</button>
+					) : null}
+					{state.guest.active ? (
+						<p class="player-heading__guest">
+							<UserRound size={16} aria-hidden="true" />
+							{state.guest.device
+								? `Gast-Modus: „${state.guest.device}“ spielt, das zählt nicht`
+								: "Gast-Modus: was jetzt läuft, zählt nicht"}
 						</p>
-						<span class={`led led--${reels}`} aria-hidden="true" />
-						{state.guest.active ? (
-							<p class="player-heading__guest">
-								<UserRound size={16} aria-hidden="true" />
-								{state.guest.device
-									? `Gast-Modus: „${state.guest.device}“ spielt, das zählt nicht`
-									: "Gast-Modus: was jetzt läuft, zählt nicht"}
-							</p>
+					) : null}
+				</header>
+				<div class={`jcard__bay${fresh ? " jcard__bay--fresh" : ""}`}>
+					{inserted ? (
+						<Cassette
+							key={inserted.id}
+							class="cassette--inserted"
+							name={inserted.name}
+							shell={shellOf(inserted)}
+							heard={inserted.progress}
+							reels={startsOther ? "still" : reels}
+						/>
+					) : (
+						<div class="jcard__empty">Leg eine Kassette ein</div>
+					)}
+					<p class="jcard__fresh" role="status">
+						{fresh && inserted ? (
+							<>
+								<span class="sr-only">{inserted.name}: </span>Eingelegt · noch nicht gestartet
+							</>
 						) : null}
-					</header>
-					<div class="walkman__window">
-						{inserted ? (
-							<Cassette
-								key={inserted.id}
-								class="cassette--inserted"
-								name={inserted.name}
-								shell={shellOf(inserted)}
-								heard={inserted.progress}
-								reels={startsOther ? "still" : reels}
-							/>
-						) : (
-							<div class="walkman__empty">Leg eine Kassette ein</div>
-						)}
-					</div>
-					<div class="transport">
+					</p>
+				</div>
+				{startsOther && posterStation ? (
+					<div class="jcard__from">
+						<p>
+							{stillRunning ? "Läuft noch:" : "Deine Stelle in"} {posterStation.name}
+						</p>
 						<button
 							type="button"
-							class="transport-main"
-							disabled={
-								unsettled ||
-								s.stale ||
-								!station?.ready ||
-								session?.pending ||
-								(playing && !!nativeController && !activeNative?.pause)
-							}
-							onClick={() => void act(playing ? "pause" : "play")}
-							aria-label={typeof mainLabel === "string" ? mainLabel : undefined}
+							class="act"
+							aria-label={`Zurück zu ${posterStation.name}${stillRunning ? ", Pause zeigen" : ""}`}
+							onClick={() => {
+								setSelected(posterStation.id);
+								setConfirm(false);
+								// This button goes away with the switch: the focus moves on to the main key.
+								requestAnimationFrame(() =>
+									(mainKey.current && !mainKey.current.disabled
+										? mainKey.current
+										: swapKey.current
+									)?.focus(),
+								);
+							}}
 						>
-							{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-							<span
-								class="transport-main__label"
-								aria-hidden={typeof mainLabel === "string" ? "true" : undefined}
-							>
-								{typeof mainLabel === "string" ? syllables(mainLabel) : mainLabel}
-							</span>
+							Zurück
 						</button>
-						<div class="transport-keys">
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Weiter: Nächster Song"
-								disabled={
-									view.source === "observed"
-										? !canSkipObserved
-										: view.source === "unavailable" ||
-											unsettled ||
-											s.stale ||
-											!session ||
-											view.projected ||
-											view.awaitingObservation ||
-											session.pending ||
-											session.status === "ambiguous" ||
-											(!!nativeController && !activeNative?.queue)
-								}
-								onClick={() => void (view.source === "observed" ? skipObserved() : act("next"))}
-							>
-								<SkipForward aria-hidden="true" />
-								<span aria-hidden="true">Weiter</span>
-							</button>
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Daumen hoch: Favorit"
-								aria-pressed={!!track && shownThumb === 1}
-								disabled={
-									!track || s.stale || view.projected || view.awaitingObservation || unsettled
-								}
-								onClick={() => void thumb(1)}
-							>
-								<Heart aria-hidden="true" />
-								<span aria-hidden="true">Favorit</span>
-							</button>
-							<button
-								type="button"
-								class="tkey"
-								aria-label="Daumen runter: diesen Song nie wieder"
-								aria-pressed={!!track && shownThumb === -1}
-								disabled={
-									!track || s.stale || view.projected || view.awaitingObservation || unsettled
-								}
-								onClick={() => void thumb(-1)}
-							>
-								<ThumbsDown aria-hidden="true" />
-								<span aria-hidden="true">Nie wieder</span>
-							</button>
-						</div>
-						{state.observed?.device &&
-						(state.observed.state === "playing" || state.observed.state === "paused") ? (
-							<VolumeKeys device={state.observed.device} disabled={s.stale} />
-						) : null}
-						{observedSkip === "over" ||
-						observedSkip === "uncertain" ||
-						observedSkip === "pending" ? (
-							<p class="transport-note answer-note" role="status">
-								{observedSkip === "over"
-									? "Nie wieder gespeichert. Der Song lief da schon nicht mehr – übersprungen wurde nichts."
-									: observedSkip === "pending"
-										? "Nie wieder gespeichert. Weiter ist für diesen Song schon an Spotify gesendet – es wird nicht wiederholt."
-										: "Nie wieder gespeichert. Ob Spotify weitergesprungen ist, ist unklar. Es wird nicht wiederholt; die nächste Meldung von Spotify zeigt es."}
-							</p>
-						) : nextPending && !command?.observed ? (
-							<p class="transport-note answer-note" role="status">
-								Weiter ist für diesen Song schon an Spotify gesendet und noch nicht bestätigt. Es
-								wird nicht wiederholt; die nächste Meldung von Spotify zeigt es.
-							</p>
-						) : null}
-						{late && late.on === occurrence ? (
-							<p class="transport-note answer-note" role="status">
-								{late.text}
-							</p>
-						) : null}
-						{thumbHere &&
-						(thumbHere.phase !== "saved" || thumbSkipError) &&
-						observedSkip !== "uncertain" &&
-						observedSkip !== "pending" ? (
-							<div
-								class="transport-note answer-note"
-								role={thumbHere.phase === "failed" ? "alert" : "status"}
-							>
-								{thumbHere.phase === "saving" ? (
-									"Wird gespeichert …"
-								) : thumbHere.phase === "failed" ? (
-									<>
-										Nicht gespeichert: {thumbHere.error}{" "}
-										<button
-											type="button"
-											class="act"
-											disabled={s.stale}
-											onClick={() => track && thumbs.retry(track.id)}
-										>
-											Nochmal speichern
-										</button>
-									</>
-								) : (
-									<>
-										Nie wieder gespeichert. Überspringen fehlgeschlagen: {thumbSkipError}{" "}
-										{canSkip ? (
-											<button type="button" class="act" onClick={skipNow}>
-												Jetzt überspringen
-											</button>
-										) : null}
-									</>
-								)}
-							</div>
-						) : null}
-						{startsOther && !playing && !unsettled ? (
-							<p class="transport-note">
-								Startet {station.name}. Dein Platz in {posterStation?.name} bleibt gespeichert.
-							</p>
-						) : null}
 					</div>
-				</div>
-
+				) : null}
 				<div class="player-song">
 					<Cover src={track?.imageUrl ?? posterStation?.imageUrl} class="player-song__art" eager />
 					<div class="now-copy">
@@ -1017,6 +959,138 @@ export function Home({ state }: { state: AppState }) {
 								</li>
 							))}
 						</ol>
+					) : null}
+				</div>
+
+				<div class="transport">
+					<button
+						ref={mainKey}
+						type="button"
+						class="transport-main"
+						disabled={
+							unsettled ||
+							s.stale ||
+							!station?.ready ||
+							session?.pending ||
+							(playing && !!nativeController && !activeNative?.pause)
+						}
+						onClick={() => void act(playing ? "pause" : "play")}
+						aria-label={typeof mainLabel === "string" ? mainLabel : undefined}
+					>
+						{playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+						<span
+							class="transport-main__label"
+							aria-hidden={typeof mainLabel === "string" ? "true" : undefined}
+						>
+							{typeof mainLabel === "string" ? syllables(mainLabel) : mainLabel}
+						</span>
+					</button>
+					<div class="transport-keys">
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Weiter: Nächster Song"
+							disabled={
+								view.source === "observed"
+									? !canSkipObserved
+									: view.source === "unavailable" ||
+										unsettled ||
+										s.stale ||
+										!session ||
+										view.projected ||
+										view.awaitingObservation ||
+										session.pending ||
+										session.status === "ambiguous" ||
+										(!!nativeController && !activeNative?.queue)
+							}
+							onClick={() => void (view.source === "observed" ? skipObserved() : act("next"))}
+						>
+							<SkipForward aria-hidden="true" />
+							<span aria-hidden="true">Weiter</span>
+						</button>
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Daumen hoch: Favorit"
+							aria-pressed={!!track && shownThumb === 1}
+							disabled={
+								!track || s.stale || view.projected || view.awaitingObservation || unsettled
+							}
+							onClick={() => void thumb(1)}
+						>
+							<Heart aria-hidden="true" />
+							<span aria-hidden="true">Favorit</span>
+						</button>
+						<button
+							type="button"
+							class="tkey"
+							aria-label="Daumen runter: diesen Song nie wieder"
+							aria-pressed={!!track && shownThumb === -1}
+							disabled={
+								!track || s.stale || view.projected || view.awaitingObservation || unsettled
+							}
+							onClick={() => void thumb(-1)}
+						>
+							<ThumbsDown aria-hidden="true" />
+							<span aria-hidden="true">Nie wieder</span>
+						</button>
+					</div>
+					{state.observed?.device &&
+					(state.observed.state === "playing" || state.observed.state === "paused") ? (
+						<VolumeKeys device={state.observed.device} disabled={s.stale} />
+					) : null}
+					{observedSkip === "over" || observedSkip === "uncertain" || observedSkip === "pending" ? (
+						<p class="transport-note answer-note" role="status">
+							{observedSkip === "over"
+								? "Nie wieder gespeichert. Der Song lief da schon nicht mehr – übersprungen wurde nichts."
+								: observedSkip === "pending"
+									? "Nie wieder gespeichert. Weiter ist für diesen Song schon an Spotify gesendet – es wird nicht wiederholt."
+									: "Nie wieder gespeichert. Ob Spotify weitergesprungen ist, ist unklar. Es wird nicht wiederholt; die nächste Meldung von Spotify zeigt es."}
+						</p>
+					) : nextPending && !command?.observed ? (
+						<p class="transport-note answer-note" role="status">
+							Weiter ist für diesen Song schon an Spotify gesendet und noch nicht bestätigt. Es wird
+							nicht wiederholt; die nächste Meldung von Spotify zeigt es.
+						</p>
+					) : null}
+					{late && late.on === occurrence ? (
+						<p class="transport-note answer-note" role="status">
+							{late.text}
+						</p>
+					) : null}
+					{thumbHere &&
+					(thumbHere.phase !== "saved" || thumbSkipError) &&
+					observedSkip !== "uncertain" &&
+					observedSkip !== "pending" ? (
+						<div
+							class="transport-note answer-note"
+							role={thumbHere.phase === "failed" ? "alert" : "status"}
+						>
+							{thumbHere.phase === "saving" ? (
+								"Wird gespeichert …"
+							) : thumbHere.phase === "failed" ? (
+								<>
+									Nicht gespeichert: {thumbHere.error}{" "}
+									<button
+										type="button"
+										class="act"
+										disabled={s.stale}
+										onClick={() => track && thumbs.retry(track.id)}
+									>
+										Nochmal speichern
+									</button>
+								</>
+							) : (
+								<>
+									Nie wieder gespeichert. Überspringen fehlgeschlagen: {thumbSkipError}{" "}
+									{canSkip ? (
+										<button type="button" class="act" onClick={skipNow}>
+											Jetzt überspringen
+										</button>
+									) : null}
+								</>
+							)}
+						</div>
 					) : null}
 				</div>
 
@@ -1372,6 +1446,79 @@ export function Home({ state }: { state: AppState }) {
 					</div>
 				) : null}
 			</section>
+
+			<dialog
+				ref={cases}
+				class="sheet sheet--cases"
+				aria-labelledby="cases-title"
+				onClose={() => {
+					// Focus moves only after the native close, onto the key that starts the tape.
+					// When that key is locked (a command on its way, a tape still being read in), back to the swap key.
+					if (picked.current)
+						(mainKey.current && !mainKey.current.disabled
+							? mainKey.current
+							: swapKey.current
+						)?.focus();
+					picked.current = false;
+				}}
+			>
+				<div class="sheet__body">
+					<div class="cases__head">
+						<h2 id="cases-title">Kassette wechseln</h2>
+						<button type="button" class="key" onClick={() => cases.current?.close()}>
+							Schließen
+						</button>
+					</div>
+					<p class="hint">
+						Tippe eine Kassette an. Sie wird eingelegt, gespielt wird erst mit „Wiedergabe starten“.
+						{posterStation ? ` Deine Stelle in ${posterStation.name} bleibt gespeichert.` : ""}
+					</p>
+					<ul class="spines">
+						{state.stations.map((x) => {
+							const here = inserted?.id === x.id;
+							const xHeard =
+								x.poolSize !== null && x.freshRemaining !== null
+									? x.poolSize - x.freshRemaining
+									: null;
+							return (
+								<li key={x.id}>
+									<button
+										type="button"
+										class={`spine spine--${shellOf(x)}${here ? " spine--in" : ""}`}
+										aria-current={here ? "true" : undefined}
+										onClick={() => {
+											// The tape already in the bay: nothing to insert, the sheet just closes.
+											if (here) {
+												cases.current?.close();
+												return;
+											}
+											picked.current = true;
+											setSelected(x.id);
+											setConfirm(false);
+											cases.current?.close();
+										}}
+									>
+										<span class="spine__name">{x.name}</span>
+										<span class="spine__meta">
+											{x.importing
+												? "wird eingelesen …"
+												: xHeard !== null && x.poolSize !== null
+													? `${num(xHeard)} von ${num(x.poolSize)} gehört`
+													: `${x.poolSize ?? "–"} Songs`}
+											{session?.stationId === x.id ? " · deine Stelle" : ""}
+										</span>
+										<span class="spine__state">{here ? "Im Fach" : "Einlegen"}</span>
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+					<a class="act" href="/sender/neu">
+						<Plus size={16} aria-hidden="true" />
+						Neue Kassette
+					</a>
+				</div>
+			</dialog>
 		</div>
 	);
 }

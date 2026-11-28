@@ -1,386 +1,396 @@
 ---
 name: true-shuffle
-description: Deine Playlists als Kassetten. One system, a mixtape world - every station is a cassette with a fixed order, Jetzt is the brass tape deck it sits in, everything around it is the cassette's inlay card.
+description: Deine Playlists als Kassetten. Every station is a home-recorded mixtape; Jetzt is its unfolded J-card, and the whole app is drawn in 2px ink on card stock with one ember key.
 colors:
-  # Inlay card (day)
-  inlay-ground: "#e7dcc4"
-  inlay-paper: "#f4ecda"
-  inlay-sunk: "#dccfb2"
-  ink: "#2a2017"
-  ink-soft: "#57442f"
-  ink-quiet: "#6a563f"
-  rule: "#cbb994"
-  rule-strong: "#8f7a57"
-  label-stripe-red: "#c2412a"
-  label-stripe-red-deep: "#a5341f"
-  label-stripe-red-ink: "#ffffff"
-  label-stripe-red-soft: "#f1d3c6"
-  ballpoint-blue: "#24448c"
-  label-tape: "#1d1b19"
-  label-tape-ink: "#f3efe6"
-  confirmed-green: "#1d6f44"
-  wait-amber: "#7d5200"
-  wait-amber-soft: "#f3e3c2"
-  error-red: "#a8231b"
-  error-red-soft: "#f6d7d1"
-  focus-blue: "#1d5bd6"
-  # Deck (day: flat warm brass)
-  brass: "#d9a75f"
-  brass-edge: "#a5732f"
-  brass-ink: "#2a1c0a"
-  brass-ink-soft: "#573c18"
-  deck-key: "#efd09a"
-  deck-key-hover: "#f6deb2"
-  deck-key-side: "#9a682a"
-  deck-key-ink: "#2a1c0a"
-  bay: "#2a2116"
-  hotline-orange: "#e2622a"
-  counter-wheel: "#16130e"
-  counter-digit: "#f3ecdc"
-  # Night: dark shelf and dark bronze deck
-  shelf-ground-night: "#17120d"
-  shelf-paper-night: "#221a12"
-  shelf-sunk-night: "#0f0b07"
-  ink-night: "#f1e6cf"
-  ink-soft-night: "#cdb994"
-  ink-quiet-night: "#a8956f"
-  rule-night: "#3a2e21"
-  rule-strong-night: "#6d5a41"
-  label-stripe-red-night: "#ef6b4a"
-  label-stripe-red-ink-night: "#1c0d07"
-  label-stripe-red-soft-night: "#3b1f16"
-  ballpoint-blue-night: "#a9bef2"
-  label-tape-night: "#b8322a"
-  label-tape-ink-night: "#fff4ec"
-  confirmed-green-night: "#5fcf8f"
+  # Day (default; data-illumination="day" or system light)
+  card-stock: "#efece4"
+  paper: "#fbfaf6"
+  sunk: "#e3dfd4"
+  ink: "#141414"
+  ink-soft: "#403e39"
+  ink-quiet: "#59564f"
+  rule: "#d3cec2"
+  rule-strong: "#76726a"
+  contour: "#141414"
+  ember: "#ff5b1f"
+  ember-hover: "#ff7440"
+  ember-ink: "#141414"
+  ember-text: "#a8360b"
+  ember-soft: "#ffe1d4"
+  pen-blue: "#1d3a9a"
+  confirmed-green: "#17663f"
+  wait-amber: "#7a4e00"
+  wait-amber-soft: "#f6e8c8"
+  error-red: "#b0241b"
+  error-red-soft: "#f9dcd7"
+  focus-blue: "#1d4ed8"
+  # Night (data-illumination="night" or system dark under Automatisch)
+  card-stock-night: "#0e0e10"
+  paper-night: "#18181b"
+  sunk-night: "#050506"
+  ink-night: "#f3f1ea"
+  ink-soft-night: "#cdc9be"
+  ink-quiet-night: "#a9a59b"
+  rule-night: "#2e2e33"
+  rule-strong-night: "#77746d"
+  contour-night: "#d9d5ca"
+  ember-night: "#ff6a2b"
+  ember-hover-night: "#ff8655"
+  ember-text-night: "#ff8a5c"
+  ember-soft-night: "#3a1d12"
+  pen-blue-night: "#a9bdf5"
+  confirmed-green-night: "#5cd08f"
   wait-amber-night: "#e9b85c"
+  wait-amber-soft-night: "#2d2410"
   error-red-night: "#ff8a80"
+  error-red-soft-night: "#3a1714"
   focus-blue-night: "#8fb4ff"
-  bronze-night: "#5a4329"
-  bronze-edge-night: "#2e2114"
-  bronze-ink-night: "#f6e7cc"
-  deck-key-night: "#7b5e3e"
-  deck-key-hover-night: "#664c2f"
-  deck-key-side-night: "#2e2113"
-  deck-key-ink-night: "#fbefd9"
-  bay-night: "#17110b"
+  # The mixtape object (same by day and night, except rim and edge)
+  shell-smoke: "#2a2a2e"
+  shell-rim: "#3b3b41"
+  shell-edge: "#141414"
+  shell-rim-night: "#45454c"
+  shell-edge-night: "#5c5c63"
+  label-paper: "#f6f0e0"
+  label-ink: "#18181a"
+  label-rule: "#c9bfa6"
+  reel-brown: "#4a2e1e"
+  hub-white: "#ecebe6"
+  # Station bands (label stripe and case spine), one per station
+  band-red: "#e0412a"
+  band-blue: "#2f6fd0"
+  band-green: "#2f9a5a"
+  band-orange: "#ff8a1f"
+  band-teal: "#12a3a0"
+  band-violet: "#8a5ad8"
+  band-smoke: "#141414"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque Variable, Atkinson Hyperlegible Next Variable, sans-serif"
-    fontSize: "clamp(1.75rem, 7.4vw, 2.25rem)"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "clamp(2rem, 9vw, 3rem)"
     fontWeight: 800
-    lineHeight: 1.15
-    letterSpacing: "-0.02em"
-    fontVariation: "'wdth' 88"
+    lineHeight: 1.02
+    letterSpacing: "-0.018em"
+    fontVariation: "'wdth' 112"
   headline:
-    fontFamily: "Bricolage Grotesque Variable, Atkinson Hyperlegible Next Variable, sans-serif"
-    fontSize: "clamp(1.375rem, 6vw, 1.875rem)"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "clamp(1.25rem, 5.4vw, 1.625rem)"
     fontWeight: 800
-    lineHeight: 1.12
+    lineHeight: 1.08
     letterSpacing: "-0.02em"
-    fontVariation: "'wdth' 92"
-  label-tape:
-    fontFamily: "Bricolage Grotesque Variable, Atkinson Hyperlegible Next Variable, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 700
-    lineHeight: 1.15
-    letterSpacing: "0.06em"
-    fontVariation: "'wdth' 80"
+    fontVariation: "'wdth' 110"
   title:
-    fontFamily: "Bricolage Grotesque Variable, Atkinson Hyperlegible Next Variable, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 750
-    lineHeight: 1.2
-    fontVariation: "'wdth' 92"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "1.1875rem"
+    fontWeight: 800
+    lineHeight: 1.1
+    fontVariation: "'wdth' 115"
   body:
-    fontFamily: "Atkinson Hyperlegible Next Variable, Atkinson Hyperlegible Next, system-ui, sans-serif"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
     fontSize: "1.0625rem"
     fontWeight: 400
     lineHeight: 1.5
-    fontFeature: "'tnum'"
-  meta:
-    fontFamily: "Atkinson Hyperlegible Next Variable, Atkinson Hyperlegible Next, system-ui, sans-serif"
+    letterSpacing: "-0.003em"
+    fontVariation: "'wdth' 100"
+  label:
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
     fontSize: "0.8125rem"
-    fontWeight: 400
-    lineHeight: 1.4
-  counter:
-    fontFamily: "Atkinson Hyperlegible Next Variable, system-ui, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 700
-    lineHeight: 1.2
-    letterSpacing: "0.12em"
-    fontFeature: "'tnum'"
-  marker:
-    fontFamily: "Permanent Marker, Atkinson Hyperlegible Next Variable, cursive"
+    fontWeight: 750
+    lineHeight: 1.15
+  caption-mono:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontSize: "0.9375rem"
+    fontWeight: 750
+    letterSpacing: "0.04em"
+    fontFeature: "'tnum', 'zero'"
+  data:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontSize: "1.125rem"
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: "0.06em"
+    fontFeature: "'tnum', 'zero'"
+  data-small:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
     fontSize: "0.8125rem"
-    fontWeight: 400
+    fontWeight: 600
     letterSpacing: "0.02em"
+    fontFeature: "'tnum', 'zero'"
+  handwriting:
+    fontFamily: "Permanent Marker, Archivo Variable, cursive"
+    fontSize: "1.25rem"
+    fontWeight: 400
+    lineHeight: 1.2
 rounded:
-  label: "2px"
-  label-tape: "3px"
-  inlay: "4px"
-  key: "5px"
-  r: "6px"
-  r-lg: "10px"
-  tabbar-desktop: "14px"
-  deck: "18px"
+  state: "2px"
+  cover: "8px"
+  card: "10px"
+  case: "12px"
+  key-tile: "16px"
+  jcard: "18px"
   pill: "999px"
 spacing:
-  gap-tight: "8px"
-  gap-key: "10px"
-  gap: "16px"
-  page-mobile: "16px"
-  page-desktop: "40px"
-  now-column-gap: "56px"
-  tabbar: "64px"
+  hair: "4px"
+  tight: "8px"
+  group: "10px"
+  stack: "12px"
+  gutter: "16px"
+  section: "32px"
 components:
+  key-start:
+    backgroundColor: "{colors.ember}"
+    textColor: "{colors.ember-ink}"
+    typography: "{typography.title}"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
+    height: "60px"
+  key-start-hover:
+    backgroundColor: "{colors.ember-hover}"
+  key-start-pending:
+    backgroundColor: "{colors.ember-soft}"
+    textColor: "{colors.ink}"
   key:
-    backgroundColor: "{colors.deck-key}"
-    textColor: "{colors.deck-key-ink}"
-    rounded: "{rounded.key}"
-    padding: "0 18px"
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
     height: "48px"
   key-hover:
-    backgroundColor: "{colors.deck-key-hover}"
-  key-lit:
-    backgroundColor: "{colors.label-stripe-red}"
-    textColor: "{colors.label-stripe-red-ink}"
-    rounded: "{rounded.key}"
-    height: "48px"
-  key-lit-hover:
-    backgroundColor: "{colors.label-stripe-red-deep}"
-  deck-play-key:
-    backgroundColor: "{colors.deck-key}"
-    textColor: "{colors.deck-key-ink}"
-    rounded: "{rounded.r}"
-    padding: "6px 4px"
-    height: "64px"
-  deck:
-    backgroundColor: "{colors.brass}"
-    textColor: "{colors.brass-ink}"
-    rounded: "{rounded.deck}"
-    padding: "12px"
-  deck-bay:
-    backgroundColor: "{colors.bay}"
-    rounded: "{rounded.r-lg}"
-    padding: "8px"
-  tape-counter:
-    backgroundColor: "{colors.counter-wheel}"
-    textColor: "{colors.counter-digit}"
-    typography: "{typography.counter}"
-    rounded: "{rounded.inlay}"
-    padding: "3px 4px"
-  label-tape-heading:
-    backgroundColor: "{colors.label-tape}"
-    textColor: "{colors.label-tape-ink}"
-    typography: "{typography.label-tape}"
-    rounded: "{rounded.label-tape}"
-    padding: "3px 12px 4px"
-  inlay-list:
-    backgroundColor: "{colors.inlay-paper}"
+    backgroundColor: "{colors.sunk}"
+  key-held:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+  key-danger:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.error-red}"
+    rounded: "{rounded.pill}"
+  key-tile:
+    backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.inlay}"
-    padding: "14px 0 0"
-  tag-note:
-    textColor: "{colors.ballpoint-blue}"
-    typography: "{typography.marker}"
-    rounded: "{rounded.label}"
-    padding: "2px 9px"
-  tag-note-new:
-    backgroundColor: "{colors.label-stripe-red}"
-    textColor: "{colors.label-stripe-red-ink}"
-    typography: "{typography.marker}"
-    rounded: "{rounded.label}"
-    padding: "2px 9px"
-  tabbar-key:
-    backgroundColor: "{colors.deck-key}"
-    textColor: "{colors.deck-key-ink}"
-    rounded: "{rounded.r}"
+    typography: "{typography.label}"
+    rounded: "{rounded.key-tile}"
+    padding: "5px 4px"
     height: "56px"
-  notice:
-    backgroundColor: "{colors.inlay-paper}"
+  spine-swap:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "0 14px"
+    height: "44px"
+  jcard:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.jcard}"
+  jcard-spine:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    padding: "6px 6px 6px 14px"
+  jcard-bay:
+    backgroundColor: "{colors.card-stock}"
+    padding: "10px 16px 8px"
+  case-spine:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    typography: "{typography.handwriting}"
+    rounded: "{rounded.card}"
+    padding: "8px 10px 8px 22px"
+    height: "68px"
+  list:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.card}"
+  sheet:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.jcard}"
+  tag:
     textColor: "{colors.ink-soft}"
-    rounded: "{rounded.inlay}"
-    padding: "14px 16px"
-  notice-warn:
-    backgroundColor: "{colors.wait-amber-soft}"
-    textColor: "{colors.ink}"
-  notice-error:
-    backgroundColor: "{colors.error-red-soft}"
-    textColor: "{colors.ink}"
-  flash:
-    backgroundColor: "{colors.label-tape}"
-    textColor: "{colors.label-tape-ink}"
-    rounded: "{rounded.inlay}"
-    padding: "12px 18px"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+  tabbar-current:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "4px 18px"
 ---
 
 # Design System: true-shuffle
 
 ## Overview
 
-**Creative North Star: "The Mixtape on the Deck"**
+**Creative North Star: "The Hand-Written Mixtape"**
 
-true-shuffle is one system, not a set of looks. Every station is a mixtape cassette with a fixed order. Jetzt is the tape deck the cassette sits in: a flat, warm brass faceplate (dark bronze by night) with a tape counter, a status lamp, a recessed bay holding a smoked, see-through cassette, and a row of keys with drawn sides and an orange hotline edge on the play key. Everything below and around the deck is the cassette's paper: an inlay-card ground by day, a dark shelf by night, section headings on embossed label tape, lists drawn as the ruled inlay card with the label's stripes along its top, track titles in blue ballpoint, song tags as felt-pen notes, buttons and navigation as deck keys, other cassettes standing on a shelf.
+Every station is a home-recorded mixtape. Jetzt is that tape's unfolded J-card: the spine across the top says which tape and how far (lamp, counter, "Kassette wechseln"), the bay below holds the cassette seen through its clear case, and the front of the card carries the song, the saved place, the state and the keys that act on it. Other tapes are chosen by their spines, like cases on a shelf. Every other screen (Kassetten, Verlauf, Mehr) is drawn with the same pen: card stock, white paper panels, 2px ink contours, pill keys, mono data in tracked capitals.
 
-The metaphor carries facts, never decoration: the reels show the share of the round already heard (left reel heard, right reel still to come), the counter shows songs heard, the label carries the station name and says it once. Everything drawn is also printed as text nearby. The deck is drawn as a flat illustration, not as imitated metal: no brushed textures, no gradients on the faceplate. The visual source is the owner's reference of a mixtape-soundtrack sleeve with a brass tape deck; the system takes the material, never the film's name or marks.
+The look is drawn, not modelled. Surfaces are flat paper; edges are ink lines; depth comes from contour weight and from a single drawn key edge, never from blur. One ember orange marks the thing to do now. The cassette is the only illustrated object and it is the same smoked shell with a paper label by day and night; only the room around it relights.
 
-State is carried by line form, everywhere: a solid green rule only when playback is confirmed, solid grey when held, dashed while waiting or on error, dotted for estimates. The interface is German, plain-worded, glanceable from a car mount, and readable at a desk.
+The metaphor carries facts and never decorates: the reels show the share of the round already heard (left reel heard, right reel still to come, area-proportional), the spine counter shows songs heard, the label carries the station name in hand-writing. Everything drawn is also printed as text nearby, and the cassette SVG is hidden from assistive tech for that reason. The visual source is a home-made mixtape as an object; the system never names the owner's reference film or uses its title, logo, marks or imagery. The 1.3 brass tape deck and the walkman of PR #42 (a device built around the cassette) are discarded anti-references.
 
 **Key Characteristics:**
-- Flat brass deck with recessed dark bay; dark bronze at night so it does not glare in a car.
-- Inlay-card paper ground by day, dark shelf by night; light/dark are illumination of the same world (Hell / Dunkel / Automatisch), never a design picker.
-- Three faces with fixed jobs: Bricolage Grotesque for headings, Atkinson Hyperlegible Next for reading, Permanent Marker only for handwritten labels and notes.
-- Keys, not buttons: a face plus a drawn side that sinks when pressed.
-- Line form (solid, dashed, dotted) is the state language.
-- The brand name is always lower-case "true-shuffle".
+- Card stock ground, paper panels, 2px ink contours around every card, list, key, sheet and case spine.
+- One ember (#ff5b1f day, #ff6a2b night) for the key that acts now and for section squares.
+- Pill = action, rounded rectangle = object, square = state.
+- Archivo wide and heavy for display and UI, JetBrains Mono for every number and caption, Permanent Marker only where a mixtape is hand-written.
+- State is always a shape plus a word (filled, hollow, dashed, dotted, "!"), never colour alone.
+- Hell, Dunkel or Automatisch only: one system re-lit, no design picker.
 
 ## Colors
 
-A warm paper-and-brass palette with one red label-stripe accent, blue ballpoint ink and a single orange hotline on the deck.
+A warm off-white paper world in black ink, with one hot ember and a small set of state hues that never stand alone.
 
 ### Primary
-- **Label-Stripe Red** (label-stripe-red; night label-stripe-red-night): the cassette label's stripe. Lit keys, the three-band stripe on inlay lists, the "Empfehlung" tag, the played part of the song tape, the waiting and estimate state lines, text selection.
-- **Flat Warm Brass** (brass, brass-edge; night bronze-night, bronze-edge-night): the deck faceplate, the tab bar panel and the shelf board under standing cassettes. Never used for text-bearing paper surfaces.
+- **Ember** (`--tape`, ember / ember-night): the key that acts now ("Fortsetzen", "Wiedergabe starten"), the filled square before each section heading, the running lamp in the spine, text selection, the caret, the underline of text actions and the filled icon of a held key. Ink sits on ember (ember-ink), never white. Ember-hover lightens the key on hover; ember-soft fills the start key while a command is pending.
+- **Ember Text** (`--tape-text`): ember dark enough for paper (4.5:1 and up); used for the dashed "Eingelegt · noch nicht gestartet" tag outline and any ember line that must read on paper.
 
 ### Secondary
-- **Blue Ballpoint** (ballpoint-blue; night ballpoint-blue-night): handwritten tracklist ink. Track titles in lists and history, felt-pen tag notes, the station name on cassette labels, text actions.
-- **Hotline Orange** (hotline-orange): the deck's signal edge. Top edge and icon of the play key, the running status lamp, the current tab's icon, the dashed outline of a pending play key. Only on the deck and its keys.
-
-### Tertiary
-- **Confirmed Green** (confirmed-green; night confirmed-green-night): the state line when Spotify confirms playback, and nothing else.
-- **Wait Amber** (wait-amber, wait-amber-soft): warning notices and the offline bar; the waiting lamp uses a lighter amber (#e7b552) on the deck.
-- **Error Red** (error-red, error-red-soft): errors, the dashed error state line, danger key text.
+- **Pen Blue** (`--pen`): ballpoint blue for song titles in lists (Als Nächstes, Verlauf). It marks "this is a song", nothing else.
 
 ### Neutral
-- **Inlay Ground / Inlay Paper / Inlay Sunk** (inlay-ground, inlay-paper, inlay-sunk; night shelf-*): page ground, lists and panels, skeletons and empty covers.
-- **Ink / Ink Soft / Ink Quiet** (ink, ink-soft, ink-quiet): reading text, secondary lines, meta and quiet labels.
-- **Rule / Rule Strong** (rule, rule-strong): row dividers and card borders; the dashed unplayed part of tapes and inactive steps.
-- **Label Tape** (label-tape, label-tape-ink): embossed heading tape and the flash toast; black tape by day, red tape by night.
-- **Deck Keys** (deck-key, deck-key-hover, deck-key-side, deck-key-ink): key faces, hover faces, drawn key sides.
-- **Bay** (bay): the recessed well behind the cassette and the key row.
+- **Card Stock** (`--ground`): the page ground and the cassette bay behind the tape.
+- **Paper** (`--paper`): J-card front, lists, panels, sheets, keys, tab bar.
+- **Sunk** (`--sunk`): hover and pressed fill of keys, spines and tab icons; selected shelf case.
+- **Ink** (`--ink`): text, the J-card spine band, held keys, the current tab pill. **Ink Soft** and **Ink Quiet** (`--ink-2`, `--ink-3`): secondary text and the disabled-key label.
+- **Contour** (`--line`): every 2px drawn edge. Equal to ink by day, a slightly softer light line (contour-night) by night.
+- **Rule** and **Rule Strong** (`--rule`, `--rule-strong`): 1px row hairlines and panel borders; dashed fold lines, the remaining-time track and estimate outlines.
 
-Cassette shells keep their own seven label palettes (red, blue, green, orange, teal, violet, smoke: stripe + band pairs, cream label #efe3c6, ballpoint label ink). They identify cassettes, they are not UI accents.
+### State
+- **Confirmed Green** (`--ok`): fills the state square only when Spotify confirmed playback.
+- **Wait Amber** with **Wait Amber Soft** (`--warn`, `--warn-soft`): dashed warning notices.
+- **Error Red** with **Error Red Soft** (`--err`, `--err-soft`): the "!" square, error notices, destructive keys.
+- **Focus Blue** (`--focus`): the 3px focus outline everywhere except on the ink spine, where the outline turns ember.
+
+### The Mixtape Object
+- **Shell Smoke**, **Shell Rim**, **Shell Edge**: the smoked plastic cassette. Rim and edge brighten at night so the shell keeps its silhouette on the dark ground.
+- **Label Paper**, **Label Ink**, **Label Rule**: the paper label, the marker writing and the blank ruled lines.
+- **Reel Brown** and **Hub White**: the tape wound on each reel and the toothed hubs.
+- **Station Bands** (band-red, band-blue, band-green, band-orange, band-teal, band-violet; band-smoke for "Alles"): the stripe across the label top and the 10px colour strip on the case spine. Assigned per station by id; they tell tapes apart at a glance and always sit next to the hand-written name.
 
 ### Named Rules
-**The Green Means Spotify Said So Rule.** Confirmed green appears only on the state line for confirmed playback. Every other "good" state uses ink or label-stripe red.
+**The Ember Means Act Now Rule.** Ember fills one key per state (the start or resume key) and marks the section squares and the running lamp. It is never a background for panels, never a second filled key on the same screen.
 
-**The Hotline Lives On The Deck Rule.** Hotline orange belongs to the deck, its keys and the tab bar's current icon. Paper surfaces use label-stripe red.
+**The Green Means Spotify Said So Rule.** Confirmed green fills the state square only for confirmed playback. Every other good state is ink.
 
-**The One Illumination Rule.** Night values are the same tokens re-lit (data-illumination day/night, or the system preference under Automatisch). There is no second palette and no design picker.
+**The One Illumination Rule.** Night is the same tokens re-lit through `data-illumination` (day / night) or the system preference under Automatisch. There is no second palette and no design picker.
 
 ## Typography
 
-**Display Font:** Bricolage Grotesque Variable (with Atkinson Hyperlegible Next Variable)
-**Body Font:** Atkinson Hyperlegible Next Variable (with system-ui)
-**Label Font:** Permanent Marker (with Atkinson Hyperlegible Next Variable, cursive)
+**Display Font:** Archivo Variable (with Archivo, system-ui)
+**Body Font:** Archivo Variable at width 100
+**Label/Mono Font:** JetBrains Mono Variable (with ui-monospace)
+**Hand-writing:** Permanent Marker (with Archivo Variable, cursive)
 
-**Character:** A compressed, punchy grotesque on the label and spine, a hyperlegible reading face for everything a driver or listener must parse at a glance, and one felt-pen hand for what was written on the cassette.
+**Character:** A wide, heavy grotesque (width axis 110-118 for display) that reads like a printed J-card, paired with a mono that makes every number and caption read as data. Marker hand-writing appears only where a person would have written on the tape.
 
 ### Hierarchy
-- **Display** (800, clamp(1.75rem, 7.4vw, 2.25rem), 1.15, width 88): page titles; on the deck the station title shrinks to clamp(1.375rem, 6vw, 1.75rem).
-- **Headline** (800, clamp(1.375rem, 6vw, 1.875rem), 1.12, width 92): the current song title on Jetzt.
-- **Label Tape** (700, 1.125rem, 0.06em tracking, width 80): section headings on embossed tape, rotated -0.8deg. Sentence case.
-- **Title** (750, 1.125rem, width 92): track and station names in sheets and pickers.
-- **Body** (400, 1.0625rem, 1.5, tabular numerals): all reading text; prose capped at 62ch.
-- **Meta** (0.8125rem, 1.4): progress times, list sub-lines, tab labels, row tags.
-- **Counter** (700, 1.25rem, 0.12em, tabular): the tape counter digits.
-- **Marker** (400, 0.8125rem tags; 25px on cassette labels, rotated -1deg): cassette label names and song-tag notes only.
+- **Display** (800, clamp(2rem, 9vw, 3rem), 1.02, width 112): page titles ("Deine Kassetten", "Mehr") and the welcome masthead.
+- **Headline** (800, clamp(1.25rem, 5.4vw, 1.625rem), 1.08, width 110): the current song title on the J-card. Sheet titles use the same weight at clamp(1.25rem, 6vw, 1.5rem).
+- **Title** (800, 1.1875rem, 1.1, width 115): the label of the ember start key.
+- **Body** (400, 1.0625rem, 1.5): running text, the state sentence (1rem / 1.4), artist line (1.0625rem, ink soft).
+- **Label** (650-750, 0.8125rem): side-key labels, tab labels (650, 800 when current), tags (700). Keys at 48px use 700 at body size.
+- **Caption Mono** (750, 0.9375rem, +0.04em, sentence case): section headings on their drawn rule, so the brand name inside a heading stays lower case. The state word is the one uppercase caption ("PAUSIERT", 800, +0.1em).
+- **Data** (JetBrains Mono, tabular and slashed-zero numerals): spine counter (800, 1.125rem, +0.06em), spine caption (600, 0.75rem, uppercase), progress times (600, 0.8125rem), queue numbers, volume value, case-spine counts.
+- **Hand-writing** (Permanent Marker 400, 1.25rem on case spines, 1.0625rem on shelf picks): cassette labels, case spines, cassette names on the shelf.
 
 ### Named Rules
-**The Felt Pen Is For Notes Rule.** Permanent Marker writes cassette labels and song-tag notes. Never body text, buttons, headings or numbers someone must read precisely.
+**The Numbers Are Data Rule.** Every count, time, step and volume is set in JetBrains Mono with tabular, slashed-zero numerals.
 
-**The Lower-Case Name Rule.** The brand is always written "true-shuffle", lower case, in every heading, label and asset. No capitals, no small caps, no uppercase transforms anywhere.
+**The Marker Is For Labels Rule.** Permanent Marker writes cassette labels, case spines and shelf names. Never body text, keys, headings or any number someone must read precisely.
 
-**The Two Questions Rule.** A song's tags answer two questions in order and never mix them. First where it comes from, one coloured tag: "Aus der Kassette" (ballpoint blue; the cassette's own pool, never claimed as a playlist), "Empfehlung" (label red, filled on Jetzt), "Favorit" (label red; text red `--tape-text` #9e3420 light for 4.5:1 on paper and ground). Then what was recorded, quiet grey notes bounded to the records: "nicht im Verlauf" (with an import) or "noch nicht gezählt" (without one), never "never heard", "3× gehört, zuletzt vor 2 Monaten", "lange nicht hier" (180 days of plays log). Lists use the short forms on one line.
+**The Lower-Case Name Rule.** The brand is always written "true-shuffle", lower case with a hyphen, in every heading, label and asset. No uppercase transform may ever reach it: a caption-mono heading or other uppercase caption that would contain the name must be reworded or set without the transform.
 
 ## Layout
 
-Phone first. Main column max 1240px, 16px side padding, a fixed four-key tab bar (Jetzt, Kassetten, Verlauf, Mehr) at the bottom with 64px height plus safe area. Base rhythm 16px; key rows and lists use 8-10px gaps, section gaps 32px.
+Phone first, one column, 16px gutter both on the page and inside the J-card. A fixed four-target tab bar (Jetzt, Kassetten, Verlauf, Mehr) sits at the bottom with a 2px top contour and safe-area padding. Rhythm: 8-10px inside key groups, 12-14px between song, place, state and keys on the J-card, 32px between sections.
 
-At 960px and wider the shell becomes a two-column grid: a 232px left column holding the brand and the tab bar as a vertical deck panel, and the main area with 28px/40px padding. On Jetzt the deck sits in a sticky left column (340-460px) with 56px column gap, and the queue, promise and shelf flow on the right. The shelf of cassette cards on Kassetten runs one column, two from 640px, three from 1280px.
+The first phone viewport on Jetzt (390x844 and 320x640) holds the spine, the tape, the song, the saved place, the state and the start key above the tab bar; at 390 the three side keys also fit. On short screens (max-height 720px below 960px wide) the tape shrinks first (to 150px wide), then covers drop to 40px and spacing tightens, so state and key stay in view. Below 360px wide the spine caption is hidden and case spines and keys tighten.
 
-The first phone viewport on Jetzt is: deck (counter, lamp, bay with spinning reels, key row), then the song with tags, progress tape, the state line and the device line.
+From 960px the shell becomes two columns: a 232px left rail holding the brand and the tab bar (now a bordered paper panel with pill items), and the main area. On Jetzt the J-card is a sticky left column (340-460px, top 24px) and Als Nächstes, the promise and the shelf flow on the right. The cassette grows to 340px in the bay.
 
 ## Elevation & Depth
 
-Hybrid: paper is flat with one soft ambient shadow; the deck has drawn, physical depth. The bay is recessed with an inset shadow, the counter wheels are sunk, the status lamp glows when running, label tape is embossed with a 1px light/dark text-shadow, and keys get depth from a drawn bottom side, not from blur.
+Flat by default. Depth is drawn: 2px ink contours separate surfaces, a 3px contour (or a 2px outer ring) marks the selected case, and dashed lines mark folds. There are no gradients, no glow and no blur lift on resting surfaces.
 
 ### Shadow Vocabulary
-- **Ambient** (`box-shadow: 0 1px 2px rgb(42 32 23 / 0.1), 0 8px 22px -12px rgb(42 32 23 / 0.35)`; night `0 1px 2px rgb(0 0 0 / 0.5), 0 10px 30px -14px rgb(0 0 0 / 0.8)`): deck, inlay lists, covers, flash.
-- **Bay well** (`box-shadow: inset 0 3px 8px rgb(0 0 0 / 0.55)`): the recess behind the cassette.
-- **Key contact** (`box-shadow: 0 1px 3px rgb(0 0 0 / 0.25)`; deck keys `0 2px 4px rgb(0 0 0 / 0.35)`): keys resting on the plate.
-- **Lamp glow** (`box-shadow: 0 0 0 3px rgb(226 98 42 / 0.2), 0 0 10px rgb(226 98 42 / 0.6)`): running status lamp only.
-- **Shelf board** (`border-bottom: 10px solid brass; box-shadow: 0 8px 0 -4px brass-edge`): the board cassettes stand on.
+- **Key edge** (`box-shadow: 0 3px 0 var(--line)`): only under the ember start key, as the drawn bottom edge it travels onto. Pressed, and held while a command is pending, the key drops 3px and the edge goes to 0.
+- **Selected ring** (`box-shadow: 0 0 0 2px var(--line)`): the inserted case on the shelf and the selected tape pick; a contour, not a shadow.
+- **Floating layer** (`box-shadow: 0 20px 60px rgb(0 0 0 / 0.35)`): sheets (dialogs) only, because they float over the page.
 
 ### Named Rules
-**The Drawn Side Rule.** A key's depth is its drawn bottom side (4-5px). Pressed or current, the side shrinks to 2px and the face drops 2-3px. No scale, no blur lift.
+**The One Key Edge Rule.** The start key is the only element with a drawn bottom edge, and the edge exists to show travel: up = ready, down = pressed or pending. Side keys, spines and tabs press 1px into a sunk fill instead.
+
+**The Contour Not Shadow Rule.** A resting card, list, panel or case is separated by its 2px contour on card stock, never by a soft shadow.
 
 ## Shapes
 
-Soft-cornered physical objects: the deck plate 18px, the bay and cassette windows 10px, keys 5-6px, inlay card and notices 4px, label tape 3px, felt-pen notes 2px. Pills (999px) only for small status chips (guest mode, "Eingelegt"). Cassettes are SVG with a 14px shell radius, a trapezoid foot, screws and toothed hubs.
+Shape carries role. Pills (999px) are actions: keys, the spine's "Kassette wechseln", tags, segmented choices, device and volume controls, tab icons. Rounded rectangles are objects: the J-card and sheets (18px), side-key tiles (16px), shelf cases and the empty bay (12px), lists, panels, notices and case spines (10px), covers (8px). Squares (2px corners) are state: the spine lamp, the state square, section squares.
 
-Line form is shape vocabulary: tapes, progress and step rails draw the done part solid and the rest dashed (6px dash, 5px gap); estimates are dotted; waiting and pending elements wear a 2px dashed outline.
+Line form is vocabulary. Solid 2px = drawn edge. Dashed = the J-card fold below the bay, a disabled key, a waiting state, a pending start key, a warning notice, the remaining part of the progress track (6px dash, 5px gap). Dotted = estimate (state square and notice outline; estimated progress fills in 2px strokes). 1px hairlines divide list rows; 1.5px outlines tags and the guest chip.
+
+The cassette is an SVG drawing (320x200 viewBox): smoked shell with 12px corners, rim, four screws, a paper label with a station-band stripe, ruled lines and a boxed side "A", a window with two reels and toothed hubs, a trapezoid foot with two holes and a pad. Its label name is fitted to the label width.
 
 ## Components
 
 ### Buttons (keys)
-Every button is a deck key.
-- **Shape:** 5px corners, 48px minimum height, 0 18px padding, 4px drawn side in deck-key-side.
-- **Default:** deck-key face with deck-key-ink; hover deck-key-hover.
-- **Lit (primary):** label-stripe red face with its ink and a side mixed 55% toward black; hover label-stripe-red-deep.
-- **Pressed / aria-pressed:** face drops 2px, side 2px.
-- **Danger:** key face with error-red text.
-- **Text action:** underlined ballpoint-blue text, 44px tap height.
-- **Focus:** 3px focus-blue outline, 2px offset, everywhere.
+Drawn pill keys with a heavy label.
+- **Shape:** pill (999px), 2px contour, 48px minimum height, 0 20px padding.
+- **Default:** paper face, ink label 700. Hover and press fill sunk; press moves 1px down.
+- **Start key:** ember face, ink label in Title type, 60px high (56px on short screens), play or pause icon 26px, the one key edge. While a command runs it stays down, dashed, on ember-soft.
+- **Held (aria-pressed):** ink face, paper label.
+- **Danger:** paper face, error-red label and contour.
+- **Disabled:** dashed contour, transparent face, ink-quiet label; opacity stays 1 so the label stays readable.
+- **Text action:** ink text with a 2px ember underline.
+- **Focus:** 3px focus-blue outline, 3px offset.
 
-### Deck (signature)
-The brass plate with a 2px brass-edge border, 18px radius, 12px padding. Top row: tape counter (dark wheels, cream digits) with "x von y Songs gehört", the status lamp on the right (grey idle, hotline running, amber waiting). The bay holds the cassette and, below it, the key row: one wide play key (hotline top edge 5px, hotline icon, 64px) and three square keys (Weiter, Favorit, Nie wieder) at 64px with 5px drawn sides. A pending play key sinks and wears a dashed hotline outline. Night: dark bronze plate and keys.
+### Side keys (Weiter, Favorit, Nie wieder)
+Three equal tiles in a row (8px gap), 56px high, 16px corners, 2px contour, icon 22px above a 0.8125rem label. Held on (Favorit, Nie wieder): the tile turns ink and the icon fills ember.
+
+### J-card (signature)
+The Jetzt surface. Paper card, 2px contour, 18px corners, clipped. Top to bottom:
+- **Spine:** an ink band (light band at night, because it is drawn in ink) with the lamp square, the mono counter "000" and caption "VON 400 GEHÖRT", and the "Kassette wechseln" pill in a paper contour on the right (focus outline turns ember here). A dashed paper chip marks guest mode.
+- **Bay:** card-stock well holding the cassette (250px; 340px on desktop; 150px on short screens), closed by a 2px dashed fold line. Empty: a dashed 12px frame "Leg eine Kassette ein". Inserted but not started: a dashed ember-text pill in mono capitals "Eingelegt · noch nicht gestartet".
+- **Front:** 48px cover in a 2px contour, song title (Headline), artist, tags; the progress track; the state square and word with one sentence; the start key; the three side keys; volume and device.
 
 ### Cassette (signature)
-SVG cassette: smoked see-through shell (rgb(70 62 54 / 0.62)) so the bay or page shows through, cream label with the shell palette's stripes and band, station name in Permanent Marker ballpoint ink rotated -1deg, dark window, tape reels sized from the heard share, toothed hubs that spin only while playing (and not under reduced motion). On insertion it slides into the bay once (520ms ease-out).
+Decorative SVG, `aria-hidden`. Reels are area-proportional to the heard share (radius 15-33). Motion: hubs turn every 2.4s while playing and every 7s while waiting; on insert the tape drops into the bay once (620ms, 760ms after a swap) with the shared ease-out. All motion stops under reduced motion.
 
-### Inlay list
-Queue and settings lists: inlay paper with a three-band label-stripe red edge across the top (3px, 2px, 1px with gaps), 4px radius, ambient shadow, 1px rule between rows. Queue numbers in Bricolage 700 ink-quiet, titles in ballpoint blue, row tags as one quiet felt-pen line.
-
-### Section headings (label tape)
-Embossed label-tape strip: label-tape face, label-tape-ink text, 3px radius, letter-spaced, rotated -0.8deg, emboss text-shadow. Black tape by day, red tape by night.
-
-### Chips (song tags)
-- **Style:** felt-pen notes in Permanent Marker, ballpoint blue, 2px corners, currentColor outline.
-- **State:** "new" is a filled label-stripe-red note tilted -1.5deg; "favourite" is label-stripe-red ink; "first in this round / long not here" is dashed. In lists tags collapse to one inline meta line.
+### Case spines (Kassette wechseln)
+A sheet of cases, one per row, seen from the spine: 68px high, 10px corners, 2px contour, a 10px station-band strip on the left, the station name in marker, the mono count "x von y gehört", and a pill on the right ("Einlegen" or "Im Fach"). The case in the bay gets a 3px contour and an ink-filled "Im Fach" pill. Choosing closes the sheet, the tape drops into the bay and the start key gets focus.
 
 ### State line and progress
-The state sentence leads with an 18px rule: solid confirmed green (confirmed playback), solid ink-quiet (held), dashed label-stripe red (waiting), dashed error red (error), dotted label-stripe red (estimate). The song progress is a tape: unplayed part dashed rule-strong; played part solid red while running, solid ink-soft when saved, dashed when held, dotted when estimated. A signal rail of steps uses dashed for not yet, solid red for reached.
+- **State:** a 14px square plus the state word in caption-mono capitals and a plain sentence. Filled green = confirmed; hollow = held/paused; dashed = waiting; dotted = estimate; red square with "!" (18px) = failed. The spine lamp follows the same grammar in ember (filled = running, hollow = held, dashed = waiting).
+- **Progress:** an 8px track; the heard part is solid ink, the rest a dashed rule-strong line; mono times below ("1:37 gespeichert", "3:40").
 
-### Notices
-4px corners, 1px rule border, 14px 16px padding, inlay paper. Warning and error variants use the soft tint with a 45% tinted border; estimates use a 2px dotted border. The flash toast is a label-tape strip above the tab bar.
+### Chips (tags)
+Pills with a 1.5px rule-strong outline and ink-soft 700 label at 0.8125rem: song origin ("Aus der Kassette"). Recommendation is ink-filled; favourite takes an ember outline. Record facts ("noch nicht gezählt, kein Verlauf importiert") are plain quiet text without an outline.
+
+### Section headings
+Caption-mono capitals with a 12px ember square in a 2px contour before the text, on a 2px ink rule.
+
+### Lists and panels
+Lists: paper, 2px ink contour, 10px corners, 1px hairlines between rows, song titles in pen blue, mono queue numbers. Panels and notices: paper, 2px rule-colour contour, 10px corners; warning = dashed amber on amber-soft; error = solid red on red-soft; estimate = dotted rule-strong.
 
 ### Navigation
-The tab bar is a row of deck keys on a brass panel (2px brass-edge top border). Four keys, 56px, 5px drawn sides; the current page is the key held down (side 2px, face dropped 3px, hover face) with a hotline icon. At 960px+ it becomes a vertical deck panel in the left column with 14px radius and 2px edge.
+Bottom tab bar on paper with a 2px top contour; each target is a 22px icon in a pill and a 0.8125rem label. Current: the icon pill fills ink with a paper icon and the label goes 800 (shape plus weight, not colour). From 960px the bar is a 2px-contoured paper panel with 18px corners in the left rail; items become full pills and the current one fills ink.
 
-### Shelf
-On Jetzt the other cassettes stand on a brass shelf board (horizontal strip); the selected cassette lifts 8px and its name gets a 3px red underline. The Kassetten page lists stations as paper cards (cassette, name, counter, meter, keys) with the inserted one outlined in label-stripe red.
-
-### Inputs / Fields
-The device selector reads like a label on the deck's side: inlay paper, rule-strong border, 4px radius. Segmented choices and sliders use the key and rule tokens.
+### Inputs and choices
+Device select and volume keys are 2px-contoured pills on paper; focus-within draws the 3px focus outline. Segmented choices are a contoured pill row; the chosen option is an ink-filled pill at 800. Caret is ember; native accents are ink.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** draw every button as a key: face plus a 4-5px drawn side that shrinks to 2px when pressed.
-- **Do** carry state by line form: solid confirmed green only for confirmed playback, solid grey held, dashed waiting/error, dotted estimate.
-- **Do** print every fact the cassette draws (heard share, counter, station name) as text nearby.
-- **Do** write track titles in ballpoint blue and section headings on label tape.
-- **Do** keep night as the same world re-lit: dark shelf, dark bronze deck, red label tape.
-- **Do** write "true-shuffle" in lower case everywhere.
-- **Do** honour reduced motion: reels stand still, the cassette does not slide.
+- **Do** draw every card, list, key, sheet and case spine with a 2px contour (`--line`) on paper.
+- **Do** give each state exactly one ember key, and keep the song, the place and the state directly above it.
+- **Do** carry state as square plus word: filled, hollow, dashed, dotted or "!", with a sentence. The owner has protanomaly; colour is never the only carrier.
+- **Do** make the metaphor carry facts: reels = heard share of the round, counter = songs heard, label = station name, and print each fact as text nearby.
+- **Do** set every number in JetBrains Mono with tabular, slashed-zero numerals.
+- **Do** write "true-shuffle" in lower case with a hyphen everywhere, and keep the interface German.
+- **Do** keep pills for actions, rounded rectangles for objects and squares for state.
+- **Do** keep the tape shrinking first on short screens so state and start key stay in the first viewport.
 
 ### Don't:
+- **Don't** name the reference film or use its title, logo, marks or imagery.
+- **Don't** build a device around the cassette (the 1.3 brass deck, the PR #42 walkman); the cassette sits in its J-card.
 - **Don't** offer a design picker or alternate looks; illumination is Hell, Dunkel or Automatisch only.
 - **Don't** use confirmed green for anything other than confirmed playback.
-- **Don't** set body text, buttons, headings or numbers in Permanent Marker.
-- **Don't** render the deck as photoreal or brushed metal; it is a flat illustration.
-- **Don't** name the reference film or use its title, logo or marks.
-- **Don't** capitalise or uppercase the brand name or any label.
-- **Don't** let song tags claim more than was recorded.
+- **Don't** put a second ember-filled key on a screen or use ember as a panel background.
+- **Don't** give resting cards, lists or panels soft drop shadows, or any element other than the start key a drawn bottom edge.
+- **Don't** set body text, keys, headings or precise numbers in Permanent Marker.
+- **Don't** let an uppercase transform reach the brand name, and don't capitalise "true-shuffle" anywhere.
+- **Don't** let a song tag claim more than was recorded.

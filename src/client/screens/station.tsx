@@ -505,9 +505,9 @@ export function Station({
 						{playingHere && session?.stationId === id ? (
 							<a class="key deck-hero__live" href="/">
 								<span class="led led--running" aria-hidden="true" />
-								Läuft · zum Walkman
+								Läuft · zu Jetzt
 							</a>
-						) : (
+						) : session?.stationId === id ? (
 							<button
 								type="button"
 								class="key key--lit"
@@ -515,7 +515,17 @@ export function Station({
 								onClick={() => void playStation(summary)}
 							>
 								<Play size={18} aria-hidden="true" />
-								{session?.stationId === id ? "Fortsetzen" : "Abspielen"}
+								Fortsetzen
+							</button>
+						) : (
+							// Another tape is chosen, then visibly inserted on Jetzt, then started there.
+							<button
+								type="button"
+								class="key key--lit"
+								disabled={!summary.ready}
+								onClick={() => navigate(`/?sender=${id}`)}
+							>
+								Einlegen
 							</button>
 						)}
 						{d.playlistId ? (

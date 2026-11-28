@@ -1,5 +1,5 @@
 /**
- * A station drawn as a mixtape cassette. Decorative: every fact it shows
+ * A station drawn as a home-recorded mixtape cassette. Decorative: every fact it shows
  * (station name, how much of it was heard) is also printed as text nearby.
  *
  * The reels carry the station's real progress: the left reel holds what was
@@ -93,45 +93,47 @@ export function Cassette(props: {
 			aria-hidden="true"
 			focusable="false"
 		>
-			<rect class="cassette__shell" x="2" y="2" width="316" height="196" rx="14" />
-			<circle class="cassette__screw" cx="16" cy="16" r="4" />
-			<circle class="cassette__screw" cx="304" cy="16" r="4" />
-			<circle class="cassette__screw" cx="16" cy="184" r="4" />
-			<circle class="cassette__screw" cx="304" cy="184" r="4" />
-			<rect class="cassette__label" x="22" y="14" width="276" height="124" rx="6" />
-			<g class="cassette__stripes">
-				<rect x="22" y="70" width="276" height="5" />
-				<rect x="22" y="81" width="276" height="5" />
-				<rect x="22" y="92" width="276" height="5" />
-				<rect x="22" y="103" width="276" height="5" />
-				<rect class="cassette__band" x="22" y="114" width="276" height="14" />
+			{/* A home-recorded mixtape: smoked shell, a paper label written by hand. */}
+			<rect class="cassette__shell" x="2" y="2" width="316" height="196" rx="12" />
+			<rect class="cassette__rim" x="9" y="9" width="302" height="182" rx="8" />
+			<circle class="cassette__screw" cx="15" cy="15" r="3.5" />
+			<circle class="cassette__screw" cx="305" cy="15" r="3.5" />
+			<circle class="cassette__screw" cx="15" cy="185" r="3.5" />
+			<circle class="cassette__screw" cx="305" cy="185" r="3.5" />
+			<rect class="cassette__label" x="22" y="12" width="276" height="124" rx="4" />
+			<rect class="cassette__band" x="22" y="12" width="276" height="7" rx="2" />
+			<g class="cassette__rules">
+				<path d="M30 84H70M30 100H70M30 116H70M250 84H290M250 100H290M250 116H290" />
 			</g>
-			<text class="cassette__name" transform="rotate(-1 160 40)" text-anchor="middle">
+			<rect class="cassette__side" x="250" y="66" width="16" height="14" rx="1" />
+			<text class="cassette__side-letter" x="258" y="77" text-anchor="middle">
+				A
+			</text>
+			<text class="cassette__name" transform="rotate(-1.2 160 40)" text-anchor="middle">
 				<LabelText line={label.lines[0]} size={label.size} y={label.baselines[0]} />
 				<LabelText line={label.lines[1]} size={label.size} y={label.baselines[1]} />
 			</text>
 			<clipPath id={clip}>
-				<rect x="78" y="62" width="164" height="68" rx="10" />
+				<rect x="78" y="66" width="164" height="62" rx="8" />
 			</clipPath>
-			<rect class="cassette__window" x="78" y="62" width="164" height="68" rx="10" />
+			<rect class="cassette__window" x="78" y="66" width="164" height="62" rx="8" />
 			<g class="cassette__tape" clip-path={`url(#${clip})`}>
-				<circle cx="122" cy="96" r={left} />
-				<circle cx="198" cy="96" r={right} />
+				<circle cx="122" cy="97" r={left} />
+				<circle cx="198" cy="97" r={right} />
 			</g>
+			<path class="cassette__glint" d="M86 72H234" />
 			<g class="cassette__hub cassette__hub--l">
-				<circle cx="122" cy="96" r="11" />
-				<path d="M122.0 91.0L122.0 87.0M126.3 93.5L129.8 91.5M126.3 98.5L129.8 100.5M122.0 101.0L122.0 105.0M117.7 98.5L114.2 100.5M117.7 93.5L114.2 91.5" />
+				<circle cx="122" cy="97" r="10" />
+				<path d="M122 92V88M126.3 94.5L129.8 92.5M126.3 99.5L129.8 101.5M122 102V106M117.7 99.5L114.2 101.5M117.7 94.5L114.2 92.5" />
 			</g>
 			<g class="cassette__hub cassette__hub--r">
-				<circle cx="198" cy="96" r="11" />
-				<path d="M198.0 91.0L198.0 87.0M202.3 93.5L205.8 91.5M202.3 98.5L205.8 100.5M198.0 101.0L198.0 105.0M193.7 98.5L190.2 100.5M193.7 93.5L190.2 91.5" />
+				<circle cx="198" cy="97" r="10" />
+				<path d="M198 92V88M202.3 94.5L205.8 92.5M202.3 99.5L205.8 101.5M198 102V106M193.7 99.5L190.2 101.5M193.7 94.5L190.2 92.5" />
 			</g>
-			<path class="cassette__foot" d="M66 198l14-40h160l14 40" />
-			<path class="cassette__spine" d="M88 172H232" />
-			<circle class="cassette__roller" cx="88" cy="176" r="4" />
-			<circle class="cassette__roller" cx="232" cy="176" r="4" />
-			<circle class="cassette__hole" cx="104" cy="182" r="5" />
-			<circle class="cassette__hole" cx="216" cy="182" r="5" />
+			<path class="cassette__foot" d="M62 198l12-44h172l12 44" />
+			<circle class="cassette__hole" cx="102" cy="180" r="6" />
+			<circle class="cassette__hole" cx="218" cy="180" r="6" />
+			<rect class="cassette__pad" x="146" y="172" width="28" height="10" rx="2" />
 		</svg>
 	);
 }

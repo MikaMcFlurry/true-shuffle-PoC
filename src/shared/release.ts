@@ -26,15 +26,15 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-11-08",
+	date: "2026-11-28",
 	changes: Object.freeze([
-		"Pausierst du selbst, bleibt es still – bis zur letzten Sekunde: „Nach diesem Song fortsetzen“ startet nichts von allein.",
-		"Startest du selbst einen anderen Song, läuft er weiter, auch kurz vor dem Ende. true-shuffle schneidet ihn nicht ab.",
-		"TrueShuffle Likes: Nach einem Spotify-Aussetzer oder „Erneut abgleichen“ landet jeder Song genau einmal in der Playlist.",
-		"Ist der Speicher des Servers voll, sagt die App das ehrlich, ohne eine Uhrzeit zu versprechen.",
+		"Jetzt sieht aus wie die Hülle eines Mixtapes: oben der Rücken mit Zähler, darunter die Kassette, dein Song und die Tasten.",
+		"„Kassette wechseln“ steht oben auf dem Rücken: antippen, Kassette wählen, „Wiedergabe starten“ – auf Jetzt ohne zu scrollen.",
+		"Eine gewählte Kassette liegt sofort sichtbar im Fach, mit „Eingelegt · noch nicht gestartet“, bis du sie startest.",
+		"Ob es spielt, pausiert oder wartet, zeigt ein Quadrat plus Wort: gefüllt, leer, gestrichelt oder mit „!“.",
 	]),
 	known:
-		"Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Läuft danach ein anderer Song (auch Autoplay oder Crossfade) oder steht die Wiedergabe, startet es nichts und sagt dir, dass du mit „TrueShuffle fortsetzen“ weitermachen kannst. Bei manchen alten Bewertungsdaten können Listen und Bewertungsfenster noch unterschiedliche Werte zeigen. Nicht jeder Song hat eine Hörprobe; sie ist nur zum privaten Anhören gedacht, und ob andere Audio-Apps dabei pausieren, entscheidet dein Gerät.",
+		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer.",
 });
 
 /** "1.2.3" as numbers; anything else (a pre-release, a word) is no version here. */
