@@ -320,10 +320,10 @@ export function Home({ state }: { state: AppState }) {
 		session?.controller?.kind === "home-assistant" ? session.controller : null;
 	const activeNative = nativeDevices.find((d) => d.id === nativeController?.deviceId);
 	const selectedNative = nativeDevices.find((d) => `native:${d.id}` === device);
-	const playing =
-		session?.status === "active" &&
-		(!!ownNow?.isPlaying || !!nativeController) &&
-		station?.id === session.stationId;
+	/** The saved session's tape is playing, whatever tape sits in the bay. */
+	const sessionPlaying =
+		session?.status === "active" && (!!ownNow?.isPlaying || !!nativeController);
+	const playing = sessionPlaying && station?.id === session?.stationId;
 	const expected = session
 		? {
 				sessionId: session.sessionId,
@@ -585,8 +585,8 @@ export function Home({ state }: { state: AppState }) {
 	// One plain sentence: what is true now and what the next step is.
 	const sentence =
 		startsOther && station && !command
-			? playing
-				? `${station.name} ist eingelegt. Pausiere ${posterStation?.name ?? "die laufende Kassette"}, dann startet „Wiedergabe starten“ ${station.name}.`
+			? sessionPlaying
+				? `${posterStation?.name ?? "Die vorige Kassette"} läuft noch. „Wiedergabe starten“ wechselt zu ${station.name}; deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
 				: `„Wiedergabe starten“ spielt ${station.name}. Deine Stelle in ${posterStation?.name ?? "der vorigen Kassette"} bleibt gespeichert.`
 			: command
 				? command.phase === "sending"
@@ -670,16 +670,26 @@ export function Home({ state }: { state: AppState }) {
 	const line =
 		signal.tone !== "ok"
 			? signal.tone
-			: !session
-				? "held"
-				: session.status === "active"
-					? "ok"
-					: session.status === "disconnected"
-						? "error"
-						: session.status === "ambiguous"
-							? "wait"
-							: "held";
-	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}${view.projected ? " now--estimate" : ""}`;
+			: view.source === "unavailable" && view.unavailable
+				? // No device is a stop to act on, an unknown state is a wait, the rest is held.
+					view.unavailable === "none"
+					? "error"
+					: view.unavailable === "unknown"
+						? "wait"
+						: "held"
+				: !session
+					? "held"
+					: session.status === "active"
+						? "ok"
+						: session.status === "disconnected"
+							? "error"
+							: session.status === "ambiguous"
+								? "wait"
+								: "held";
+	// One state class: a command's own state (wait/error) wins over the estimate's dotted square.
+	const stateClass = `now now--${line}${unsettled ? " now--pending" : ""}`;
+	/** The spine lamp says what really plays: the old tape still running, a failure, or the bay's reels. */
+	const lamp = line === "error" ? "error" : startsOther && sessionPlaying ? "running" : reels;
 
 	return (
 		<div class={stateClass}>
@@ -689,7 +699,7 @@ export function Home({ state }: { state: AppState }) {
 					<h1 id="listen-title" class="sr-only">
 						{posterStation?.name ?? "Noch keine Kassette eingelegt"}
 					</h1>
-					<span class={`led led--${reels}`} aria-hidden="true" />
+					<span class={`led led--${lamp}`} aria-hidden="true" />
 					<p class="counter">
 						<span class="sr-only">{counterLabel}</span>
 						<span class="counter__digits" aria-hidden="true">
@@ -749,9 +759,21 @@ export function Home({ state }: { state: AppState }) {
 					</p>
 				</div>
 				{startsOther && posterStation ? (
-					<p class="jcard__from">
-						{playing ? "Läuft noch aus" : "Deine Stelle in"} {posterStation.name}
-					</p>
+					<div class="jcard__from">
+						<p>
+							{sessionPlaying ? "Läuft noch:" : "Deine Stelle in"} {posterStation.name}
+						</p>
+						<button
+							type="button"
+							class="act"
+							onClick={() => {
+								setSelected(posterStation.id);
+								setConfirm(false);
+							}}
+						>
+							{sessionPlaying ? "Zurück, Pause zeigen" : "Zurück zu dieser Kassette"}
+						</button>
+					</div>
 				) : null}
 				<div class="player-song">
 					<Cover src={track?.imageUrl ?? posterStation?.imageUrl} class="player-song__art" eager />

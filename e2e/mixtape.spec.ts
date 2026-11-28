@@ -220,6 +220,21 @@ test.describe("mixtape by keyboard", () => {
 		const now = await (await page.request.get("/api/state")).json();
 		const long = now.stations.find((s: { name: string }) => s.name === "Lange Autofahrt");
 		expect(now.session.stationId).toBe(long.id);
+
+		// Another tape inserted while this one plays: said plainly, the lamp still runs, one tap back to Pause.
+		await page.getByRole("button", { name: "Kassette wechseln" }).click();
+		await page
+			.getByRole("dialog", { name: "Kassette wechseln" })
+			.getByRole("button", { name: /^Indie & Gitarren/ })
+			.click();
+		await expect(page.locator(".jcard__from p")).toHaveText("Läuft noch: Lange Autofahrt");
+		await expect(page.locator(".jcard__spine .led")).toHaveClass(/led--running/);
+		await expect(page.locator(".player-state__line")).toContainText(
+			"„Wiedergabe starten“ wechselt zu Indie & Gitarren",
+		);
+		await page.getByRole("button", { name: "Zurück, Pause zeigen" }).click();
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+		await expect(page.locator(".jcard__from")).toHaveCount(0);
 		await fake("pause");
 	});
 });

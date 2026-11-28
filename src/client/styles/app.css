@@ -1983,15 +1983,6 @@
 		-webkit-hyphens: auto;
 	}
 
-	@media (max-width: 359px) {
-		.walkman .transport-main {
-			font-size: 0.8125rem;
-		}
-		.walkman .tkey {
-			font-size: 0.75rem;
-		}
-	}
-
 	/* <search> is new; older engines treat it as an unknown inline element. */
 	search {
 		display: block;
