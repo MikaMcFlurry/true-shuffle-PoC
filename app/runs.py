@@ -782,8 +782,9 @@ async def _claim_playing_slot(state: RunState, **extra: Any) -> None:
     the callers already hold it), so two requests cannot both pass the check.
 
     Going 'active' does not yet CLAIM the slot: that happens only when a play
-    lands (:func:`_start_locked`).  Never-started 'active' runs of the
-    account yield to this one first (:func:`_yield_unclaimed`).
+    lands (:func:`on_play_landed`).  Used by „Fortsetzen" without a play.
+    Never-started 'active' runs of the account yield to this one first
+    (:func:`_yield_unclaimed`).
     """
     async with advance_lock(state.run_id):
         blocker = await _blocker(state)
@@ -797,16 +798,85 @@ async def _claim_playing_slot(state: RunState, **extra: Any) -> None:
     state.status = RunStatus.ACTIVE
 
 
-async def _claim_after_command(state: RunState, command: Optional[str]) -> None:
-    """A command of an 'active' but not yet claimed run LANDED (Weiter or
-    Zurück pressed before Start): from now on it really drives the player.
-    Runde 3: claim the slot then, not at creation."""
-    if not command or state.status is not RunStatus.ACTIVE:
-        return
-    if state.mode is not RunMode.CONTROLLER or await db.slot_claimed(state.run_id):
-        return
-    await _yield_unclaimed(state)
-    await db.update_run(state.run_id, slot_claimed=True)
+#: Ledger name of every way a play reaches the provider (Sol-Review Runde 4).
+PLAY_PATHS = (
+    "start",              # „Start"/„Fortsetzen" im Player, Gerätewechsel, HA
+    "advance",            # „Weiter", Watcher: Titelende/Skip/Kontext verloren
+    "previous",           # „Zurück"
+    "reassert",           # Fenster neu setzen (Regeln, Ausschluss, Sync, Watcher)
+    "manual_resume",      # F8 auto_resume nach manueller Nutzung
+    "probe",              # Queue-Probe: Herabstufung + sofortiges Neusetzen
+)
+
+
+async def on_play_landed(
+    state: RunState,
+    *,
+    via: str,
+    device_id: Optional[str] = None,
+    new_generation: bool = False,
+) -> bool:
+    """THE bookkeeping for "a play of this run reached the provider".
+
+    Sol-Review Runde 4: start, Weiter, Zurück and Home Assistant each booked a
+    landed play differently — „Zurück" on a paused run played it at Spotify
+    while the run stayed 'paused' with its old ``play_seq`` (HA then resumed
+    ANOTHER run), and „Weiter" before „Start" played without a watcher.
+    Every path that sends a play (:data:`PLAY_PATHS`) now calls exactly this,
+    after the provider accepted the command, and it does atomically under
+    the account lock:
+
+    * every OTHER 'active' run of the account → 'paused' (``slot_yielded``)
+      and its watcher stopped — the provider plays THIS run now;
+    * this run → 'active', ``slot_claimed``, ``last_played_at`` + the next
+      ``play_seq`` (one statement; the device too when one was taken over);
+    * a new playback generation when the run was not playing before (or the
+      caller asks for one — a start is always one);
+    * the watcher armed (or kept), so the API reports ``watching: true`` and
+      the player switches to its running state with Pause.
+
+    Returns whether the run was taken over (it did not hold the slot before).
+    """
+    if state.mode is not RunMode.CONTROLLER:
+        return False
+    async with advance_lock(state.run_id):
+        was_playing = (state.status is RunStatus.ACTIVE
+                       and await db.slot_claimed(state.run_id))
+        binding = await db.run_binding(state.run_id)
+        account = binding["account_id"] if binding else None
+        yielded = await db.yield_unclaimed(
+            state.provider, account, user_id=state.user_id,
+            exclude_run_id=state.run_id, claimed_too=True,
+            reason=f"a play of run {state.run_id} landed ({via})",
+        )
+        bump = new_generation or not was_playing
+        await db.update_run(
+            state.run_id, status=RunStatus.ACTIVE.value, slot_claimed=True,
+            mark_played=True, device_id=device_id or None, bump_gen=bump,
+        )
+        if bump:
+            state.playback_gen += 1
+        from_status = state.status
+        state.status = RunStatus.ACTIVE
+        if device_id:
+            state.device_id = device_id
+        if not was_playing:
+            await db.record_event(
+                state.run_id, "play_landed", cursor=state.cursor,
+                detail={"via": via, "from_status": from_status.value,
+                        "yielded": yielded},
+            )
+        from app.watcher import watcher  # lazy — see stop_run
+        for other in yielded:
+            await watcher.stop(other)
+        try:
+            await watcher.ensure(state.run_id, state.user_id)
+        except Exception:
+            # The play HAS landed and is booked; a watcher that cannot be
+            # armed right now must not turn that into an error.  The
+            # supervisor (ensure_all) retries claimed runs.
+            logger.exception("run %s: watcher could not be armed", state.run_id)
+    return not was_playing
 
 
 async def ensure_may_drive(state: RunState) -> None:
@@ -830,6 +900,7 @@ async def start(
     *,
     device_id: Optional[str] = None,
     manual_detail: Optional[Dict[str, Any]] = None,
+    from_stopped: bool = False,
 ) -> Decision:
     """Begin or resume a run and, for remote providers, take over the device.
 
@@ -849,7 +920,8 @@ async def start(
     """
     async with advance_lock(state.run_id):
         return await _start_locked(session, state, device_id=device_id,
-                                   manual_detail=manual_detail)
+                                   manual_detail=manual_detail,
+                                   from_stopped=from_stopped)
 
 
 async def _start_locked(
@@ -858,6 +930,7 @@ async def _start_locked(
     *,
     device_id: Optional[str],
     manual_detail: Optional[Dict[str, Any]],
+    from_stopped: bool = False,
 ) -> Decision:
     settings = get_settings()
 
@@ -877,29 +950,36 @@ async def _start_locked(
             note="last card had already played out — deck finished on resume",
         )
 
-    decision = engine.start(state, window_size=settings.context_window_size)
+    # ``from_stopped``: Home Assistant's „Fortsetzen" starts a stopped run
+    # (F1) directly.  Only the in-memory status is lifted for the engine; the
+    # row keeps 'stopped' until the play has landed (Sol-Review Runde 4:
+    # nothing is changed for a start that does not land).  The dashboard
+    # keeps its two steps („Fortsetzen", then „Start").
+    entry_status = state.status
+    if entry_status is RunStatus.STOPPED and from_stopped:
+        engine.resume_status(state)       # completed/cancelled → RunError
+        state.status = RunStatus.PAUSED
+    try:
+        decision = engine.start(state, window_size=settings.context_window_size)
+    except engine.RunError:
+        state.status = entry_status
+        raise
 
     if decision.completed:
         await _finish(state, session)
         return decision
 
-    # Sol-Review: the slot is claimed (paused → active) before the command,
-    # so no second run can take the player meanwhile — but the NEW device is
-    # written only after the provider accepted the play, and a refused start
-    # puts the status back (see the except below).  Every start is a new
-    # playback generation: a watcher poll from before it is discarded.
-    entry_status = state.status
-    entry_claimed = await db.slot_claimed(state.run_id)
-    if state.status is RunStatus.PAUSED or not entry_claimed:
-        # idx_runs_one_playing (SP-003), now per provider account: another
-        # controller run that really plays drives this player → a 409
-        # sentence naming the blocker, not a bare 500.  A run that is
-        # 'active' but never started (fresh deal, new cycle) checks too —
-        # Runde 3: being 'active' no longer means holding the slot.
-        await _claim_playing_slot(state, bump_gen=True)
-    else:
-        await db.update_run(state.run_id, bump_gen=True)
-    state.playback_gen += 1
+    # idx_runs_one_playing (SP-003), per provider account: another controller
+    # run that really plays drives this player → a 409 sentence naming the
+    # blocker, and nothing is sent.  Runde 4: nothing is written BEFORE the
+    # command either — no status, no yielding of other runs, no device.  We
+    # hold the account lock, so nobody can take the player meanwhile; what
+    # a landed play changes is booked in ONE place (:func:`on_play_landed`).
+    if not (entry_status is RunStatus.ACTIVE and await db.slot_claimed(state.run_id)):
+        blocker = await _blocker(state)
+        if blocker is not None:
+            state.status = entry_status
+            raise await _slot_conflict(state.user_id, state.provider, blocker)
     target_device = device_id or state.device_id
 
     # ADR-004 parity for a plain resume: when the listener stopped MID-track,
@@ -914,20 +994,13 @@ async def _start_locked(
                      force_override=True, position_ms=position_ms)
     except ProviderError:
         # Nothing was confirmed playing (ADR-002 Auflage 1: a failed command
-        # consumed nothing).  Leave the run as it was found: status back,
-        # device untouched — not „active" on a device that refused.
-        await db.update_run(state.run_id, status=entry_status.value,
-                            slot_claimed=entry_claimed, bump_gen=True)
+        # consumed nothing).  The run is exactly as it was found.
         state.status = entry_status
-        state.playback_gen += 1
         raise
-    # The play landed: only now is the new device the run's device, and only
-    # now does the run hold its account's playing slot (Runde 3).
-    await db.update_run(state.run_id, device_id=device_id or None,
-                        mark_played=True, slot_claimed=True, bump_gen=True)
-    state.playback_gen += 1
-    if device_id:
-        state.device_id = device_id
+    # The play landed: status, slot, play_seq, device, generation, the other
+    # runs of the account and the watcher — all in on_play_landed.
+    await on_play_landed(state, via="start", device_id=device_id,
+                         new_generation=True)
     # F8: a start IS the listener's decision to take the playback back — the
     # manual episode (detected / awaiting_decision / suspended) ends here,
     # and the ledger says so (manual_resumed).  Only AFTER the play landed
@@ -1059,9 +1132,13 @@ async def _probe_execution(
         fresh = engine.start(state, window_size=get_settings().context_window_size)
         if fresh.completed or not fresh.play_track_id:
             return
-        with contextlib.suppress(ProviderError, Unsupported):
-            await _apply(session, state, fresh, device_id=device_id,
-                         force_override=True)
+        try:
+            command = await _apply(session, state, fresh, device_id=device_id,
+                                   force_override=True)
+        except (ProviderError, Unsupported):
+            return
+        if command:
+            await on_play_landed(state, via="probe")
 
 
 def _resume_position_ms(state: RunState) -> int:
@@ -1377,6 +1454,10 @@ async def advance(
         state.cursor = decision.cursor
         state.status = RunStatus.COMPLETED
         await _forget_window(state.run_id)
+        # Nothing plays any more: no watcher reports ``watching`` for a
+        # finished deck (Runde 4 self-check).
+        from app.watcher import watcher  # lazy — see stop_run
+        await watcher.release(state.run_id)
         # A finished deck must not become a radio station: the moment our
         # context runs out Spotify Autoplay starts recommending, in the
         # listener's account and their history.  Pause, then clean up.
@@ -1430,7 +1511,10 @@ async def advance(
             session, state, reason=AdvanceReason.PLAYBACK_FAILED,
             device_id=device_id,
         )
-    await _claim_after_command(state, command)
+    if command:
+        # Runde 4: a landed „Weiter" (also before „Start", also on a paused
+        # run) is booked like every other play — slot, play_seq, watcher.
+        await on_play_landed(state, via="advance")
     if run is not None:
         if not await _book_advance(run, state, decision, reason):
             return _stale_decision(state, reason)
@@ -1466,7 +1550,6 @@ async def previous(
     command = await _apply(session, state, decision,
                            device_id=device_id or state.device_id,
                            force_override=True)
-    await _claim_after_command(state, command)
     # Sol-Review Runde 3: the cursor move and the new playback generation
     # land in ONE statement.  A watcher poll that started before this step
     # back describes the card we left — judged afterwards it booked
@@ -1478,6 +1561,11 @@ async def previous(
     # check keeps it from being read as "the card under the cursor already
     # played" — do not rely on that when we know it is stale.
     await _drop_observation(state)
+    if command:
+        # Runde 4: „Zurück" on a paused run plays it — from now on it IS the
+        # run the provider plays: active, slot, play_seq, watcher.  Before,
+        # it stayed 'paused' with its old play_seq and HA resumed another.
+        await on_play_landed(state, via="previous")
     if decision.advanced:
         await _mark_plan_replay(state.run_id, decision.cursor, old_cursor)
         await db.record_event(
@@ -2182,6 +2270,7 @@ async def reassert_window(
         return "failed"
     if command != "play":
         return "not_driving"
+    await on_play_landed(state, via="reassert")
     await db.record_event(
         state.run_id, "window_reasserted", cursor=state.cursor,
         detail={
@@ -2370,11 +2459,13 @@ async def manual_tick(
                     and playback.track_id == state.current_track_id
                 ):
                     position_ms = int(playback.progress_ms or 0)
-                await _apply(
+                command = await _apply(
                     session, state, decision,
                     device_id=state.device_id, force_override=True,
                     position_ms=position_ms,
                 )
+                if command:
+                    await on_play_landed(state, via="manual_resume")
             await _record_keyed_event(
                 state.run_id, "manual_resumed",
                 key=f"manual:{state.run_id}:{seq}:resumed",
@@ -2694,6 +2785,13 @@ async def _reset_locked(session: Session, state: RunState) -> Dict[str, Any]:
     )
     order = [by_run_track[rt_id] for rt_id in plan]
 
+    # Sol-Review Runde 4: the new cycle plays nothing until its next start,
+    # so the watcher of the old cycle ends HERE — left running it judged the
+    # listener's music against a deck nobody hears (and could book or send
+    # commands for it).  The watcher itself re-checks ``slot_claimed`` too.
+    from app.watcher import watcher  # lazy — see stop_run
+    await watcher.stop(state.run_id)
+
     await db.discard_run_plan(state.run_id)
     start_seq = await db.max_plan_seq(state.run_id) + 1
     new_plan_version = int(run["plan_version"]) + 1
@@ -2850,6 +2948,8 @@ async def _finish(state: RunState, session: Optional[Session] = None) -> None:
     await db.update_run(state.run_id, status=RunStatus.COMPLETED.value)
     state.status = RunStatus.COMPLETED
     await _forget_window(state.run_id)
+    from app.watcher import watcher  # lazy — see stop_run
+    await watcher.release(state.run_id)
     await _release_contexts(session, state.run_id)
 
 

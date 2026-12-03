@@ -1842,6 +1842,8 @@ async def yield_unclaimed(
     *,
     user_id: int,
     exclude_run_id: Optional[int] = None,
+    claimed_too: bool = False,
+    reason: str = "another run of the account started",
 ) -> List[int]:
     """Move every ``active`` but never-started (unclaimed) controller run of
     one provider account — and of *user_id* itself, whose
@@ -1851,9 +1853,15 @@ async def yield_unclaimed(
     a run that really starts from going active.  Each yielded run gets a new
     playback generation and a ``slot_yielded`` ledger entry.  Returns the
     yielded ids.  The caller holds the account lock.
+
+    Sol-Review Runde 4: ``claimed_too`` is what a LANDED play uses
+    (:func:`app.runs.on_play_landed`) — the provider now plays THIS run, so
+    every other 'active' run of the account steps back, whether it had
+    claimed the slot or not.
     """
+    claim_sql = "" if claimed_too else "AND slot_claimed = 0 "
     sql = ("SELECT id, cursor FROM runs WHERE provider = ? AND status = 'active' "
-           "AND mode = 'controller' AND slot_claimed = 0 AND (user_id = ?")
+           f"AND mode = 'controller' {claim_sql}AND (user_id = ?")
     params: List[Any] = [provider, user_id]
     if account_id is not None:
         sql += " OR provider_account_id = ?"
@@ -1869,12 +1877,12 @@ async def yield_unclaimed(
         await db.execute(
             "UPDATE runs SET status = 'paused', slot_claimed = 0, "
             "playback_gen = playback_gen + 1, updated_at = datetime('now') "
-            "WHERE id = ? AND status = 'active' AND slot_claimed = 0",
+            f"WHERE id = ? AND status = 'active' {claim_sql}",
             (rid,),
         )
         await db.commit()
         await record_event(rid, "slot_yielded", cursor=cursor,
-                           detail={"reason": "another run of the account started"})
+                           detail={"reason": reason})
     return [rid for rid, _ in rows]
 
 

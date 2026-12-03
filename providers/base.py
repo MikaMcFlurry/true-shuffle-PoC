@@ -96,13 +96,20 @@ class ProviderBusy(ProviderError):
     the Home Assistant path answers ``spotify_busy`` instead of letting the
     caller's own timeout cut the connection mid-way.  ``retry_after_s`` says
     when trying again makes sense, if the service told us.
+
+    Sol-Review Runde 4: ``maybe_sent`` is True when the deadline cut a request
+    that had already gone out — a command (``PUT /play``) may then have
+    reached the service although its answer never arrived.  Callers must
+    not claim "nothing was changed" in that case.
     """
 
     status_code = 503
 
-    def __init__(self, message: str, *, retry_after_s: float | None = None) -> None:
+    def __init__(self, message: str, *, retry_after_s: float | None = None,
+                 maybe_sent: bool = False) -> None:
         super().__init__(message)
         self.retry_after_s = retry_after_s
+        self.maybe_sent = maybe_sent
 
 
 class ProviderContentUnavailable(ProviderError):

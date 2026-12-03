@@ -115,9 +115,17 @@ async def budgeted_lock(lock: asyncio.Lock, what: str) -> AsyncIterator[None]:
         lock.release()
 
 
-def busy(what: str, retry_after: Optional[float] = None) -> ProviderBusy:
-    return ProviderBusy(f"time budget exhausted before {what}",
-                        retry_after_s=retry_after)
+def busy(what: str, retry_after: Optional[float] = None, *,
+         maybe_sent: bool = False) -> ProviderBusy:
+    prefix = "time budget exhausted while" if maybe_sent else \
+        "time budget exhausted before"
+    return ProviderBusy(f"{prefix} {what}", retry_after_s=retry_after,
+                        maybe_sent=maybe_sent)
+
+
+#: Methods that change nothing at the provider — cutting them off mid-way
+#: leaves nothing half-done.
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def _check_wait(seconds: float, what: str) -> None:
@@ -227,17 +235,41 @@ async def request(
             timeout = httpx.Timeout(min(20.0, left), connect=min(10.0, left))
         owns_client = client is None
         active = client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT)
+        # Sol-Review Runde 4: httpx timeouts are per phase (connect, each
+        # read, …) — a response trickling in byte by byte never trips them
+        # and overran the budget.  Inside a budget the WHOLE call (connect,
+        # send, every read) is bounded by the absolute deadline.
+        deadline = _deadline.get()
         try:
-            resp = await active.request(
-                method, url, headers=headers, params=params,
-                json=json_body, data=data, timeout=timeout,
-            )
+            if deadline is None:
+                resp = await active.request(
+                    method, url, headers=headers, params=params,
+                    json=json_body, data=data, timeout=timeout,
+                )
+            else:
+                loop_deadline = asyncio.get_running_loop().time() + (
+                    deadline - time.monotonic()
+                )
+                async with asyncio.timeout_at(loop_deadline):
+                    resp = await active.request(
+                        method, url, headers=headers, params=params,
+                        json=json_body, data=data, timeout=timeout,
+                    )
+        except TimeoutError as exc:
+            # The deadline cut the call.  A command may already have reached
+            # the service — say so instead of "nothing was changed".
+            raise busy(f"{provider} {method} answered",
+                       maybe_sent=method.upper() not in _SAFE_METHODS) from exc
         except httpx.HTTPError as exc:
             last_error = str(exc)
             if remaining_budget() is not None and isinstance(
                 exc, httpx.TimeoutException
             ):
-                raise busy(f"{provider} {method} answered") from exc
+                raise busy(
+                    f"{provider} {method} answered",
+                    maybe_sent=(method.upper() not in _SAFE_METHODS
+                                and not isinstance(exc, httpx.ConnectTimeout)),
+                ) from exc
             if attempt == MAX_RETRIES:
                 raise ProviderError(f"{provider}: network error — {exc}") from exc
             _check_wait(2 ** (attempt - 1), "a network retry")

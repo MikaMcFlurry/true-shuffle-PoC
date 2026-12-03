@@ -231,11 +231,14 @@ def _deal(client) -> int:
 async def _watch_run(service: Service, total: int = 6) -> int:
     """Ein aktiver Controller-Lauf, wie ihn der Watcher vorfindet."""
     order = [t.id for t in service.provider.tracks[:total]]
-    return await db.create_run(
+    run_id = await db.create_run(
         user_id=service.user_id, provider="fake", playlist_id="pl1",
         playlist_name="Everything", mode="controller", order=order,
         status="active",
     )
+    # Teständerung Runde 4: the watcher drives only a run whose play landed.
+    await db.update_run(run_id, slot_claimed=True)
+    return run_id
 
 
 # ---------------------------------------------------------------------------

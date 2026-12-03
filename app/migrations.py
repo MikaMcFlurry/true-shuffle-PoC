@@ -1149,8 +1149,14 @@ async def _m015_slot_link_counter(db: aiosqlite.Connection) -> None:
       angelegter, ein neu gemischter („Neuer Durchlauf") oder nur
       „fortgesetzter" Lauf ohne Wiedergabe ist zwar ``active``, blockiert aber
       niemanden mehr.  Jeder Statuswechsel setzt die Markierung zurück.
-      Nachfüllen: aktive Live-Läufe mit Wiedergabe-Nachweis (``play_seq > 0``)
-      gelten als belegt — so verhalten sie sich wie bisher.
+      Nachfüllen (Sol-Review Runde 4): belegt ist nur ein aktiver Live-Lauf
+      mit Wiedergabe-Nachweis (``play_seq > 0``), dessen JÜNGSTES
+      Wiedergabe-Ereignis ein gelandetes Play ist (Start, Weiter, Zurück,
+      Fenster neu gesetzt, Fortsetzen nach manueller Nutzung).  Ist es ein
+      Stopp, eine Pause, ein „Fortsetzen" ohne Start, ein neuer Durchlauf,
+      ein Zurücktreten, ein Watcher-Ende — oder gibt es gar keins —, wird
+      kein Platz vergeben: Im Zweifel blockiert ein Lauf niemanden; sein
+      nächster Start belegt den Platz wieder.
     * ``provider_accounts.link_id`` — zufällige ID JEDER Verknüpfung.  Der
       Token-Refresh speichert nur auf genau dieselbe Verknüpfung; Trennen +
       neu Verbinden erzeugt eine neue ID (``link_version`` fing nach dem
@@ -1167,10 +1173,7 @@ async def _m015_slot_link_counter(db: aiosqlite.Connection) -> None:
     await db.execute(
         "ALTER TABLE runs ADD COLUMN slot_claimed INTEGER NOT NULL DEFAULT 0"
     )
-    await db.execute(
-        "UPDATE runs SET slot_claimed = 1 WHERE status = 'active' "
-        "AND mode = 'controller' AND archived_at IS NULL AND play_seq > 0"
-    )
+    await db.execute(M015_SLOT_BACKFILL_SQL)
     await db.execute("ALTER TABLE provider_accounts ADD COLUMN link_id TEXT")
     await db.execute(
         "UPDATE provider_accounts SET link_id = lower(hex(randomblob(16))) "
@@ -1186,6 +1189,31 @@ async def _m015_slot_link_counter(db: aiosqlite.Connection) -> None:
         "SELECT 1, COALESCE(MAX(play_seq), 0) FROM runs"
     )
     await db.execute(PLAY_SEQ_TRIGGER_SQL)
+
+
+#: M015 / Sol-Review Runde 4: ledger types that mean "a play of this run
+#: landed" …
+M015_PLAYING_EVENTS = ("started", "advanced", "replayed", "window_reasserted",
+                       "manual_resumed", "play_landed")
+#: … and those that mean "since then, this run is not (known to be) playing".
+M015_NOT_PLAYING_EVENTS = (
+    "paused", "stopped", "resumed", "cycle_reset", "slot_yielded", "archived",
+    "cancelled", "completed", "manual_paused", "manual_suspended",
+    "watcher_stopped", "watcher_crashed", "resume_refused", "run_created",
+)
+_M015_ALL = ", ".join(f"'{t}'" for t in M015_PLAYING_EVENTS + M015_NOT_PLAYING_EVENTS)
+_M015_PLAYING = ", ".join(f"'{t}'" for t in M015_PLAYING_EVENTS)
+M015_SLOT_BACKFILL_SQL = f"""
+UPDATE runs SET slot_claimed = 1
+WHERE status = 'active' AND mode = 'controller' AND archived_at IS NULL
+  AND play_seq > 0
+  AND (
+    SELECT e.type FROM run_events e
+    WHERE e.run_id = runs.id AND e.type IN ({_M015_ALL})
+      AND NOT (e.type = 'advanced' AND e.applied = 0)
+    ORDER BY e.id DESC LIMIT 1
+  ) IN ({_M015_PLAYING})
+"""
 
 
 #: M015: every statement that stamps ``last_played_at`` draws the next

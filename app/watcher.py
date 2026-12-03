@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import time
 from dataclasses import dataclass, field
@@ -130,13 +131,23 @@ class Watcher:
         if mode == RunMode.CONTROLLER.value:
             if caps.playback is not PlaybackControl.REMOTE_DEVICE:
                 return False  # the browser reports these itself
+            if not run.get("slot_claimed"):
+                # Runde 4: only a run whose play landed is driven — a fresh
+                # deal or new cycle gets its watcher from on_play_landed.
+                return False
             loop = self._playback_loop
         elif caps.supports_history_sync:
             loop = self._history_loop
         else:
             return False
 
-        task = asyncio.create_task(loop(run_id, user_id), name=f"ts-watch-{run_id}")
+        # A fresh context: the watcher outlives the request that armed it and
+        # must inherit neither its provider time budget (HA) nor its "account
+        # lock held" marker (Sol-Review Runde 4).
+        task = asyncio.get_running_loop().create_task(
+            loop(run_id, user_id), name=f"ts-watch-{run_id}",
+            context=contextvars.Context(),
+        )
         self._handles[run_id] = WatchHandle(run_id=run_id, user_id=user_id, task=task)
         logger.info("watching run %s via %s", run_id, loop.__name__)
         return True
@@ -179,6 +190,19 @@ class Watcher:
             # Whatever the watcher was doing, stopping it has to succeed.
             with contextlib.suppress(BaseException):
                 await handle.task
+
+    async def release(self, run_id: int) -> None:
+        """Stop the run's watcher — unless the caller IS that watcher.
+
+        A deck can finish from a request (the last „Weiter") or from the
+        watcher's own advance.  The request stops the watcher right away, so
+        the API stops reporting ``watching`` for a finished run (Runde 4);
+        the watcher's own loop simply ends at its next status check.
+        """
+        handle = self._handles.get(run_id)
+        if handle is None or handle.task is asyncio.current_task():
+            return
+        await self.stop(run_id)
 
     async def stop_all(self) -> None:
         for run_id in list(self._handles):
@@ -273,6 +297,10 @@ class Watcher:
                 if state is None or state.status is not RunStatus.ACTIVE:
                     logger.info("run %s no longer active — stopping watcher", run_id)
                     return
+                if not await _drives(state):
+                    logger.info("run %s does not hold the playing slot — "
+                                "stopping watcher", run_id)
+                    return
 
                 # The very first tick after a start has no previous poll, which
                 # used to make a natural track end look like a native skip —
@@ -347,6 +375,13 @@ class Watcher:
                     if fresh.playback_gen != state.playback_gen:
                         previous_state = None
                         continue
+                    # Sol-Review Runde 4: a run that no longer holds the
+                    # playing slot („Neuer Durchlauf", yielded to another
+                    # run) is not driven — a poll is never judged for it.
+                    if not await _drives(fresh):
+                        logger.info("run %s does not hold the playing slot — "
+                                    "stopping watcher", run_id)
+                        return
                     state = fresh
                     idle_since = await self._judge(
                         run_id, user_id, state, session, playback,
@@ -789,6 +824,16 @@ class Watcher:
                 device_id=fresh.device_id, context_lost=True,
             )
         return True
+
+
+async def _drives(state: RunState) -> bool:
+    """Whether the playback loop may judge polls for *state*: an ACTIVE
+    Live-Modus run whose play landed (``slot_claimed``, M015)."""
+    if state.status is not RunStatus.ACTIVE:
+        return False
+    if state.mode is not RunMode.CONTROLLER:
+        return True
+    return await db.slot_claimed(state.run_id)
 
 
 def _backoff(exc: BaseException, base: float) -> float:

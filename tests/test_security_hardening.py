@@ -242,9 +242,12 @@ async def test_disconnect_stops_runs_so_no_orphan_loop_remains(
     monkeypatch.setitem(registry._PROVIDERS, "fake", service.provider)
 
     state = await _run_with_history(service)
-    await db.update_run(state.run_id, status="active")
-    from app.watcher import watcher
-    assert await watcher.ensure(state.run_id, service.user_id) is True
+    # Teständerung Runde 4: a watched Live run is one whose play landed
+    # (slot_claimed), and this test arms the REAL process watcher — the
+    # ``database`` fixture only records arming by default.
+    await db.update_run(state.run_id, status="active", slot_claimed=True)
+    from app.watcher import Watcher, watcher
+    assert await Watcher.ensure(watcher, state.run_id, service.user_id) is True
     assert watcher.is_watching(state.run_id)
 
     await retention.schedule_provider_deletion(service.user_id, "fake")

@@ -3,9 +3,9 @@
 One narrow machine endpoint, ``POST /api/integrations/ha/resume``, so a
 button or an automation in Home Assistant can say "play my last true-shuffle
 run in the living room".  It reuses exactly what the dashboard's
-„Fortsetzen" + player „Start" do (:func:`runs.resume_run`, then
-:func:`runs.start` under the advance lock, then the watcher) — no second
-playback path.
+„Fortsetzen" + player „Start" do (:func:`runs.start` under the advance
+lock; a landed play is booked by :func:`runs.on_play_landed`, like every
+other play) — no second playback path.
 
 Security model:
 
@@ -61,7 +61,7 @@ from app.accounts import AccountMismatch, AccountNotConnected
 from app.config import get_settings
 from app.watcher import watcher
 from core.engine import RunError
-from core.models import Device, RunStatus
+from core.models import Device
 from providers import http as provider_http
 from providers.base import (
     ProviderAuthError,
@@ -236,6 +236,16 @@ def _provider_error(exc: ProviderError) -> HAError:
     if isinstance(exc, ProviderBusy):
         retry = getattr(exc, "retry_after_s", None)
         extra = {"retry_after_s": int(retry)} if retry else {}
+        if getattr(exc, "maybe_sent", False):
+            # Sol-Review Runde 4: the deadline cut a command that had already
+            # gone out.  true-shuffle booked nothing — but Spotify may have
+            # obeyed, so "nichts wurde geändert" would be a lie.
+            return HAError(503, "spotify_busy",
+                           "Spotify hat nicht rechtzeitig geantwortet — "
+                           "true-shuffle hat den Lauf nicht verändert, aber "
+                           "Spotify könnte den Befehl trotzdem ausgeführt "
+                           "haben. Bitte in der App nachsehen.",
+                           maybe_sent=True, **extra)
         return HAError(503, "spotify_busy",
                        "Spotify antwortet gerade zu langsam oder bremst — "
                        "nichts wurde geändert, bitte gleich noch einmal "
@@ -287,21 +297,6 @@ async def _json(request: Request) -> Dict[str, Any]:
     return body
 
 
-async def _restore_status(run_id: int, user_id: int, status: RunStatus) -> None:
-    """Undo ``resume_run`` after a refused start (Sol-Review P2).
-
-    ``runs.start`` never writes the device before the play landed and puts
-    paused back itself; the stopped → active lift of ``resume_run`` happened
-    one step earlier and is undone here, under the same advance lock.
-    """
-    now = await runs.get_state(run_id, user_id)
-    if now is None or now.status is status:
-        return
-    await db.update_run(run_id, status=status.value, bump_gen=True)
-    await db.record_event(run_id, "resume_refused", cursor=now.cursor,
-                          detail={"restored_status": status.value})
-
-
 async def _resume_locked(
     spotify_user: str,
     owner_ids: List[int],
@@ -326,11 +321,13 @@ async def _resume_locked(
         devices = await session.provider.list_devices(session.token)
         device = _match_device(devices, device_id=device_id, device_name=device_name)
 
-    # Same two steps as „Fortsetzen" on the dashboard and „Start" in the
-    # player: lift stopped/paused → active, then take over the device at the
-    # saved card (runs.start also picks a fresh mid-track position up).  A
-    # refused start puts the run back exactly as it was found before anyone
-    # else can see the intermediate state (nobody else holds the lock).
+    # The same start as „Start" in the player (runs.start also picks a fresh
+    # mid-track position up), here directly from 'stopped' too.  Sol-Review
+    # Runde 4: runs.start changes NOTHING before the play has landed — no
+    # status lift, no other run stepping back — and books a landed play in
+    # the one place every play path uses (runs.on_play_landed: active, slot,
+    # play_seq, other runs paused, watcher).  A refused or timed-out start
+    # therefore leaves every run of the account exactly as it was found.
     async with runs.advance_lock(run_id):          # re-entrant: same account
         before = await runs.get_state(run_id, user_id)
         if before is None:
@@ -346,18 +343,10 @@ async def _resume_locked(
                           + (f" („{name}“)" if name else "")
                           + " steuert gerade die Wiedergabe — stoppe oder "
                           "pausiere ihn zuerst.")
-        try:
-            if await runs.resume_run(session, run_id) is None:
-                raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-            state = await runs.get_state(run_id, user_id)
-            if state is None:
-                raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-            decision = await runs.start(
-                session, state, device_id=device.id if device else None
-            )
-        except (RunError, ProviderError):
-            await _restore_status(run_id, user_id, before.status)
-            raise
+        decision = await runs.start(
+            session, before, device_id=device.id if device else None,
+            from_stopped=True,
+        )
     return run, session, decision, device
 
 
@@ -411,10 +400,16 @@ async def _resume(request: Request) -> JSONResponse:
 
         state = await runs.get_state(run_id, user_id)
         # Track names for the answer: best effort within what is left of the
-        # budget (describe() tolerates a refused metadata read).
-        payload = await runs.describe(session, state) if state else {}
+        # budget (describe() tolerates a refused metadata read).  The play has
+        # landed already — nothing here may turn that into an error answer.
+        try:
+            payload = await runs.describe(session, state) if state else {}
+        except ProviderError:
+            payload = {"cursor": state.cursor if state else None,
+                       "total": state.total if state else None}
 
-    # Outside the budget: the watcher task must not inherit the deadline.
+    # runs.on_play_landed armed the watcher (in its own context, without this
+    # deadline); ensure() is a no-op then and stays as a safety net.
     await watcher.ensure(run_id, user_id)
     # The ledger is newest first; runs.start just wrote its "started" entry
     # with the position it actually sent to Spotify.

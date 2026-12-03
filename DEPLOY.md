@@ -343,7 +343,7 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<deutscher Satz>"}`:
 | 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
 | 402 | `spotify_premium_required` | kein Premium |
 | 429 | `spotify_rate_limited` | Spotify bremst (Rate-Limit/Kontingent); ein langes `Retry-After` wird nicht unter der Konto-Sperre abgewartet |
-| 503 | `spotify_busy` | das Zeitbudget (`HA_RESUME_BUDGET_SECONDS`, Standard 15 s) reicht nicht — Sperre belegt, Spotify langsam oder `Retry-After` zu lang. Nichts wurde geändert; ggf. `retry_after_s` |
+| 503 | `spotify_busy` | das Zeitbudget (`HA_RESUME_BUDGET_SECONDS`, Standard 15 s) reicht nicht — Sperre belegt, Spotify langsam oder `Retry-After` zu lang. true-shuffle hat an keinem Lauf etwas geändert; ggf. `retry_after_s`. Mit `maybe_sent: true` war der Befehl schon unterwegs, als die Frist ablief — Spotify könnte ihn trotzdem ausgeführt haben (eigener Text) |
 | 502 | `spotify_error` | sonstiger Spotify-Fehler (feste deutsche Meldung, nie Spotify-Rohtext) |
 
 **Zeitbudget (Runde 3):** Warten auf die Konto-Sperre und alle Spotify-Aufrufe

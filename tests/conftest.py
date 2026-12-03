@@ -87,20 +87,45 @@ def _fresh_window_registry():
     accounts._refresh_locks.clear()
 
 
+#: Run ids whose play landed in a ``database`` test (see the fixture).
+armed_watchers: list = []
+
+
 @pytest_asyncio.fixture
 async def database():
     """An initialised database, torn down afterwards."""
     from app.db import close_db, init_db
 
     db = await init_db()
+    # Runde 4: a landed play arms the PROCESS watcher (runs.on_play_landed).
+    # These direct service tests drive the provider deterministically and
+    # run their own ``Watcher()`` where they need one — a second, global
+    # watcher polling the same fake in the background would race them.  The
+    # arming is recorded instead (``armed_watchers``); the API tests (app
+    # lifespan, no ``database`` fixture) arm the real one.
+    from app.watcher import watcher as process_watcher
+
+    armed_watchers.clear()
+
+    async def _record_arming(run_id: int, user_id: int) -> bool:
+        armed_watchers.append(run_id)
+        return False
+
+    process_watcher.ensure = _record_arming
     try:
         yield db
     finally:
         from app import runs
 
+        del process_watcher.ensure
+
         # Queue probes run after a start, outside the lock (Runde 3) —
         # none may outlive the database it writes to.
         await runs.cancel_probes()
+        # Runde 4: a landed play arms the process watcher (runs.on_play_landed)
+        # — none may outlive the database it reads.
+        from app.watcher import watcher
+        await watcher.stop_all()
         await close_db()
 
 

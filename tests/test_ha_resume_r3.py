@@ -182,6 +182,9 @@ async def test_r3_m015_backfills_the_slot_for_runs_that_played(database):
                                   order=["a"], status=status)
         if played:
             await db.update_run(rid, mark_played=True)
+            # Teständerung Runde 4: the backfill now needs the ledger to say
+            # the play landed last (see test_r4_m015_* for the other cases).
+            await db.record_event(rid, "started", cursor=0)
         return rid
 
     playing = await mk("playing", status="active", played=True)
@@ -637,10 +640,13 @@ async def test_r3_the_supervisor_does_not_watch_a_never_started_run(
     """ensure_all re-armed EVERY 'active' run — a fresh deal nobody started
     then had its own watcher judging the listener's music (drift, manual
     episode) against a deck that never played."""
-    from app import accounts, runs
+    from app import accounts, db, runs
     from app.watcher import Watcher
 
     fresh_id, user_id, _order = await _fake_run(fake_provider)
+    # Teständerung Runde 4: the shared fixture now stands for a run whose
+    # play landed — this test needs a fresh, never-started one.
+    await db.update_run(fresh_id, slot_claimed=False)
     watcher = Watcher()
     try:
         assert await watcher.ensure_all() == 0
