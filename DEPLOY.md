@@ -241,6 +241,108 @@ also deine Läufe nicht, auch wenn ihr denselben Code habt.
 
 ---
 
+## Home-Assistant-Anbindung
+
+Ein schmaler Endpunkt, damit Home Assistant per Knopf oder Automation den
+**zuletzt gespielten Live-Modus-Lauf** (Spotify) auf einem bestimmten Gerät
+fortsetzen kann — genau an der gespeicherten Karte, ohne die Lautstärke
+anzufassen. Intern passiert dasselbe wie bei „Fortsetzen" im Dashboard plus
+„Start" im Player (`runs.resume_run` → `runs.start` → Watcher); danach rückt
+der Watcher wie gewohnt weiter.
+
+### Einschalten
+
+```bash
+# Schlüssel erzeugen und direkt als Secret setzen — nicht in die Shell-History tippen
+KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+fly secrets set HA_RESUME_KEY="$KEY"
+# Nur nötig, sobald mehr als ein Spotify-Konto verbunden ist:
+fly secrets set HA_RESUME_SPOTIFY_USER="<spotify-user-id>"
+```
+
+Ohne `HA_RESUME_KEY` ist der Endpunkt aus (503 `disabled`). Der Zugangscode
+(`ACCESS_CODE`) gilt für diesen einen Pfad nicht — dort ersetzt ihn der
+Schlüssel. Verglichen wird in konstanter Zeit.
+
+**Welcher Lauf?** Der Spotify-Lauf im Live-Modus mit Status
+`active`/`paused`/`stopped`, nicht archiviert, mit dem jüngsten `updated_at`
+— dieselbe Reihenfolge wie die Laufliste im Dashboard. Abgeschlossene,
+beendete und Handoff-Läufe zählen nicht. Hat die Person mehrere
+Browser-Identitäten mit demselben Spotify-Konto, zählen alle.
+
+**Position im Titel:** Die Karte (`cursor`) ist immer exakt. Mitten im Titel
+geht es nur weiter, wenn die letzte Beobachtung dieses Titels jünger als
+`RESUME_POSITION_MAX_AGE_SECONDS` (Standard 600 s) ist — sonst beginnt der
+Titel von vorn (gleiches Verhalten wie in der App).
+
+### Anfrage
+
+`POST /api/integrations/ha/resume`, Header `Authorization: Bearer <HA_RESUME_KEY>`,
+Body (alles optional):
+
+```json
+{"device_name": "Wohnzimmer"}
+{"spotify_device_id": "abc123…"}
+{}
+```
+
+`device_name` wird über `GET /me/player/devices` aufgelöst: erst exakt
+(ohne Groß/Klein), sonst eindeutiger Teiltreffer. Ohne Gerät nimmt Spotify das
+gespeicherte bzw. gerade aktive Gerät.
+
+### Antworten
+
+Erfolg, `200`:
+
+```json
+{"ok": true, "status": "playing", "run_id": 12, "run_name": "Alles · 2",
+ "playlist_name": "Alles", "cursor": 41, "total": 812,
+ "track": {"id": "…", "name": "…", "artist": "…"}, "position_ms": 0,
+ "device": {"id": "…", "name": "Wohnzimmer"}}
+```
+
+Fehler immer `{"ok": false, "error": "<code>", "message": "<deutscher Satz>"}`:
+
+| HTTP | `error` | Bedeutung |
+|---|---|---|
+| 401 | `unauthorized` | Schlüssel fehlt/falsch |
+| 503 | `disabled` | `HA_RESUME_KEY` nicht gesetzt |
+| 400 | `bad_request` | Body kein JSON-Objekt / Feld kein Text |
+| 404 | `account_not_found` | kein (passendes) Spotify-Konto verbunden |
+| 409 | `account_ambiguous` | mehrere Konten, `HA_RESUME_SPOTIFY_USER` fehlt |
+| 404 | `no_run` | kein fortsetzbarer Live-Modus-Lauf |
+| 404 | `device_not_found` | Gerät nicht in Spotify Connect sichtbar; zusätzlich `available_devices: [...]` |
+| 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
+| 409 | `spotify_reauth_required` | Spotify-Token ungültig/abgelaufen → in der App neu verbinden |
+| 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
+| 409 | `run_conflict` | ein anderer Lauf steuert gerade (Text nennt ihn) |
+| 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
+| 402 | `spotify_premium_required` | kein Premium |
+| 429 | `spotify_rate_limited` | Spotify-Kontingent |
+| 502 | `spotify_error` | sonstiger Spotify-Fehler |
+
+### Beispiel `rest_command` (Home Assistant)
+
+```yaml
+# configuration.yaml — Schlüssel gehört in secrets.yaml:
+#   true_shuffle_auth: "Bearer <HA_RESUME_KEY>"
+rest_command:
+  true_shuffle_wohnzimmer:
+    url: "https://true-shuffle-poc.fly.dev/api/integrations/ha/resume"
+    method: POST
+    headers:
+      Authorization: !secret true_shuffle_auth
+    content_type: "application/json"
+    payload: '{"device_name": "Wohnzimmer"}'
+    timeout: 20
+```
+
+Im Skript/der Automation kann die Antwort ausgewertet werden
+(`response_variable`, dann `ts.status` und `ts.content.error` /
+`ts.content.message` für die Push-Meldung).
+
+---
+
 ## Betrieb
 
 ```bash

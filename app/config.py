@@ -95,6 +95,13 @@ class Settings(BaseSettings):
     # reachable from the internet — see app/gate.py for what it does and does
     # not protect.
     access_code: str = ""
+    # -- Home Assistant integration (app/routes_ha.py) ----------------------
+    #: Bearer key for ``POST /api/integrations/ha/resume``. Empty means the
+    #: endpoint does not exist in practice (it answers 503 "disabled").
+    ha_resume_key: str = ""
+    #: The Spotify user id whose runs the endpoint resumes. Empty is allowed
+    #: only while exactly one Spotify account is connected on this server.
+    ha_resume_spotify_user: str = ""
 
     # -- demo --------------------------------------------------------------
     # An in-memory connector so every function can be exercised without any

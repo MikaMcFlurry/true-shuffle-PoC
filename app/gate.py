@@ -40,7 +40,9 @@ from app.config import get_settings
 #: Reachable without the code. `/health` is what the platform polls to decide
 #: whether the machine is alive — gating it would make every deploy look dead.
 #: `/static` is what the gate page itself is styled with.
-_OPEN_PATHS = ("/health", "/zugang", "/static/")
+#: `/api/integrations/ha/` carries its own bearer key (app/routes_ha.py) — a
+#: machine caller has no browser session to hold the shared code.
+_OPEN_PATHS = ("/health", "/zugang", "/static/", "/api/integrations/ha/")
 
 _PAGE = """<!DOCTYPE html>
 <html lang="de">

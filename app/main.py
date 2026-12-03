@@ -20,6 +20,7 @@ from app.gate import register as register_gate
 from app.routes_api import router as api_router
 from app.routes_auth import router as auth_router
 from app.routes_export import router as export_router
+from app.routes_ha import router as ha_router
 from app.routes_pages import router as pages_router
 from app.watcher import watcher
 from core.engine import RunError
@@ -214,6 +215,7 @@ app.include_router(pages_router)
 app.include_router(auth_router)
 app.include_router(api_router)
 app.include_router(export_router)
+app.include_router(ha_router)
 
 _templates = Jinja2Templates(directory="app/templates")
 
