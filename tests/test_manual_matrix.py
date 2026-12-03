@@ -97,6 +97,7 @@ async def _run_with_policy(service: Service, policy: str) -> RunState:
         name=f"manuell-{policy}", config_id=config_id,
     )
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()   # Runde 3: Queue-Probe läuft nach dem Start
     return state
 
 

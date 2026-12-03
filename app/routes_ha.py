@@ -32,6 +32,14 @@ Security model:
 * The browser access gate (app/gate.py) lets exactly ``POST`` on this one
   path through because this key replaces it; nothing else under ``/api``
   changes.
+* Sol-Review Runde 3: a never-started run (freshly dealt, new cycle) does
+  not hold the playing slot (``runs.slot_claimed``, M015) and so never
+  blocks this endpoint; it steps back to 'paused' when the chosen run starts.
+* ONE time budget (``HA_RESUME_BUDGET_SECONDS``, default 15 s) covers the
+  wait for the account lock and every Spotify call.  What does not fit is
+  not started; the answer is 503 ``spotify_busy`` and the run is left as it
+  was found.  Home Assistant's ``rest_command`` timeout must be larger
+  (DEPLOY.md: 25 s).
 
 Errors are JSON ``{"ok": false, "error": <code>, "message": <German text>}``
 with a stable ``error`` code, so Home Assistant can build a push message
@@ -54,8 +62,10 @@ from app.config import get_settings
 from app.watcher import watcher
 from core.engine import RunError
 from core.models import Device, RunStatus
+from providers import http as provider_http
 from providers.base import (
     ProviderAuthError,
+    ProviderBusy,
     ProviderError,
     ProviderNoActiveDevice,
     ProviderPaidTierRequired,
@@ -223,6 +233,13 @@ def _match_device(devices: List[Device], *, device_id: Optional[str],
 
 
 def _provider_error(exc: ProviderError) -> HAError:
+    if isinstance(exc, ProviderBusy):
+        retry = getattr(exc, "retry_after_s", None)
+        extra = {"retry_after_s": int(retry)} if retry else {}
+        return HAError(503, "spotify_busy",
+                       "Spotify antwortet gerade zu langsam oder bremst — "
+                       "nichts wurde geändert, bitte gleich noch einmal "
+                       "versuchen.", **extra)
     if isinstance(exc, AccountMismatch):
         return HAError(404, "account_not_found",
                        "Das eingestellte Spotify-Konto ist auf true-shuffle "
@@ -370,27 +387,35 @@ async def _resume(request: Request) -> JSONResponse:
     # choice of the run, the conflict check, resume and start all happen
     # under the account's lock — the same lock the dashboard, the player and
     # the watcher take — and read the state fresh inside it.
-    try:
-        async with runs.account_lock(PROVIDER_ID, spotify_user, 0):
-            run, session, decision, device = await _resume_locked(
-                spotify_user, owner_ids, device_id=device_id,
-                device_name=device_name,
-            )
-    except RunError as exc:
-        raise HAError(409, "run_conflict", str(exc)) from exc
-    except ProviderError as exc:
-        raise _provider_error(exc) from exc
-    run_id, user_id = int(run["id"]), int(run["user_id"])
+    #
+    # Runde 3: lock wait and Spotify calls share ONE time budget.  A refused
+    # start (ProviderBusy included) is rolled back inside _resume_locked.
+    budget = max(1.0, float(get_settings().ha_resume_budget_seconds))
+    with provider_http.time_budget(budget):
+        try:
+            async with runs.account_lock(PROVIDER_ID, spotify_user, 0):
+                run, session, decision, device = await _resume_locked(
+                    spotify_user, owner_ids, device_id=device_id,
+                    device_name=device_name,
+                )
+        except RunError as exc:
+            raise HAError(409, "run_conflict", str(exc)) from exc
+        except ProviderError as exc:
+            raise _provider_error(exc) from exc
+        run_id, user_id = int(run["id"]), int(run["user_id"])
 
-    if decision.completed:
-        raise HAError(409, "run_completed",
-                      "Dieser Lauf ist gerade zu Ende gegangen — in der App "
-                      "neu mischen.", run_id=run_id)
+        if decision.completed:
+            raise HAError(409, "run_completed",
+                          "Dieser Lauf ist gerade zu Ende gegangen — in der App "
+                          "neu mischen.", run_id=run_id)
 
+        state = await runs.get_state(run_id, user_id)
+        # Track names for the answer: best effort within what is left of the
+        # budget (describe() tolerates a refused metadata read).
+        payload = await runs.describe(session, state) if state else {}
+
+    # Outside the budget: the watcher task must not inherit the deadline.
     await watcher.ensure(run_id, user_id)
-
-    state = await runs.get_state(run_id, user_id)
-    payload = await runs.describe(session, state) if state else {}
     # The ledger is newest first; runs.start just wrote its "started" entry
     # with the position it actually sent to Spotify.
     events = await db.list_events(run_id, limit=10)

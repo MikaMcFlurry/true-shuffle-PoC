@@ -96,6 +96,11 @@ async def database():
     try:
         yield db
     finally:
+        from app import runs
+
+        # Queue probes run after a start, outside the lock (Runde 3) —
+        # none may outlive the database it writes to.
+        await runs.cancel_probes()
         await close_db()
 
 

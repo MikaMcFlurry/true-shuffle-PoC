@@ -456,7 +456,9 @@ export class RunPlayer {
       const { runs } = await api("/api/runs");
       const blocker = runs.find((r) =>
         r.id !== this.runId && r.provider === this.provider.id
-        && r.mode === "controller" && r.status === "active");
+        && r.mode === "controller" && r.status === "active"
+        // M015: only a run whose play landed holds the slot.
+        && r.slot_claimed);
       this.slotBlockerName = blocker ? (blocker.name || blocker.playlist_name || "Ein anderer Hörvorgang") : null;
     } catch { /* best effort — a page that cannot confirm the blocker stays silent */ }
     if (this.slotBlockerName) this.render();

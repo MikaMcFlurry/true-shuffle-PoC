@@ -1141,6 +1141,67 @@ async def _m014_account_binding(db: aiosqlite.Connection) -> None:
     )
 
 
+async def _m015_slot_link_counter(db: aiosqlite.Connection) -> None:
+    """M015 — Wiedergabeplatz, Link-ID, eigener Wiedergabe-Zähler (Sol-Review Runde 3).
+
+    * ``runs.slot_claimed`` — der Lauf belegt den Wiedergabeplatz seines
+      Kontos erst, wenn ein Play tatsächlich gelandet ist.  Ein frisch
+      angelegter, ein neu gemischter („Neuer Durchlauf") oder nur
+      „fortgesetzter" Lauf ohne Wiedergabe ist zwar ``active``, blockiert aber
+      niemanden mehr.  Jeder Statuswechsel setzt die Markierung zurück.
+      Nachfüllen: aktive Live-Läufe mit Wiedergabe-Nachweis (``play_seq > 0``)
+      gelten als belegt — so verhalten sie sich wie bisher.
+    * ``provider_accounts.link_id`` — zufällige ID JEDER Verknüpfung.  Der
+      Token-Refresh speichert nur auf genau dieselbe Verknüpfung; Trennen +
+      neu Verbinden erzeugt eine neue ID (``link_version`` fing nach dem
+      Löschen der Zeile wieder bei 0 an).
+    * ``play_counter`` — der letzte vergebene ``play_seq`` lebt unabhängig von
+      den Läufen (nach dem Löschen des Laufs mit dem höchsten Wert wurde die
+      Nummer sonst erneut vergeben).  Der Trigger ``trg_runs_play_seq`` vergibt
+      in DERSELBEN Anweisung, die ``last_played_at`` stempelt, die nächste
+      Nummer — jede bestätigte Wiedergabe (Start, Beobachtung, gebuchter
+      Vorlauf) zählt damit automatisch.
+
+    Additiv; Rollback: :func:`rollback_m015`.
+    """
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN slot_claimed INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        "UPDATE runs SET slot_claimed = 1 WHERE status = 'active' "
+        "AND mode = 'controller' AND archived_at IS NULL AND play_seq > 0"
+    )
+    await db.execute("ALTER TABLE provider_accounts ADD COLUMN link_id TEXT")
+    await db.execute(
+        "UPDATE provider_accounts SET link_id = lower(hex(randomblob(16))) "
+        "WHERE link_id IS NULL"
+    )
+    await db.execute(
+        "CREATE TABLE play_counter ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "value INTEGER NOT NULL)"
+    )
+    await db.execute(
+        "INSERT INTO play_counter (id, value) "
+        "SELECT 1, COALESCE(MAX(play_seq), 0) FROM runs"
+    )
+    await db.execute(PLAY_SEQ_TRIGGER_SQL)
+
+
+#: M015: every statement that stamps ``last_played_at`` draws the next
+#: ``play_seq`` from ``play_counter`` — inside that very statement.
+PLAY_SEQ_TRIGGER_SQL = """
+CREATE TRIGGER trg_runs_play_seq
+AFTER UPDATE OF last_played_at ON runs
+WHEN NEW.last_played_at IS NOT NULL
+BEGIN
+    UPDATE play_counter SET value = value + 1 WHERE id = 1;
+    UPDATE runs SET play_seq = (SELECT value FROM play_counter WHERE id = 1)
+    WHERE id = NEW.id;
+END
+"""
+
+
 # ---------------------------------------------------------------------------
 # Rollbacks (per-step, for the steps that need scripted reversal)
 # ---------------------------------------------------------------------------
@@ -1218,6 +1279,22 @@ async def rollback_m014(db: aiosqlite.Connection) -> None:
         raise
 
 
+async def rollback_m015(db: aiosqlite.Connection) -> None:
+    """Reverse M015 — trigger and counter first, then the plain columns."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        await db.execute("DROP TRIGGER IF EXISTS trg_runs_play_seq")
+        await db.execute("DROP TABLE play_counter")
+        await db.execute("ALTER TABLE runs DROP COLUMN slot_claimed")
+        await db.execute("ALTER TABLE provider_accounts DROP COLUMN link_id")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 315")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -1254,6 +1331,7 @@ MIGRATIONS: Tuple[Migration, ...] = (
               _m012_execution_and_observation),
     Migration(313, "m013_playback_generation", _m013_playback_generation),
     Migration(314, "m014_account_binding", _m014_account_binding),
+    Migration(315, "m015_slot_link_counter", _m015_slot_link_counter),
 )
 
 
@@ -1409,5 +1487,6 @@ __all__ = [
     "rollback_m007",
     "rollback_m013",
     "rollback_m014",
+    "rollback_m015",
     "run",
 ]

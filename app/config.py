@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     #: (``FLY_APP_NAME`` set → 503 "disabled" without it); locally empty is
     #: allowed only while exactly one Spotify account is connected.
     ha_resume_spotify_user: str = ""
+    #: Total seconds the endpoint may spend on lock waiting plus Spotify
+    #: calls (Sol-Review Runde 3).  When the rest cannot cover the next step
+    #: it answers 503 ``spotify_busy`` instead of overrunning Home
+    #: Assistant's own timeout (rest_command ``timeout: 25``, DEPLOY.md).
+    ha_resume_budget_seconds: float = 15.0
 
     # -- demo --------------------------------------------------------------
     # An in-memory connector so every function can be exercised without any

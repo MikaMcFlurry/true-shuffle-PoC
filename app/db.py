@@ -283,8 +283,8 @@ async def upsert_provider_account(
         """
         INSERT INTO provider_accounts
             (user_id, provider, provider_user_id, display_name, market,
-             product_tier, token_blob, scope)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             product_tier, token_blob, scope, link_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, provider) DO UPDATE SET
             provider_user_id = excluded.provider_user_id,
             display_name     = excluded.display_name,
@@ -295,11 +295,15 @@ async def upsert_provider_account(
             -- M014: every (re)link is a new version — a token refresh that
             -- read the previous link must not store over this one.
             link_version     = provider_accounts.link_version + 1,
+            -- M015 (Sol-Review Runde 3): the version restarts at 0 when the
+            -- row is deleted and re-created (disconnect + connect), so the
+            -- refresh compare-and-swap is bound to a random id of THIS link.
+            link_id          = excluded.link_id,
             updated_at       = datetime('now')
         """,
         (
             user_id, provider, provider_user_id, display_name, market,
-            product_tier, blob, scope,
+            product_tier, blob, scope, uuid.uuid4().hex,
         ),
     )
     await db.commit()
@@ -318,7 +322,8 @@ async def get_provider_account(user_id: int, provider: str) -> Optional[Dict[str
     cur = await db.execute(
         """
         SELECT id, provider, provider_user_id, display_name, market,
-               product_tier, token_blob, scope, updated_at, link_version
+               product_tier, token_blob, scope, updated_at, link_version,
+               link_id
         FROM provider_accounts WHERE user_id = ? AND provider = ?
         """,
         (user_id, provider),
@@ -351,16 +356,19 @@ async def update_account_token(
     token: Dict[str, Any],
     *,
     expect_provider_user_id: Optional[str] = None,
-    expect_link_version: Optional[int] = None,
+    expect_link_id: Optional[str] = None,
 ) -> bool:
     """Store a (refreshed/rotated) token for one account link.
 
-    Sol-Review Runde 2: with ``expect_provider_user_id`` / ``expect_link_version``
+    Sol-Review Runde 2: with ``expect_provider_user_id`` / ``expect_link_id``
     the write is a compare-and-swap — it lands only while the link still
-    points at the account (and the link version) the token was read from.
+    points at the account (and the very link) the token was read from.
     Otherwise an OAuth relink to ANOTHER Spotify account that landed while
     the refresh was in flight would be overwritten with the refreshed OLD
-    token.  Returns whether the row was written.
+    token.  Runde 3: bound to the random ``link_id`` (M015) of the link, not
+    to ``link_version`` — that counter restarts at 0 after a disconnect +
+    reconnect and would let the old refresh through.  Returns whether the
+    row was written.
     """
     db = get_db()
     sql = ("UPDATE provider_accounts SET token_blob = ?, updated_at = datetime('now') "
@@ -369,9 +377,9 @@ async def update_account_token(
     if expect_provider_user_id is not None:
         sql += " AND provider_user_id = ?"
         params.append(expect_provider_user_id)
-    if expect_link_version is not None:
-        sql += " AND link_version = ?"
-        params.append(int(expect_link_version))
+    if expect_link_id is not None:
+        sql += " AND link_id = ?"
+        params.append(expect_link_id)
     cur = await db.execute(sql, params)
     await db.commit()
     return (cur.rowcount or 0) > 0
@@ -522,9 +530,14 @@ async def list_all_active_runs() -> List[Dict[str, Any]]:
     a deck that has silently stopped moving, and until M012 nothing noticed.
     """
     db = get_db()
+    # Runde 3 (M015): a Live-Modus run that never started (fresh deal, new
+    # cycle, „Fortsetzen" without „Start") has nothing to watch — a watcher
+    # on it would only judge the listener's own music against a deck nobody
+    # is hearing.  Its start arms the watcher.
     cur = await db.execute(
         "SELECT id, user_id, provider, mode FROM runs "
-        "WHERE status = 'active' AND archived_at IS NULL ORDER BY id"
+        "WHERE status = 'active' AND archived_at IS NULL "
+        "AND (mode != 'controller' OR slot_claimed = 1) ORDER BY id"
     )
     return [dict(r) for r in await cur.fetchall()]
 
@@ -618,6 +631,7 @@ async def list_runs(
         SELECT id, provider, playlist_id, playlist_name, mode, cursor, status,
                created_at, updated_at, completed_at,
                name, config_id, snapshot_id, cycle, stopped_at, archived_at,
+               slot_claimed,
                json_array_length(order_json) AS total,
                -- The PLAN length and the DECK size are two different numbers,
                -- and only the second one answers "wie viele Titel sind drin".
@@ -651,11 +665,12 @@ async def list_runs(
     return rows
 
 
-#: M014: one global, strictly increasing playback counter, assigned in the
-#: SAME statement that stamps ``last_played_at``.  SQLite runs one write
-#: statement at a time, so two plays in the same second still get distinct,
-#: ordered numbers — ``last_played_at`` alone has one-second resolution.
-_NEXT_PLAY_SEQ = "play_seq = (SELECT COALESCE(MAX(play_seq), 0) + 1 FROM runs)"
+#: M014/M015: ``play_seq`` is one global, strictly increasing playback
+#: counter.  It is NOT written here: the trigger ``trg_runs_play_seq`` (M015)
+#: draws the next number from ``play_counter`` inside every statement that
+#: stamps ``last_played_at`` — a start, an observation, a booked advance.
+#: Two plays in the same second still get distinct, ordered numbers, and a
+#: deleted run never hands its number out again.
 
 
 async def update_run(
@@ -681,6 +696,7 @@ async def update_run(
     bump_gen: bool = False,
     mark_played: bool = False,
     expect_gen: Optional[int] = None,
+    slot_claimed: Optional[bool] = None,
 ) -> bool:
     """Mutate one run row.
 
@@ -692,6 +708,10 @@ async def update_run(
     ``mark_played`` stamps ``last_played_at`` and the next ``play_seq``
     (confirmed playback only).
     Returns whether a row was written.
+
+    M015 (Sol-Review Runde 3): ``slot_claimed`` says the run holds its
+    account's playing slot — set only once a play has landed.  Every status
+    write clears it unless the caller passes it explicitly.
 
     WP3-D2 additions: ``cycle``/``plan_version`` (F2 reset), ``clear_device``
     (F1 stop releases the device — ``device_id=None`` has always meant "leave
@@ -723,6 +743,11 @@ async def update_run(
         # resumable, and NOT live (find_live_run ignores it).
         if status == "stopped":
             sets.append("stopped_at = datetime('now')")
+        if slot_claimed is None:
+            slot_claimed = False
+    if slot_claimed is not None:
+        sets.append("slot_claimed = ?")
+        params.append(1 if slot_claimed and status in (None, "active") else 0)
     if device_id is not None:
         sets.append("device_id = ?")
         params.append(device_id)
@@ -775,8 +800,7 @@ async def update_run(
     if bump_gen:
         sets.append("playback_gen = playback_gen + 1")
     if mark_played:
-        sets.append("last_played_at = datetime('now')")
-        sets.append(_NEXT_PLAY_SEQ)
+        sets.append("last_played_at = datetime('now')")   # + play_seq (trigger)
     where = "id = ?"
     params.append(run_id)
     if expect_gen is not None:
@@ -826,7 +850,6 @@ async def record_observation(
             observed_duration_ms = ?,
             observed_at = datetime('now'),
             last_played_at = datetime('now'),
-            play_seq = (SELECT COALESCE(MAX(play_seq), 0) + 1 FROM runs),
             card_satisfied = CASE
                 WHEN observed_track_id = ? THEN MAX(card_satisfied, ?)
                 ELSE ? END
@@ -1637,12 +1660,18 @@ async def book_advance(
         sets = ["cursor = ?", "selection_seq = ?",
                 "updated_at = datetime('now')",
                 "last_activity_at = datetime('now')",
-                # M013: a booked advance is a card that really moved on.
-                "last_played_at = datetime('now')"]
+                # M013: a booked advance is a card that really moved on
+                # (M015: the trigger draws its play_seq in this statement).
+                "last_played_at = datetime('now')",
+                # Sol-Review Runde 3: a cursor move is a new playback
+                # generation — a poll from before it is judged against the
+                # OLD card and must be discarded.
+                "playback_gen = playback_gen + 1"]
         params: List[Any] = [cursor, seq]
         if status is not None:
             sets.append("status = ?")
             params.append(status)
+            sets.append("slot_claimed = 0")
             if status == "completed":
                 sets.append("completed_at = datetime('now')")
         if order is not None:
@@ -1714,7 +1743,8 @@ async def active_controller_run(user_id: int, provider: str) -> Optional[Dict[st
     db = get_db()
     cur = await db.execute(
         "SELECT id, name, playlist_name FROM runs WHERE user_id = ? AND "
-        "provider = ? AND status = 'active' AND mode = 'controller' LIMIT 1",
+        "provider = ? AND status = 'active' AND mode = 'controller' "
+        "ORDER BY slot_claimed DESC, id LIMIT 1",
         (user_id, provider),
     )
     row = await cur.fetchone()
@@ -1773,10 +1803,15 @@ async def blocking_run(
     (``runs.provider_account_id``, M014), not to the identity's current link,
     and an archived run never holds it.  Without a binding (no account was
     ever linked) the identity itself is the account.
+
+    Runde 3 (M015): only a run whose play actually LANDED holds the slot
+    (``slot_claimed``).  A freshly dealt, re-shuffled or merely "resumed"
+    run is ``active`` but blocks nobody — it yields (:func:`yield_unclaimed`)
+    as soon as another run of the account really starts.
     """
     sql = ("SELECT id, user_id, name, playlist_name FROM runs "
            "WHERE provider = ? AND status = 'active' AND mode = 'controller' "
-           "AND archived_at IS NULL")
+           "AND slot_claimed = 1 AND archived_at IS NULL")
     params: List[Any] = [provider]
     if account_id is not None:
         sql += " AND provider_account_id = ?"
@@ -1790,6 +1825,57 @@ async def blocking_run(
     cur = await get_db().execute(sql + " ORDER BY id LIMIT 1", params)
     row = await cur.fetchone()
     return dict(row) if row else None
+
+
+async def slot_claimed(run_id: int) -> bool:
+    """Whether the run holds its account's playing slot (M015)."""
+    cur = await get_db().execute(
+        "SELECT slot_claimed FROM runs WHERE id = ? AND status = 'active'", (run_id,)
+    )
+    row = await cur.fetchone()
+    return bool(row and row[0])
+
+
+async def yield_unclaimed(
+    provider: str,
+    account_id: Optional[str],
+    *,
+    user_id: int,
+    exclude_run_id: Optional[int] = None,
+) -> List[int]:
+    """Move every ``active`` but never-started (unclaimed) controller run of
+    one provider account — and of *user_id* itself, whose
+    ``idx_runs_one_playing`` would refuse a second 'active' — to 'paused'.
+
+    M015 (Sol-Review Runde 3): such a run only says "ready"; it must not keep
+    a run that really starts from going active.  Each yielded run gets a new
+    playback generation and a ``slot_yielded`` ledger entry.  Returns the
+    yielded ids.  The caller holds the account lock.
+    """
+    sql = ("SELECT id, cursor FROM runs WHERE provider = ? AND status = 'active' "
+           "AND mode = 'controller' AND slot_claimed = 0 AND (user_id = ?")
+    params: List[Any] = [provider, user_id]
+    if account_id is not None:
+        sql += " OR provider_account_id = ?"
+        params.append(account_id)
+    sql += ")"
+    if exclude_run_id is not None:
+        sql += " AND id != ?"
+        params.append(exclude_run_id)
+    db = get_db()
+    cur = await db.execute(sql, params)
+    rows = [(int(r[0]), int(r[1])) for r in await cur.fetchall()]
+    for rid, cursor in rows:
+        await db.execute(
+            "UPDATE runs SET status = 'paused', slot_claimed = 0, "
+            "playback_gen = playback_gen + 1, updated_at = datetime('now') "
+            "WHERE id = ? AND status = 'active' AND slot_claimed = 0",
+            (rid,),
+        )
+        await db.commit()
+        await record_event(rid, "slot_yielded", cursor=cursor,
+                           detail={"reason": "another run of the account started"})
+    return [rid for rid, _ in rows]
 
 
 async def run_binding(run_id: int) -> Optional[Dict[str, Any]]:
@@ -1836,7 +1922,8 @@ async def runs_elsewhere(user_id: int, provider: str) -> List[Dict[str, Any]]:
     cur = await get_db().execute(
         "SELECT name, playlist_name, provider FROM runs WHERE provider = ? "
         "AND provider_account_id = ? AND user_id != ? AND status = 'active' "
-        "AND mode = 'controller' AND archived_at IS NULL ORDER BY id",
+        "AND slot_claimed = 1 AND mode = 'controller' AND archived_at IS NULL "
+        "ORDER BY id",
         (provider, account, user_id),
     )
     return [dict(r) for r in await cur.fetchall()]

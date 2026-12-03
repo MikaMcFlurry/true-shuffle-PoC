@@ -116,6 +116,8 @@ async def lifespan(app: FastAPI):
     with contextlib.suppress(BaseException):
         await retention_task
     await watcher.stop_all()
+    from app import runs as _runs
+    await _runs.cancel_probes()
     await jobs.cancel_all()
     await close_db()
     logger.info("shutdown complete")

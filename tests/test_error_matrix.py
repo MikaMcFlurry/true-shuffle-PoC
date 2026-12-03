@@ -645,6 +645,7 @@ async def test_err05_the_failed_attempt_leaves_no_ledger_trace(
     """
     state = await _new_run(service, "5xx-ledger")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()   # Runde 3: Queue-Probe läuft nach dem Start
     events_before = len(await db.list_events(state.run_id))
     await forget_window(state.run_id)
     state = await runs.get_state(state.run_id, service.user_id)

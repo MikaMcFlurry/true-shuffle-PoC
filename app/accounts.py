@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from app import db
 from app.crypto import VaultError
+from providers import http as provider_http
 from providers.base import (
     MusicProvider,
     ProviderAuthError,
@@ -73,10 +74,10 @@ class Session:
     market: str = ""
     product_tier: str = ""
     #: The provider account (Spotify user id) the token belongs to, and the
-    #: link version it was read under (M014) — a token store is a
-    #: compare-and-swap on both.
+    #: random id of the very link it was read from (M015) — a token store is
+    #: a compare-and-swap on both.
     provider_user_id: str = ""
-    link_version: int = 0
+    link_id: Optional[str] = None
 
     @property
     def provider_id(self) -> str:
@@ -99,7 +100,7 @@ async def open_session(
     Refreshes of one account link are serialised: the second caller waits and
     then finds the token the first one stored.  The refreshed token is stored
     only while the link is unchanged since it was read (same provider account,
-    same ``link_version`` — Sol-Review Runde 2): an OAuth relink to another
+    same ``link_id`` — Sol-Review Runden 2 + 3): an OAuth relink to another
     account that lands during the refresh wins, and the refresh result is
     dropped instead of overwriting the new account's token.
     """
@@ -123,7 +124,11 @@ async def open_session(
     token = _checked(account)
 
     if provider.needs_refresh(token, now=time.time()):
-        async with _refresh_lock(f"{user_id}:{provider_id}"):
+        # Runde 3: waiting for a parallel refresh counts against the
+        # caller's time budget (Home Assistant), like every Spotify call.
+        async with provider_http.budgeted_lock(
+            _refresh_lock(f"{user_id}:{provider_id}"), "the token refresh was free"
+        ):
             # Re-read under the lock: a parallel caller may have refreshed
             # (and rotated the refresh token) while we waited.
             account = await _load_account(user_id, provider_id, display)
@@ -135,7 +140,7 @@ async def open_session(
                 stored = await db.update_account_token(
                     user_id, provider_id, token.to_dict(),
                     expect_provider_user_id=str(account.get("provider_user_id") or ""),
-                    expect_link_version=int(account.get("link_version") or 0),
+                    expect_link_id=account.get("link_id"),
                 )
                 if not stored:
                     # Relinked meanwhile.  The refreshed token belongs to the
@@ -155,7 +160,7 @@ async def open_session(
         market=account.get("market", ""),
         product_tier=account.get("product_tier", ""),
         provider_user_id=str(account.get("provider_user_id") or ""),
-        link_version=int(account.get("link_version") or 0),
+        link_id=account.get("link_id"),
     )
 
 
@@ -165,11 +170,11 @@ async def connected_provider_ids(user_id: int) -> List[str]:
 
 async def store_session_token(session: Session) -> bool:
     """Persist a token that a connector rotated mid-flight — only onto the
-    very link (account + version) the session was opened from."""
+    very link (account + link id) the session was opened from."""
     return await db.update_account_token(
         session.user_id, session.provider_id, session.token.to_dict(),
         expect_provider_user_id=session.provider_user_id or None,
-        expect_link_version=session.link_version,
+        expect_link_id=session.link_id,
     )
 
 

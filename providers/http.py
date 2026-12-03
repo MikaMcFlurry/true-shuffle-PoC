@@ -7,15 +7,19 @@ retry policy lives here once instead of in each connector.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import json
 import logging
 import time
+from collections.abc import AsyncIterator, Iterator
 from typing import Any, Dict, Optional
 
 import httpx
 
 from providers.base import (
     ProviderAuthError,
+    ProviderBusy,
     ProviderError,
     ProviderNoActiveDevice,
     ProviderPaidTierRequired,
@@ -27,6 +31,100 @@ logger = logging.getLogger(__name__)
 DEFAULT_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 MAX_RETRIES = 3
 _RETRY_STATUS = (500, 502, 503, 504)
+
+#: Longest Retry-After a request waits out while its task holds an account
+#: lock (Sol-Review Runde 3).  Under the lock every other command of the
+#: account — the dashboard, the watcher, Home Assistant — waits with it, so a
+#: 30-second Retry-After is not sat out there: the call fails with
+#: ProviderQuotaError (``retry_after_s`` set) and the caller backs off with
+#: the lock released.
+LOCKED_MAX_RETRY_WAIT = 2.0
+
+# ---------------------------------------------------------------------------
+# Time budget (Sol-Review Runde 3)
+# ---------------------------------------------------------------------------
+
+#: Monotonic deadline of the current task's provider work, or None.
+_deadline: contextvars.ContextVar[Optional[float]] = contextvars.ContextVar(
+    "provider_deadline", default=None
+)
+#: Longest Retry-After this task may sit out (None = the usual 30 s cap).
+_max_retry_wait: contextvars.ContextVar[Optional[float]] = contextvars.ContextVar(
+    "provider_max_retry_wait", default=None
+)
+
+#: Below this many seconds a new request is not even sent.
+_MIN_REQUEST_SECONDS = 0.5
+
+
+@contextlib.contextmanager
+def time_budget(seconds: float) -> Iterator[None]:
+    """Give every provider call in this block ONE shared deadline.
+
+    Waiting for the account lock (``app.runs._AccountLock``), each request's
+    timeout, retries and Retry-After pauses all draw from the same budget.
+    When the rest cannot cover the next step, :class:`ProviderBusy` is raised
+    BEFORE it starts — never a half-sent command because a timer ran out.
+    Nested budgets keep the tighter deadline.
+    """
+    deadline = time.monotonic() + max(0.0, seconds)
+    outer = _deadline.get()
+    if outer is not None:
+        deadline = min(deadline, outer)
+    token = _deadline.set(deadline)
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def remaining_budget() -> Optional[float]:
+    """Seconds left in the current budget, or None when there is none."""
+    deadline = _deadline.get()
+    if deadline is None:
+        return None
+    return deadline - time.monotonic()
+
+
+@contextlib.contextmanager
+def lock_held() -> Iterator[None]:
+    """Mark the current task as holding an account lock: no long
+    Retry-After is sat out inside (see :data:`LOCKED_MAX_RETRY_WAIT`)."""
+    token = _max_retry_wait.set(LOCKED_MAX_RETRY_WAIT)
+    try:
+        yield
+    finally:
+        _max_retry_wait.reset(token)
+
+
+@contextlib.asynccontextmanager
+async def budgeted_lock(lock: asyncio.Lock, what: str) -> AsyncIterator[None]:
+    """``async with`` *lock*, waiting at most what is left of the budget."""
+    left = remaining_budget()
+    if left is None:
+        await lock.acquire()
+    else:
+        try:
+            async with asyncio.timeout(max(0.0, left)):
+                await lock.acquire()
+        except TimeoutError as exc:
+            raise busy(what) from exc
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def busy(what: str, retry_after: Optional[float] = None) -> ProviderBusy:
+    return ProviderBusy(f"time budget exhausted before {what}",
+                        retry_after_s=retry_after)
+
+
+def _check_wait(seconds: float, what: str) -> None:
+    """Refuse a pause the budget cannot cover."""
+    left = remaining_budget()
+    if left is not None and seconds >= left - _MIN_REQUEST_SECONDS:
+        raise busy(what, seconds)
 
 #: Spotify's July 2026 body for "you are out of quota", as opposed to "you are
 #: going too fast".  The distinction matters: the second is worth waiting out,
@@ -88,6 +186,7 @@ async def throttle(key: str) -> None:
         due = _throttle_last.get(key, 0.0) + interval
         now = time.monotonic()
         if now < due:
+            _check_wait(due - now, "the throttle pause")
             await asyncio.sleep(due - now)
         _throttle_last[key] = time.monotonic()
 
@@ -118,17 +217,30 @@ async def request(
     for attempt in range(1, MAX_RETRIES + 1):
         if throttle_key:
             await throttle(throttle_key)
+        # Runde 3: inside a time budget the request gets only what is left —
+        # and is not sent at all when that is too little to be worth it.
+        timeout = DEFAULT_TIMEOUT
+        left = remaining_budget()
+        if left is not None:
+            if left < _MIN_REQUEST_SECONDS:
+                raise busy(f"{provider} {method}")
+            timeout = httpx.Timeout(min(20.0, left), connect=min(10.0, left))
         owns_client = client is None
         active = client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT)
         try:
             resp = await active.request(
                 method, url, headers=headers, params=params,
-                json=json_body, data=data,
+                json=json_body, data=data, timeout=timeout,
             )
         except httpx.HTTPError as exc:
             last_error = str(exc)
+            if remaining_budget() is not None and isinstance(
+                exc, httpx.TimeoutException
+            ):
+                raise busy(f"{provider} {method} answered") from exc
             if attempt == MAX_RETRIES:
                 raise ProviderError(f"{provider}: network error — {exc}") from exc
+            _check_wait(2 ** (attempt - 1), "a network retry")
             await asyncio.sleep(2 ** (attempt - 1))
             continue
         finally:
@@ -152,10 +264,16 @@ async def request(
                 "%s rate-limited (attempt %d/%d), waiting %ss",
                 provider, attempt, MAX_RETRIES, retry_after,
             )
-            if attempt == MAX_RETRIES:
-                raise ProviderQuotaError(
+            cap = _max_retry_wait.get()
+            if attempt == MAX_RETRIES or (cap is not None and retry_after > cap):
+                # Runde 3: under an account lock a long Retry-After is not sat
+                # out — everyone else on the account would wait with us.
+                exc_q = ProviderQuotaError(
                     f"{provider}: rate limited, retry after {retry_after}s"
                 )
+                exc_q.retry_after_s = retry_after
+                raise _tagged(exc_q, 429)
+            _check_wait(min(retry_after, 30), "the Retry-After pause")
             await asyncio.sleep(min(retry_after, 30))
             continue
 
@@ -164,6 +282,7 @@ async def request(
                 "%s returned %d (attempt %d), retrying",
                 provider, resp.status_code, attempt,
             )
+            _check_wait(2 ** (attempt - 1), "a server-error retry")
             await asyncio.sleep(2 ** (attempt - 1))
             continue
 

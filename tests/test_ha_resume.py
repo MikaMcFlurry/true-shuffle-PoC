@@ -546,8 +546,10 @@ def test_a_fresh_unplayed_shuffle_does_not_win_over_the_last_played_run(
     played = _started_run(client)
     client.post(f"/api/runs/{played}/advance", json={"reason": "user_skip"})
     client.post(f"/api/runs/{played}/stop")
+    # Teständerung 2026-12-03 (Sol-Review Runde 3, P1): B wird NICHT mehr
+    # pausiert — ein frisch gemischter, nie gespielter Lauf ist 'active',
+    # darf HA aber weder gewinnen noch blockieren.
     fresh = deal(client, provider="spotify")["run_id"]
-    client.post(f"/api/runs/{fresh}/pause")              # newest updated_at
     assert fresh != played
     r = client.post(URL, json={"device_name": "Fake Speaker"}, headers=AUTH)
     assert r.status_code == 200, r.text
@@ -558,6 +560,8 @@ async def test_m013_backfills_last_played_at_from_playback_evidence(database):
     from app import db, migrations
 
     uid = await db.get_or_create_user("local-bf")
+    # A pre-M013 database has no M015 trigger (it names last_played_at).
+    await database.execute("DROP TRIGGER trg_runs_play_seq")
 
     async def mk(name, *, cursor=0):
         rid = await db.create_run(user_id=uid, provider="spotify", playlist_id=name,
@@ -1021,7 +1025,11 @@ async def test_r2_parallel_creations_never_both_play(database, fake_provider,
                            RunMode.CONTROLLER, tracks=list(halves[i]))
         for i, s in enumerate(sessions)
     ])
-    statuses = sorted(state.status.value for state, _ in results)
+    # Teständerung Runde 3 (M015): neither run has played, so the later one
+    # is dealt 'active' and the earlier one steps back — read the DB, the
+    # returned states are snapshots of the moment each was dealt.
+    statuses = sorted([(await db.get_run(state.run_id))["status"]
+                       for state, _ in results])
     assert statuses == ["active", "paused"]
 
 
@@ -1140,9 +1148,14 @@ async def test_r2_play_seq_orders_two_plays_in_the_same_second(database):
     await db.update_run(second_dealt, mark_played=True)
     await db.update_run(first_dealt, mark_played=True)       # played LAST
     # Both stamps in the same second — last_played_at alone cannot decide.
-    await db.get_db().execute(
-        "UPDATE runs SET last_played_at = '2026-12-03 18:00:00'")
-    await db.get_db().commit()
+    # (Teständerung Runde 3: the M015 trigger would count this artificial
+    # write as a play, so it is set with the trigger out of the way.)
+    conn = db.get_db()
+    await conn.execute("DROP TRIGGER trg_runs_play_seq")
+    await conn.execute("UPDATE runs SET last_played_at = '2026-12-03 18:00:00'")
+    from app.migrations import PLAY_SEQ_TRIGGER_SQL
+    await conn.execute(PLAY_SEQ_TRIGGER_SQL)
+    await conn.commit()
     assert (await latest_resumable_run([uid]))["id"] == first_dealt
 
 
@@ -1150,6 +1163,8 @@ async def test_r2_m014_backfills_play_seq_binding_and_releases_archived(database
     from app import db, migrations
 
     uid = await db.get_or_create_user("local-m014")
+    # A pre-M014 database has no M015 trigger (it names play_seq).
+    await database.execute("DROP TRIGGER trg_runs_play_seq")
     await db.upsert_provider_account(
         user_id=uid, provider="spotify", provider_user_id="sp-1",
         display_name="S", market="DE", product_tier="premium",

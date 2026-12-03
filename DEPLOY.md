@@ -342,8 +342,17 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<deutscher Satz>"}`:
 | 409 | `run_conflict` | ein anderer Lauf steuert gerade (Text nennt ihn) |
 | 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
 | 402 | `spotify_premium_required` | kein Premium |
-| 429 | `spotify_rate_limited` | Spotify-Kontingent |
+| 429 | `spotify_rate_limited` | Spotify bremst (Rate-Limit/Kontingent); ein langes `Retry-After` wird nicht unter der Konto-Sperre abgewartet |
+| 503 | `spotify_busy` | das Zeitbudget (`HA_RESUME_BUDGET_SECONDS`, Standard 15 s) reicht nicht — Sperre belegt, Spotify langsam oder `Retry-After` zu lang. Nichts wurde geändert; ggf. `retry_after_s` |
 | 502 | `spotify_error` | sonstiger Spotify-Fehler (feste deutsche Meldung, nie Spotify-Rohtext) |
+
+**Zeitbudget (Runde 3):** Warten auf die Konto-Sperre und alle Spotify-Aufrufe
+teilen sich ein Budget von `HA_RESUME_BUDGET_SECONDS` (optional, Standard
+`15`). Was nicht mehr hineinpasst, wird gar nicht erst gesendet; die Antwort
+ist dann `503 spotify_busy`, der Lauf bleibt wie vorgefunden. Der
+`timeout` des `rest_command` muss **größer** sein als das Budget — `25` s
+(Budget 15 s + Netz + Puffer). Wer das Budget hochsetzt, setzt den Timeout
+mit hoch (Budget + 10 s).
 
 ### Beispiel `rest_command` (Home Assistant)
 
@@ -358,7 +367,7 @@ rest_command:
       Authorization: !secret true_shuffle_auth
     content_type: "application/json"
     payload: '{"device_name": "Wohnzimmer"}'
-    timeout: 20
+    timeout: 25   # > HA_RESUME_BUDGET_SECONDS (15) — sonst bricht HA vor der Antwort ab
 ```
 
 Im Skript/der Automation kann die Antwort ausgewertet werden
