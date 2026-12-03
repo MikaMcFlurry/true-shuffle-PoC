@@ -300,7 +300,7 @@ def test_restart_over_http_resumes_the_same_run_and_plays_it_to_the_end(
     # M012 betrifft das nur noch die Advance-Locks: der Fensteranker steht in
     # der Datenbank und SOLL den Neustart überleben (ADR-005).
     assert session_cookie
-    runs._advance_locks.clear()
+    runs._account_locks.clear()
     windows_before = len(fake_provider.play_windows)
 
     with TestClient(app) as client:

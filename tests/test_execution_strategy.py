@@ -73,6 +73,7 @@ async def test_a_client_that_honours_the_window_keeps_the_cheap_strategy(service
     """
     state = await _run(service)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     fresh = await runs.get_state(state.run_id, service.user_id)
     assert fresh.execution_strategy == execution.URIS_WINDOW
@@ -91,6 +92,7 @@ async def test_a_client_that_drops_the_window_is_detected_at_start(service):
     service.provider.drops_extra_uris = True
     state = await _run(service)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     fresh = await runs.get_state(state.run_id, service.user_id)
     assert fresh.execution_strategy == execution.CONTEXT_PLAYLIST
@@ -126,6 +128,7 @@ async def test_the_context_playlist_carries_the_plan_and_is_played_as_context(
     state = await runs.get_state(state.run_id, service.user_id)
 
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
 
     assert len(service.provider.context_plays) == 1
@@ -154,6 +157,7 @@ async def test_the_helper_playlist_is_removed_when_the_deck_is_through(service):
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
     playlist_id = service.provider.context_plays[0][0]
     assert playlist_id in service.provider.created
@@ -181,6 +185,7 @@ async def test_re_asserting_reuses_the_playlist_that_covers_the_cursor(service):
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
     first = service.provider.context_plays[0][0]
 
@@ -189,6 +194,7 @@ async def test_re_asserting_reuses_the_playlist_that_covers_the_cursor(service):
         await runs.advance(service.session, state,
                            reason=AdvanceReason.USER_SKIP, device_id="dev1")
         await runs.start(service.session, state, device_id="dev1")
+        await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     assert len(await db.list_run_contexts(state.run_id)) == 1
     assert {uri for uri, _ in service.provider.context_plays} == {first}
@@ -205,6 +211,7 @@ async def test_a_plan_change_is_not_played_from_the_stale_playlist(service):
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
     stale = service.provider.context_plays[0][0]
 
@@ -241,6 +248,7 @@ async def test_a_context_that_is_running_out_is_replaced_not_reused(
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
     first = service.provider.context_plays[0][0]
 
@@ -264,6 +272,7 @@ async def test_a_stopped_run_keeps_its_helper_playlist(service):
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
 
     await runs.stop_run(service.session, state)
@@ -278,6 +287,7 @@ async def test_hard_deleting_a_run_takes_its_playlists_with_it(service):
                         execution_strategy=execution.CONTEXT_PLAYLIST)
     state = await runs.get_state(state.run_id, service.user_id)
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await execution.drain_fill_tasks()
     playlist_id = service.provider.context_plays[0][0]
 
@@ -304,6 +314,7 @@ async def test_no_prefetch_hands_over_exactly_one_title_per_command(service):
     state = await runs.get_state(state.run_id, service.user_id)
 
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     assert service.provider.play_windows[-1] == [state.order[0]]
 
     for expected in range(1, 4):
@@ -341,6 +352,7 @@ async def test_shuffle_and_repeat_are_forced_off_before_playing(service):
     state = await _run(service, name="Shuffle aus")
 
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     assert ("shuffle", False) in service.provider.mode_commands
     assert ("repeat", "off") in service.provider.mode_commands
@@ -358,6 +370,7 @@ async def test_smart_shuffle_is_reported_because_it_cannot_be_switched_off(
 
     state = await _run(service, name="Smart Shuffle")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     state = await runs.get_state(state.run_id, service.user_id)
 
     playback = PlaybackState(
@@ -384,6 +397,7 @@ async def test_silence_after_a_track_does_not_downgrade_anything(service):
 
     state = await _run(service, name="Stille")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     await db.record_observation(
         state.run_id, track_id=state.order[0], progress_ms=179_900,
         duration_ms=180_000, satisfied=True,
@@ -423,6 +437,7 @@ async def test_the_configured_strategy_is_not_a_no_op(service):
     assert fresh.execution_strategy == execution.NO_PREFETCH
 
     await runs.start(service.session, fresh, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     assert service.provider.play_windows[-1] == [fresh.order[0]]
 
 
@@ -447,6 +462,7 @@ async def test_the_service_shuffle_is_left_alone_while_the_listener_drifts(
 
     state = await _run(service, name="Fremdnutzung")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     state = await runs.get_state(state.run_id, service.user_id)
     service.provider.mode_commands.clear()
 
@@ -477,6 +493,7 @@ async def test_a_shuffle_that_never_sticks_is_not_corrected_for_ever(service):
 
     state = await _run(service, name="Stures Gerät")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     state = await runs.get_state(state.run_id, service.user_id)
     service.provider.mode_commands.clear()
 
@@ -502,6 +519,7 @@ async def test_a_shuffle_that_never_sticks_is_not_corrected_for_ever(service):
 async def test_the_run_payload_says_which_strategy_is_really_in_use(service):
     state = await _run(service, name="Anzeige")
     await runs.start(service.session, state, device_id="dev1")
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     state = await runs.get_state(state.run_id, service.user_id)
 
     payload = await runs.describe(service.session, state)

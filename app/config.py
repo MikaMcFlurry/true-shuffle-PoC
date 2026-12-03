@@ -95,6 +95,19 @@ class Settings(BaseSettings):
     # reachable from the internet — see app/gate.py for what it does and does
     # not protect.
     access_code: str = ""
+    # -- Home Assistant integration (app/routes_ha.py) ----------------------
+    #: Bearer key for ``POST /api/integrations/ha/resume``. Empty means the
+    #: endpoint does not exist in practice (it answers 503 "disabled").
+    ha_resume_key: str = ""
+    #: The Spotify user id whose runs the endpoint resumes. Required on Fly
+    #: (``FLY_APP_NAME`` set → 503 "disabled" without it); locally empty is
+    #: allowed only while exactly one Spotify account is connected.
+    ha_resume_spotify_user: str = ""
+    #: Total seconds the endpoint may spend on lock waiting plus Spotify
+    #: calls (Sol-Review Runde 3).  When the rest cannot cover the next step
+    #: it answers 503 ``spotify_busy`` instead of overrunning Home
+    #: Assistant's own timeout (rest_command ``timeout: 25``, DEPLOY.md).
+    ha_resume_budget_seconds: float = 15.0
 
     # -- demo --------------------------------------------------------------
     # An in-memory connector so every function can be exercised without any

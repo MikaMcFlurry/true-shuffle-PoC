@@ -263,6 +263,10 @@ class RunState(BaseModel):
     card_satisfied: bool = False
     #: Sticky: Smart Shuffle was seen at least once on this run.
     smart_shuffle_seen: bool = False
+    #: M013: counts deliberate playback-state changes (start, stop, pause,
+    #: cancel, archive).  A watcher observation polled under an older
+    #: generation is discarded instead of written back.
+    playback_gen: int = 0
 
     @property
     def total(self) -> int:

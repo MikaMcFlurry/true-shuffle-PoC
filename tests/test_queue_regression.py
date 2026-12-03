@@ -99,6 +99,7 @@ async def test_start_then_natural_ends_duplicates_queue(database, monkeypatch):
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     # ADR-002: the user's queue is never written — the window IS the context.
     assert player.queue_ids == []
     assert player.counts["enqueue"] == 0
@@ -137,6 +138,7 @@ async def test_native_skip_reappends(database, monkeypatch):
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     player.tick(5_000)
     player.user_next()                             # native skip → context moves on
@@ -180,6 +182,7 @@ async def test_skip_path_is_an1_independent_after_the_fix(
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     player.tick(5_000)
     player.user_next()                             # native skip → context moves on
@@ -223,6 +226,7 @@ async def test_sixth_title_hypothesis(database, monkeypatch, policy):
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     # ADR-002: one window play, zero appends — the queue stays the user's.
     assert player.counts["play"] == 1
     assert player.counts["enqueue"] == 0
@@ -318,6 +322,7 @@ async def test_natural_run_uses_exactly_one_play_per_window(database, monkeypatc
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     for _ in range(210):
         verdict = await _watcher_pass(provider, session, run_id, user_id,
@@ -351,6 +356,7 @@ async def test_device_loss_consumes_no_card(database, monkeypatch):
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     player.tick(5_000)                             # mid-track
     commands_before = player.counts["play"] + player.counts["next"]
 
@@ -415,6 +421,7 @@ async def test_an2_both_policies_continue_across_the_window_boundary(
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
 
     for _ in range(70):
         verdict = await _watcher_pass(provider, session, run_id, user_id,
@@ -454,6 +461,7 @@ async def test_ts_skip_uses_the_next_command_inside_the_window(database, monkeyp
 
     state = await runs.get_state(run_id, user_id)
     await runs.start(session, state)
+    await runs.settle_probes()  # Runde 3: Queue-Probe läuft nach dem Start
     player.tick(5_000)
 
     fresh = await runs.get_state(run_id, user_id)

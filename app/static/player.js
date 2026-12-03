@@ -250,6 +250,28 @@ export class RunPlayer {
 
   get isRemote() { return this.provider.playback === "remote_device"; }
 
+  /**
+   * Remote runs: "running" is what the server says, never a guess from the
+   * button that was pressed. A run is running when it is active AND the
+   * server watches it — the watcher is armed exactly when a play of this run
+   * landed (runs.on_play_landed), whichever button sent it: Start, Weiter,
+   * Zurück, or Home Assistant. Sol-Review Runde 4: „Weiter" before „Start"
+   * played, but the button stayed on „Hörvorgang fortsetzen".
+   */
+  remoteRunning(state) {
+    return this.isRemote
+      && state?.status === "active"
+      && Boolean(state?.watcher?.watching);
+  }
+
+  /** After a transport answer: adopt the server's running state (remote). */
+  adoptRemoteState() {
+    if (!this.isRemote) return;
+    this.playing = this.remoteRunning(this.state);
+    if (this.playing) this.startPolling();
+    else this.stopPolling();
+  }
+
   async boot() {
     this.state = await api(`/api/runs/${this.runId}`);
     // `active` in the database means "this is the live run", NOT "audio is
@@ -260,9 +282,7 @@ export class RunPlayer {
     // Remote: the server only runs a watcher while it is actually driving
     // playback, so that flag is the honest answer.
     // Web player: this tab just loaded, so it is playing nothing, full stop.
-    this.playing = this.isRemote
-      && this.state.status === "active"
-      && Boolean(this.state.watcher?.watching);
+    this.playing = this.remoteRunning(this.state);
     this.render();
     this.loadSkipped();
     this.loadExcluded();
@@ -330,6 +350,7 @@ export class RunPlayer {
       method: "POST", body: { device_id: deviceId },
     });
     this.playing = true;
+    this.adoptRemoteState();
     await this.syncWebPlayback();
     this.render();
     this.startPolling();
@@ -347,6 +368,7 @@ export class RunPlayer {
 
   async move(endpoint, body) {
     this.state = await api(`/api/runs/${this.runId}/${endpoint}`, { method: "POST", body });
+    this.adoptRemoteState();
     this.resetPosition();
     await this.syncWebPlayback();
     this.render();
@@ -405,8 +427,13 @@ export class RunPlayer {
           || next.watcher?.watching !== this.state?.watcher?.watching
           || next.watcher?.drifted !== this.state?.watcher?.drifted;
         this.state = next;
-        if (changed) this.render();
-        if (next.status !== "active") this.stopPolling();
+        // The server may stop watching (pause from another tab, idle, new
+        // cycle) — the button follows instead of offering a dead "Pause".
+        const running = this.remoteRunning(next);
+        const flipped = running !== this.playing;
+        this.playing = running;
+        if (changed || flipped) this.render();
+        if (!running) this.stopPolling();
       } catch { /* transient; the next tick retries */ }
     }, 4000);
   }
@@ -456,7 +483,9 @@ export class RunPlayer {
       const { runs } = await api("/api/runs");
       const blocker = runs.find((r) =>
         r.id !== this.runId && r.provider === this.provider.id
-        && r.mode === "controller" && r.status === "active");
+        && r.mode === "controller" && r.status === "active"
+        // M015: only a run whose play landed holds the slot.
+        && r.slot_claimed);
       this.slotBlockerName = blocker ? (blocker.name || blocker.playlist_name || "Ein anderer Hörvorgang") : null;
     } catch { /* best effort — a page that cannot confirm the blocker stays silent */ }
     if (this.slotBlockerName) this.render();

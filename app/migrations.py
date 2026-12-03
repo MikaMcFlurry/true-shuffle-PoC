@@ -1044,6 +1044,192 @@ async def _m012_execution_and_observation(db: aiosqlite.Connection) -> None:
     )
 
 
+async def _m013_playback_generation(db: aiosqlite.Connection) -> None:
+    """M013 — Wiedergabe-Generation und „zuletzt gespielt“ (Sol-Review, HA).
+
+    * ``playback_gen`` zählt jeden bewussten Wechsel des Wiedergabe-Zustands
+      (Start, Stopp, Pause, Abbruch, Archivierung).  Der Watcher merkt sich die
+      Generation, unter der er gepollt hat, und verwirft Beobachtungen aus
+      einer älteren — sonst schreibt ein Poll, der VOR einem Gerätewechsel
+      abgeschickt wurde, das alte Gerät zurück.
+    * ``last_played_at`` wird nur bei bestätigter Wiedergabe gesetzt
+      (gelandeter Start-Befehl, Beobachtung der eigenen Karte, verbuchtes
+      Weiterrücken) — anders als ``updated_at``, das jedes Neu-Mischen
+      berührt.  Home Assistant setzt „den zuletzt gespielten Lauf“ fort.
+
+    Nachfüllen für Bestandsläufe: das jüngste angewandte Wiedergabe-Ereignis
+    (``started``/``advanced``/``completed``/``resume_settled``), sonst — bei
+    Cursor > 0 ohne Ereignis — ``updated_at``.  Ungespielte Läufe bleiben NULL.
+
+    Additiv; Rollback: :func:`rollback_m013`.
+    """
+    await db.execute("ALTER TABLE runs ADD COLUMN last_played_at TEXT")
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN playback_gen INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        """
+        UPDATE runs SET last_played_at = (
+            SELECT MAX(e.created_at) FROM run_events e
+            WHERE e.run_id = runs.id AND e.applied = 1
+              AND e.type IN ('started', 'advanced', 'completed', 'resume_settled')
+        )
+        """
+    )
+    await db.execute(
+        "UPDATE runs SET last_played_at = updated_at "
+        "WHERE last_played_at IS NULL AND cursor > 0"
+    )
+
+
+async def _m014_account_binding(db: aiosqlite.Connection) -> None:
+    """M014 — Kontobindung, Wiedergabe-Zähler, Link-Version (Sol-Review Runde 2).
+
+    * ``runs.provider_account_id`` — die stabile Konto-ID des Dienstes
+      (Spotify-User-ID), an die ein Lauf beim Anlegen gebunden wird.  Der
+      Watcher und jeder Befehl öffnen ihre Sitzung nur noch mit genau dieser
+      ID; wird im selben Browser ein anderes Konto verbunden, stoppt der Lauf
+      statt das fremde Konto zu steuern.  Sie ist auch der Schlüssel der
+      zentralen Konto-Sperre (:func:`app.runs.advance_lock`).
+      Nachfüllen: aus der aktuellen Verknüpfung der Identität.
+    * ``runs.play_seq`` — monotoner Zähler, atomar mit ``last_played_at``
+      vergeben.  „Zuletzt gespielt" für Home Assistant ordnet danach; zwei
+      Starts in derselben Sekunde haben trotzdem eine eindeutige Reihenfolge.
+      Nachfüllen: Rang nach (``last_played_at``, ``id``).
+    * ``provider_accounts.link_version`` — zählt jedes (Neu-)Verbinden.  Ein
+      Token-Refresh speichert nur, solange Konto-ID UND Version noch die beim
+      Lesen sind (compare-and-swap), sonst überschriebe er ein frisch
+      verbundenes Konto mit dem aufgefrischten alten Token.
+    * Archivierte Läufe, die noch ``active`` waren, werden ``paused``: ein
+      archivierter Lauf hält keinen Wiedergabe-Platz mehr.
+
+    Additiv; Rollback: :func:`rollback_m014`.
+    """
+    await db.execute("ALTER TABLE runs ADD COLUMN provider_account_id TEXT")
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN play_seq INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        "ALTER TABLE provider_accounts ADD COLUMN "
+        "link_version INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        """
+        UPDATE runs SET provider_account_id = (
+            SELECT pa.provider_user_id FROM provider_accounts pa
+            WHERE pa.user_id = runs.user_id AND pa.provider = runs.provider
+        )
+        """
+    )
+    await db.execute(
+        """
+        UPDATE runs SET play_seq = (
+            SELECT t.rn FROM (
+                SELECT id, ROW_NUMBER() OVER (ORDER BY last_played_at, id) AS rn
+                FROM runs WHERE last_played_at IS NOT NULL
+            ) t WHERE t.id = runs.id
+        ) WHERE last_played_at IS NOT NULL
+        """
+    )
+    await db.execute(
+        "UPDATE runs SET status = 'paused' "
+        "WHERE archived_at IS NOT NULL AND status = 'active'"
+    )
+    await db.execute(
+        "CREATE INDEX idx_runs_account_slot "
+        "ON runs(provider, provider_account_id, status)"
+    )
+
+
+async def _m015_slot_link_counter(db: aiosqlite.Connection) -> None:
+    """M015 — Wiedergabeplatz, Link-ID, eigener Wiedergabe-Zähler (Sol-Review Runde 3).
+
+    * ``runs.slot_claimed`` — der Lauf belegt den Wiedergabeplatz seines
+      Kontos erst, wenn ein Play tatsächlich gelandet ist.  Ein frisch
+      angelegter, ein neu gemischter („Neuer Durchlauf") oder nur
+      „fortgesetzter" Lauf ohne Wiedergabe ist zwar ``active``, blockiert aber
+      niemanden mehr.  Jeder Statuswechsel setzt die Markierung zurück.
+      Nachfüllen (Sol-Review Runde 4): belegt ist nur ein aktiver Live-Lauf
+      mit Wiedergabe-Nachweis (``play_seq > 0``), dessen JÜNGSTES
+      Wiedergabe-Ereignis ein gelandetes Play ist (Start, Weiter, Zurück,
+      Fenster neu gesetzt, Fortsetzen nach manueller Nutzung).  Ist es ein
+      Stopp, eine Pause, ein „Fortsetzen" ohne Start, ein neuer Durchlauf,
+      ein Zurücktreten, ein Watcher-Ende — oder gibt es gar keins —, wird
+      kein Platz vergeben: Im Zweifel blockiert ein Lauf niemanden; sein
+      nächster Start belegt den Platz wieder.
+    * ``provider_accounts.link_id`` — zufällige ID JEDER Verknüpfung.  Der
+      Token-Refresh speichert nur auf genau dieselbe Verknüpfung; Trennen +
+      neu Verbinden erzeugt eine neue ID (``link_version`` fing nach dem
+      Löschen der Zeile wieder bei 0 an).
+    * ``play_counter`` — der letzte vergebene ``play_seq`` lebt unabhängig von
+      den Läufen (nach dem Löschen des Laufs mit dem höchsten Wert wurde die
+      Nummer sonst erneut vergeben).  Der Trigger ``trg_runs_play_seq`` vergibt
+      in DERSELBEN Anweisung, die ``last_played_at`` stempelt, die nächste
+      Nummer — jede bestätigte Wiedergabe (Start, Beobachtung, gebuchter
+      Vorlauf) zählt damit automatisch.
+
+    Additiv; Rollback: :func:`rollback_m015`.
+    """
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN slot_claimed INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(M015_SLOT_BACKFILL_SQL)
+    await db.execute("ALTER TABLE provider_accounts ADD COLUMN link_id TEXT")
+    await db.execute(
+        "UPDATE provider_accounts SET link_id = lower(hex(randomblob(16))) "
+        "WHERE link_id IS NULL"
+    )
+    await db.execute(
+        "CREATE TABLE play_counter ("
+        "id INTEGER PRIMARY KEY CHECK (id = 1), "
+        "value INTEGER NOT NULL)"
+    )
+    await db.execute(
+        "INSERT INTO play_counter (id, value) "
+        "SELECT 1, COALESCE(MAX(play_seq), 0) FROM runs"
+    )
+    await db.execute(PLAY_SEQ_TRIGGER_SQL)
+
+
+#: M015 / Sol-Review Runde 4: ledger types that mean "a play of this run
+#: landed" …
+M015_PLAYING_EVENTS = ("started", "advanced", "replayed", "window_reasserted",
+                       "manual_resumed", "play_landed")
+#: … and those that mean "since then, this run is not (known to be) playing".
+M015_NOT_PLAYING_EVENTS = (
+    "paused", "stopped", "resumed", "cycle_reset", "slot_yielded", "archived",
+    "cancelled", "completed", "manual_paused", "manual_suspended",
+    "watcher_stopped", "watcher_crashed", "resume_refused", "run_created",
+)
+_M015_ALL = ", ".join(f"'{t}'" for t in M015_PLAYING_EVENTS + M015_NOT_PLAYING_EVENTS)
+_M015_PLAYING = ", ".join(f"'{t}'" for t in M015_PLAYING_EVENTS)
+M015_SLOT_BACKFILL_SQL = f"""
+UPDATE runs SET slot_claimed = 1
+WHERE status = 'active' AND mode = 'controller' AND archived_at IS NULL
+  AND play_seq > 0
+  AND (
+    SELECT e.type FROM run_events e
+    WHERE e.run_id = runs.id AND e.type IN ({_M015_ALL})
+      AND NOT (e.type = 'advanced' AND e.applied = 0)
+    ORDER BY e.id DESC LIMIT 1
+  ) IN ({_M015_PLAYING})
+"""
+
+
+#: M015: every statement that stamps ``last_played_at`` draws the next
+#: ``play_seq`` from ``play_counter`` — inside that very statement.
+PLAY_SEQ_TRIGGER_SQL = """
+CREATE TRIGGER trg_runs_play_seq
+AFTER UPDATE OF last_played_at ON runs
+WHEN NEW.last_played_at IS NOT NULL
+BEGIN
+    UPDATE play_counter SET value = value + 1 WHERE id = 1;
+    UPDATE runs SET play_seq = (SELECT value FROM play_counter WHERE id = 1)
+    WHERE id = NEW.id;
+END
+"""
+
+
 # ---------------------------------------------------------------------------
 # Rollbacks (per-step, for the steps that need scripted reversal)
 # ---------------------------------------------------------------------------
@@ -1090,6 +1276,53 @@ async def rollback_m012(db: aiosqlite.Connection) -> None:
         raise
 
 
+async def rollback_m013(db: aiosqlite.Connection) -> None:
+    """Reverse M013 — two plain columns, no index references them."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        for column in ("last_played_at", "playback_gen"):
+            await db.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 313")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
+async def rollback_m014(db: aiosqlite.Connection) -> None:
+    """Reverse M014 — the index FIRST (SQLite refuses to drop an indexed
+    column), then the plain columns.  The archived → paused data fix stays."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        await db.execute("DROP INDEX idx_runs_account_slot")
+        for column in ("provider_account_id", "play_seq"):
+            await db.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+        await db.execute("ALTER TABLE provider_accounts DROP COLUMN link_version")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 314")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
+async def rollback_m015(db: aiosqlite.Connection) -> None:
+    """Reverse M015 — trigger and counter first, then the plain columns."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        await db.execute("DROP TRIGGER IF EXISTS trg_runs_play_seq")
+        await db.execute("DROP TABLE play_counter")
+        await db.execute("ALTER TABLE runs DROP COLUMN slot_claimed")
+        await db.execute("ALTER TABLE provider_accounts DROP COLUMN link_id")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 315")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -1124,6 +1357,9 @@ MIGRATIONS: Tuple[Migration, ...] = (
     Migration(311, "m011_deletion_salt", _m011_deletion_salt),
     Migration(312, "m012_execution_and_observation",
               _m012_execution_and_observation),
+    Migration(313, "m013_playback_generation", _m013_playback_generation),
+    Migration(314, "m014_account_binding", _m014_account_binding),
+    Migration(315, "m015_slot_link_counter", _m015_slot_link_counter),
 )
 
 
@@ -1277,5 +1513,8 @@ __all__ = [
     "legacy_rules_hash",
     "legacy_rules_json",
     "rollback_m007",
+    "rollback_m013",
+    "rollback_m014",
+    "rollback_m015",
     "run",
 ]

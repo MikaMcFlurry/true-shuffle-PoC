@@ -31,6 +31,9 @@ async def setup_run(fake_provider, total: int = 6) -> tuple[int, int, list[str]]
         playlist_name="Everything", mode="controller", order=order,
         status="active",
     )
+    # Teständerung Runde 4: the watcher drives only a run whose play landed
+    # (slot_claimed) — this fixture stands for exactly such a run.
+    await db.update_run(run_id, slot_claimed=True)
     return run_id, user_id, order
 
 

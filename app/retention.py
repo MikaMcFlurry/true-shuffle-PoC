@@ -75,26 +75,27 @@ async def schedule_provider_deletion(
     # (F1: fortsetzbar nach einem Reconnect, aber nichts pollt mehr ins
     # Leere).  Lazy import — app.watcher importiert app.runs, nicht dieses
     # Modul; der Kreis bleibt offen.
+    from app import runs
     from app.watcher import watcher
 
     cur = await conn.execute(
-        "SELECT id, cursor FROM runs WHERE user_id = ? AND provider = ? "
+        "SELECT id FROM runs WHERE user_id = ? AND provider = ? "
         "AND status IN ('active', 'paused')",
         (user_id, provider),
     )
-    live_runs = [dict(r) for r in await cur.fetchall()]
-    for row in live_runs:
-        await watcher.stop(int(row["id"]))
-    if live_runs:
-        await conn.execute(
-            "UPDATE runs SET status = 'stopped', device_id = NULL "
-            "WHERE user_id = ? AND provider = ? "
-            "AND status IN ('active', 'paused')",
-            (user_id, provider),
-        )
-        for row in live_runs:
+    # Sol-Review Runde 2: every stop runs under the run's account lock and
+    # re-reads the row there — a start that is still in flight finishes
+    # first, then this stop wins (and invalidates its generation).
+    for (run_id,) in [tuple(r) for r in await cur.fetchall()]:
+        async with runs.advance_lock(int(run_id)):
+            await watcher.stop(int(run_id))
+            run = await db.get_run(int(run_id))
+            if run is None or run["status"] not in ("active", "paused"):
+                continue
+            await db.update_run(int(run_id), status="stopped",
+                                clear_device=True, bump_gen=True)
             await db.record_event(
-                int(row["id"]), "stopped", cursor=int(row["cursor"]),
+                int(run_id), "stopped", cursor=int(run["cursor"]),
                 reason="disconnect",
             )
 

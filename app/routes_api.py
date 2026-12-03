@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app import accounts, db, jobs, library_service, runs
-from app.accounts import AccountNotConnected
+from app.accounts import AccountMismatch, AccountNotConnected
 from app.deps import ensure_session_user, http_error, require_run, require_user_id
 from app.watcher import watcher
 from core.models import AdvanceReason, PlaylistRef, RunMode, RunStatus
@@ -660,7 +660,14 @@ async def run_history(request: Request):
     deletion and must not look resumable.
     """
     user_id = await require_user_id(request)
-    return JSONResponse({"runs": await db.list_runs(user_id)})
+    # Sol-Review Runde 2: a run of ANOTHER browser session on the same
+    # Spotify account holds the player — say so, in words, instead of
+    # letting „Start" fail with a 409 that comes out of nowhere.
+    elsewhere: List[Dict[str, Any]] = []
+    for account in await db.list_provider_accounts(user_id):
+        elsewhere.extend(await db.runs_elsewhere(user_id, account["provider"]))
+    return JSONResponse({"runs": await db.list_runs(user_id),
+                         "elsewhere": elsewhere})
 
 
 async def _attach_deck_info(payload: Dict[str, Any], run_id: int) -> None:
@@ -692,7 +699,7 @@ async def _attach_deck_info(payload: Dict[str, Any], run_id: int) -> None:
 async def run_state(request: Request, run_id: int):
     run = await require_run(request, run_id)
     state = runs._to_state(run)
-    session = await accounts.try_open_session(run["user_id"], run["provider"])
+    session = await accounts.try_open_run_session(run_id)
     payload = await runs.describe(session, state)
     payload["watcher"] = watcher.status(run_id)
     payload["skipped_count"] = len(await db.list_skipped(run_id))
@@ -775,7 +782,7 @@ async def run_start(request: Request, run_id: int):
     body = await _json(request)
     device_id = body.get("device_id") or run.get("device_id")
 
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     # Same lock as advance: since ADR-005 a start may BOOK a card (one that
     # already played out while nobody was booking), so it moves the cursor and
     # must not race a watcher tick doing the same.
@@ -854,7 +861,7 @@ async def _advance(
         if state.status is RunStatus.CANCELLED:
             raise HTTPException(status_code=409, detail="Dieser Lauf wurde beendet.")
 
-        session = await _session(user_id, state.provider)
+        session = await _run_session(run)
         try:
             decision = await runs.advance(
                 session, state, reason=reason, device_id=state.device_id
@@ -871,7 +878,7 @@ async def _advance(
 @router.post("/runs/{run_id}/previous")
 async def run_previous(request: Request, run_id: int):
     run = await require_run(request, run_id)
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     async with runs.advance_lock(run_id):
         state = await runs.get_state(run_id, run["user_id"])
         if state is None:
@@ -883,31 +890,52 @@ async def run_previous(request: Request, run_id: int):
     return JSONResponse(await _decision_payload(session, run_id, run["user_id"], decision))
 
 
+async def _fresh_state(run_id: int, user_id: int):
+    """The run as it is NOW — read under the account lock by the caller."""
+    state = await runs.get_state(run_id, user_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
+    return state
+
+
 @router.post("/runs/{run_id}/pause")
 async def run_pause(request: Request, run_id: int):
     run = await require_run(request, run_id)
-    session = await _session(run["user_id"], run["provider"])
-    await watcher.stop(run_id)
-    await runs.pause(session, runs._to_state(run))
-    return JSONResponse({"status": "paused", "cursor": run["cursor"]})
+    session = await _run_session(run)
+    # Sol-Review Runde 2: stop, pause, cancel and start serialise on the
+    # account lock and act on the row as it is now, not as the request
+    # found it before waiting.
+    async with runs.advance_lock(run_id):
+        await watcher.stop(run_id)
+        state = await _fresh_state(run_id, run["user_id"])
+        await runs.pause(session, state)
+    return JSONResponse({"status": "paused", "cursor": state.cursor})
 
 
 @router.post("/runs/{run_id}/cancel")
 async def run_cancel(request: Request, run_id: int):
     run = await require_run(request, run_id)
-    session = await _session(run["user_id"], run["provider"])
-    await watcher.stop(run_id)
-    await runs.cancel(session, runs._to_state(run))
+    session = await _run_session(run)
+    async with runs.advance_lock(run_id):
+        await watcher.stop(run_id)
+        await runs.cancel(session, await _fresh_state(run_id, run["user_id"]))
     return JSONResponse({"status": "cancelled"})
 
 
 @router.post("/runs/{run_id}/stop")
 async def run_stop(request: Request, run_id: int):
     """F1 (ADR-003): deliberate session end — watcher off, device released,
-    fully resumable.  Illegal states answer 409 via the RunError handler."""
+    fully resumable.  Illegal states answer 409 via the RunError handler.
+
+    Under the account lock: a stop that waited for a running start (HA)
+    pauses the device that start just took, instead of pausing first and
+    being overtaken by the start's play (Sol-Review Runde 2)."""
     run = await require_run(request, run_id)
-    session = await _session(run["user_id"], run["provider"])
-    state = await runs.stop_run(session, runs._to_state(run))
+    session = await _run_session(run)
+    async with runs.advance_lock(run_id):
+        state = await runs.stop_run(
+            session, await _fresh_state(run_id, run["user_id"])
+        )
     return JSONResponse({"status": state.status.value, "cursor": state.cursor})
 
 
@@ -918,7 +946,7 @@ async def run_resume(request: Request, run_id: int):
     Does NOT start playback — that stays ``POST …/start``, which re-asserts a
     device.  Completed/cancelled answer 409 (RunError handler)."""
     run = await require_run(request, run_id)
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     state = await runs.resume_run(session, run_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
@@ -935,7 +963,7 @@ async def _reassert_after_replan(
     """
     if state is None:
         return "not_driving"
-    session = await accounts.try_open_session(run["user_id"], run["provider"])
+    session = await accounts.try_open_run_session(int(run["id"]))
     return await runs.reassert_window(
         session, state, cause=cause, previous_window=before_window,
     )
@@ -1096,7 +1124,7 @@ async def run_manual_decision(request: Request, run_id: int):
             status_code=400,
             detail="action muss 'resume' oder 'pause' sein.",
         )
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     try:
         # manual_decision("resume") routes through runs.start, which may book a
         # played-out card — the same reason the start route holds this lock.
@@ -1130,7 +1158,7 @@ async def run_reset(request: Request, run_id: int):
                     "Position (der Verlauf bleibt). Zum Bestätigen "
                     "confirm: true mitsenden."),
         )
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     # Same lock as advance: a watcher tick must not move the cursor while the
     # plan underneath it is being replaced.
     async with runs.advance_lock(run_id):
@@ -1168,7 +1196,7 @@ async def run_device(request: Request, run_id: int):
     if not device_id:
         raise HTTPException(status_code=400, detail="device_id wird gebraucht.")
 
-    session = await _session(run["user_id"], run["provider"])
+    session = await _run_session(run)
     async with runs.advance_lock(run_id):
         state = await runs.get_state(run_id, run["user_id"])
         if state is None:
@@ -1195,6 +1223,33 @@ async def _session(user_id: int, provider_id: str):
         ) from exc
     except ProviderQuotaError as exc:
         raise http_error(exc) from exc
+    except ProviderError as exc:
+        raise http_error(exc) from exc
+
+
+async def _run_session(run: Dict[str, Any]):
+    """A session for a command ON a run — bound to the run's account.
+
+    Sol-Review Runde 2: the run belongs to the Spotify account it was
+    created under (``runs.provider_account_id``).  After the same browser
+    connected ANOTHER Spotify account, a command for the old run must not
+    go out with the new account's token: 409, in words.
+    """
+    try:
+        return await accounts.open_run_session(int(run["id"]))
+    except AccountMismatch as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=("Dieser Hörvorgang gehört zu einem anderen Konto als dem, "
+                    "das hier gerade verbunden ist. Verbinde wieder das "
+                    "ursprüngliche Konto, um ihn zu steuern."),
+        ) from exc
+    except AccountNotConnected as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404, detail=f"Unbekannter Dienst {run['provider']}."
+        ) from exc
     except ProviderError as exc:
         raise http_error(exc) from exc
 

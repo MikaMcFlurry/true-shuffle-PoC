@@ -564,10 +564,9 @@ def _true_silence_ms(player: SimulatedSpotifyPlayer, end_ms: int) -> int:
                 silence += t - last_t
             playing = True
             last_t = t
-        elif kind in ("playback_stopped", "paused"):
-            if playing:
-                playing = False
-                last_t = t
+        elif kind in ("playback_stopped", "paused") and playing:
+            playing = False
+            last_t = t
     if not playing and last_t < end_ms:
         silence += end_ms - last_t
     return silence

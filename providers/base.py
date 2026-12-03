@@ -88,6 +88,30 @@ class ProviderNoActiveDevice(ProviderError):
     status_code = 409
 
 
+class ProviderBusy(ProviderError):
+    """The call would not fit into the caller's time budget (Sol-Review Runde 3).
+
+    Raised BEFORE a request is sent (or a Retry-After is sat out) when the
+    remaining budget of :func:`providers.http.time_budget` cannot cover it —
+    the Home Assistant path answers ``spotify_busy`` instead of letting the
+    caller's own timeout cut the connection mid-way.  ``retry_after_s`` says
+    when trying again makes sense, if the service told us.
+
+    Sol-Review Runde 4: ``maybe_sent`` is True when the deadline cut a request
+    that had already gone out — a command (``PUT /play``) may then have
+    reached the service although its answer never arrived.  Callers must
+    not claim "nothing was changed" in that case.
+    """
+
+    status_code = 503
+
+    def __init__(self, message: str, *, retry_after_s: float | None = None,
+                 maybe_sent: bool = False) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+        self.maybe_sent = maybe_sent
+
+
 class ProviderContentUnavailable(ProviderError):
     """The item exists, but this account is not allowed to read its contents.
 

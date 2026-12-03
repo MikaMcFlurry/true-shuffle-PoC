@@ -79,6 +79,9 @@ async def test_two_independent_runs_of_the_same_playlist_and_mode(database, serv
     first, _ = await runs.create_run_v3(
         service.session, service.playlist, RunMode.CONTROLLER
     )
+    # Teständerung 2026-12-03 (Sol-Review Runde 3, M015): den Platz belegt
+    # erst ein Lauf, dessen Play gelandet ist — darum wird der erste gestartet.
+    await runs.start(service.session, first, device_id="dev1")
     second, _ = await runs.create_run_v3(
         service.session, service.playlist, RunMode.CONTROLLER, name="Zweitdeck"
     )
@@ -180,6 +183,8 @@ async def test_resume_refuses_while_another_controller_run_is_playing(
     """idx_runs_one_playing surfaces as a German RunError, not a 500."""
     first, _ = await runs.create_run_v3(service.session, service.playlist,
                                         RunMode.CONTROLLER)
+    # Teständerung 2026-12-03 (Runde 3, M015): „spielt" heißt gestartet.
+    await runs.start(service.session, first, device_id="dev1")
     second, _ = await runs.create_run_v3(service.session, service.playlist,
                                          RunMode.CONTROLLER, name="Zwei")
     assert first.status is RunStatus.ACTIVE and second.status is RunStatus.PAUSED

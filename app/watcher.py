@@ -25,13 +25,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
 from app import db, execution, runs
-from app.accounts import AccountNotConnected, Session, open_session
+from app.accounts import (
+    AccountMismatch,
+    AccountNotConnected,
+    Session,
+    open_run_session,
+)
 from app.config import get_settings
 from core import engine
 from core.models import PlaybackState, RunMode, RunState, RunStatus
@@ -50,6 +56,16 @@ MAX_CONSECUTIVE_ERRORS = 10
 #: accepting that this device will not have it.  A correction that never takes
 #: would otherwise cost two writes and a ledger row per poll, indefinitely.
 MAX_MODE_CORRECTIONS = 3
+
+
+@dataclass
+class _Step:
+    """What the playback loop does after judging one snapshot."""
+
+    stop: bool = False
+    repoll: bool = False
+    keep_previous: bool = False
+    delay: float = 0.0
 
 
 @dataclass
@@ -100,7 +116,12 @@ class Watcher:
             return False
 
         try:
-            session = await open_session(user_id, run["provider"])
+            # Bound to the run's account (Sol-Review Runde 2): a run whose
+            # identity now links ANOTHER account is not re-armed with it.
+            session = await open_run_session(run_id)
+        except AccountMismatch:
+            await self._account_changed(run_id, user_id)
+            return False
         except (AccountNotConnected, ProviderError):
             return False
 
@@ -110,13 +131,23 @@ class Watcher:
         if mode == RunMode.CONTROLLER.value:
             if caps.playback is not PlaybackControl.REMOTE_DEVICE:
                 return False  # the browser reports these itself
+            if not run.get("slot_claimed"):
+                # Runde 4: only a run whose play landed is driven — a fresh
+                # deal or new cycle gets its watcher from on_play_landed.
+                return False
             loop = self._playback_loop
         elif caps.supports_history_sync:
             loop = self._history_loop
         else:
             return False
 
-        task = asyncio.create_task(loop(run_id, user_id), name=f"ts-watch-{run_id}")
+        # A fresh context: the watcher outlives the request that armed it and
+        # must inherit neither its provider time budget (HA) nor its "account
+        # lock held" marker (Sol-Review Runde 4).
+        task = asyncio.get_running_loop().create_task(
+            loop(run_id, user_id), name=f"ts-watch-{run_id}",
+            context=contextvars.Context(),
+        )
         self._handles[run_id] = WatchHandle(run_id=run_id, user_id=user_id, task=task)
         logger.info("watching run %s via %s", run_id, loop.__name__)
         return True
@@ -160,6 +191,19 @@ class Watcher:
             with contextlib.suppress(BaseException):
                 await handle.task
 
+    async def release(self, run_id: int) -> None:
+        """Stop the run's watcher — unless the caller IS that watcher.
+
+        A deck can finish from a request (the last „Weiter") or from the
+        watcher's own advance.  The request stops the watcher right away, so
+        the API stops reporting ``watching`` for a finished run (Runde 4);
+        the watcher's own loop simply ends at its next status check.
+        """
+        handle = self._handles.get(run_id)
+        if handle is None or handle.task is asyncio.current_task():
+            return
+        await self.stop(run_id)
+
     async def stop_all(self) -> None:
         for run_id in list(self._handles):
             await self.stop(run_id)
@@ -193,12 +237,15 @@ class Watcher:
                     return
 
                 try:
-                    session = await open_session(user_id, state.provider)
+                    session = await open_run_session(run_id)
                     async with runs.advance_lock(run_id):
                         fresh = await runs.get_state(run_id, user_id)
                         if fresh is None or fresh.status is not RunStatus.ACTIVE:
                             return
                         verdict = await runs.sync_from_history(session, fresh)
+                except AccountMismatch:
+                    await self._account_changed(run_id, user_id)
+                    return
                 except AccountNotConnected:
                     # SEC-06: the account is gone — endless retries would
                     # never succeed.  Say so once and stop.
@@ -250,6 +297,10 @@ class Watcher:
                 if state is None or state.status is not RunStatus.ACTIVE:
                     logger.info("run %s no longer active — stopping watcher", run_id)
                     return
+                if not await _drives(state):
+                    logger.info("run %s does not hold the playing slot — "
+                                "stopping watcher", run_id)
+                    return
 
                 # The very first tick after a start has no previous poll, which
                 # used to make a natural track end look like a native skip —
@@ -265,8 +316,15 @@ class Watcher:
                     )
 
                 try:
-                    session = await open_session(user_id, state.provider)
+                    # Sol-Review Runde 2: the session is bound to the run's
+                    # Spotify account.  Connecting another account in the
+                    # same browser must stop this watcher, not hand it the
+                    # new account's token.
+                    session = await open_run_session(run_id)
                     playback = await session.provider.get_playback_state(session.token)
+                except AccountMismatch:
+                    await self._account_changed(run_id, user_id)
+                    return
                 except AccountNotConnected:
                     # SEC-06: no account, no polling — a disconnect must not
                     # leave an orphaned loop warning every few seconds.
@@ -298,245 +356,47 @@ class Watcher:
 
                 consecutive_errors = 0
 
-                # Everything the engine needs to judge this snapshot has to be
-                # written down BEFORE it judges: how far the card got, and
-                # whether the service is still inside the context we set.
-                await self._observe(state, playback)
-
-                # window_size lets reconcile recognise the AN-2 window-end
-                # patterns (ADR-002 Auflage 2); state.window_anchor carries
-                # which context was last asserted (persisted since M012).
-                verdict = engine.reconcile(
-                    state, playback, previous_state=previous_state,
-                    window_size=settings.context_window_size,
-                )
-                handle = self._handles.get(run_id)
-
-                # Player modes are checked every poll, not just at start: the
-                # listener can flip Spotify's own shuffle back on mid-run, and
-                # from then on our order means nothing.  Not while they are
-                # playing their own music, though — F8 is "beobachten statt
-                # kämpfen", and their shuffle is theirs then.
-                if not verdict.drifted:
-                    await self._check_playback_modes(
-                        state, session, playback, handle,
-                    )
-
-                if verdict.idle:
-                    idle_since = idle_since or time.time()
-                    if time.time() - idle_since > settings.watcher_idle_timeout_seconds:
-                        await db.record_event(
-                            run_id, "watcher_stopped", cursor=state.cursor,
-                            detail={"reason": "idle timeout"},
-                        )
-                        logger.info("run %s idle too long — stopping watcher", run_id)
+                # Sol-Review (Runden 1 + 2): the poll took time, and a start,
+                # stop, pause or archive may have landed meanwhile.  The whole
+                # judgement of this snapshot — observation, manual-use state
+                # machine, device follow, refills, advance — happens under the
+                # ACCOUNT lock, on a freshly read row that must still be ACTIVE
+                # and at the playback generation the poll started from.
+                # Nothing else can change the run while we hold the lock, so a
+                # snapshot that passes here cannot be overtaken half-way.
+                # Sleeps happen after the lock is released.
+                step = _Step()
+                async with runs.advance_lock(run_id):
+                    fresh = await runs.get_state(run_id, user_id)
+                    if fresh is None or fresh.status is not RunStatus.ACTIVE:
+                        logger.info("run %s no longer active — stopping watcher",
+                                    run_id)
                         return
-                else:
-                    idle_since = None
-
-                # ADR-005: a context that ran out is NOT the listener taking
-                # over.  Book the card, assert the next one, and let the F8
-                # machine stay out of it — that misclassification is what made
-                # every second track need a manual confirmation.
-                if verdict.context_lost and verdict.should_advance:
-                    try:
-                        if await self._advance_context_lost(
-                            session, run_id, user_id, state, verdict
-                        ):
-                            previous_state = None
-                            await asyncio.sleep(MIN_SLEEP)
-                            continue
-                    except ProviderError as exc:
-                        logger.warning("watcher %s: context recovery failed: %s",
-                                       run_id, exc)
-                        await asyncio.sleep(
-                            _backoff(exc, settings.watcher_poll_seconds)
-                        )
+                    if fresh.playback_gen != state.playback_gen:
+                        previous_state = None
                         continue
-
-                if verdict.drifted:
-                    if handle and not handle.drifted:
-                        handle.drifted = True
-                        await db.record_event(
-                            run_id, "drift", cursor=state.cursor,
-                            detail={"note": verdict.note,
-                                    "playing": playback.track_id if playback else None},
-                        )
-                        logger.info("run %s drifted: %s", run_id, verdict.note)
-                elif handle and handle.drifted and not verdict.idle:
-                    handle.drifted = False
-                    await db.record_event(
-                        run_id, "drift_resolved", cursor=state.cursor
+                    # Sol-Review Runde 4: a run that no longer holds the
+                    # playing slot („Neuer Durchlauf", yielded to another
+                    # run) is not driven — a poll is never judged for it.
+                    if not await _drives(fresh):
+                        logger.info("run %s does not hold the playing slot — "
+                                    "stopping watcher", run_id)
+                        return
+                    state = fresh
+                    idle_since = await self._judge(
+                        run_id, user_id, state, session, playback,
+                        previous_state, idle_since, step,
                     )
-
-                # F8 (WP3-D3): every observation feeds the manual-use state
-                # machine.  While an episode is open (detected / awaiting /
-                # suspended) True Shuffle only observes — no advance, no
-                # commands; the machine itself decides resume/pause/suspend
-                # per manual_use_policy.  A pure idle poll outside an episode
-                # is NOT a manual observation (Zustand D handling above).
-                manual_state = runs.MANUAL_NONE
-                try:
-                    manual_state = await runs.manual_tick(
-                        session, state,
-                        drifted=verdict.drifted,
-                        idle=verdict.idle,
-                        advancing=verdict.should_advance,
-                        playback=playback,
-                    )
-                except ProviderError as exc:
-                    # The auto_resume window assert can fail like any other
-                    # command (device gone) — observe on, next poll retries.
-                    logger.warning("watcher %s: manual resume failed: %s",
-                                   run_id, exc)
-                    await asyncio.sleep(
-                        _backoff(exc, settings.watcher_poll_seconds)
-                    )
-                    continue
-                if manual_state != runs.MANUAL_NONE:
-                    if manual_state == runs.MANUAL_SUSPENDED:
-                        # The run was paused in a controlled way — the top of
-                        # the next loop iteration ends this watcher.
-                        logger.info("run %s suspended after manual use", run_id)
+                if step.stop:
+                    return
+                if step.repoll:
+                    previous_state = None
+                if step.keep_previous:
                     previous_state = playback
+                    handle = self._handles.get(run_id)
                     if handle is not None:
                         handle.last_state = playback
-                    await asyncio.sleep(
-                        _next_delay(playback, settings.watcher_poll_seconds,
-                                    paused=True,
-                                    max_poll=settings.watcher_max_poll_seconds)
-                    )
-                    continue
-
-                # MAN-05 (Phase 4): the listener moved OUR playback to another
-                # device — same title, new device_id.  That is deliberate use,
-                # not a takeover: follow the playback so later commands reach
-                # the device the listener is actually hearing, instead of
-                # yanking audio back to the old one.  Ledger says so once.
-                if (
-                    playback is not None
-                    and playback.is_playing
-                    and not verdict.drifted
-                    and playback.track_id == state.current_track_id
-                    and playback.device_id
-                    and state.device_id
-                    and playback.device_id != state.device_id
-                ):
-                    await db.update_run(run_id, device_id=playback.device_id)
-                    state.device_id = playback.device_id
-                    await db.record_event(
-                        run_id, "device_changed", cursor=state.cursor,
-                        detail={"note": "playback moved to another device — "
-                                        "following it"},
-                    )
-                    logger.info("run %s followed playback to a new device",
-                                run_id)
-
-                # ADR-005: the running context is about to run out of OUR
-                # cards.  Letting it reach the end is exactly how Autoplay gets
-                # the device, so the next chunk is asserted while there is
-                # still runway — position preserved, one command.
-                if (
-                    not verdict.should_advance
-                    and not verdict.drifted
-                    and not verdict.idle
-                    and execution.needs_refill(state)
-                    and playback is not None
-                    and playback.is_playing
-                    and playback.track_id == state.current_track_id
-                ):
-                    async with runs.advance_lock(run_id):
-                        fresh = await runs.get_state(run_id, user_id)
-                        if (
-                            fresh is not None
-                            and fresh.status is RunStatus.ACTIVE
-                            and fresh.cursor == state.cursor
-                            and execution.needs_refill(fresh)
-                        ):
-                            await db.record_event(
-                                run_id, "context_refill", cursor=fresh.cursor,
-                                detail={"anchor": fresh.window_anchor,
-                                        "size": fresh.window_size},
-                            )
-                            await runs.reassert_window(
-                                session, fresh, cause="refill",
-                                playback=playback, previous_window=None,
-                            )
-                            state = fresh
-
-                # ADR-004 self-healing: the expected title demonstrably plays
-                # but no window is known to be set (process restart, or a
-                # failed immediate re-assert after a replan).  Assert the
-                # fresh window now, position preserved — instead of waiting
-                # for the next boundary and hard-restarting a title there
-                # (the old SP-006 residue).
-                if (
-                    not verdict.should_advance
-                    and not verdict.drifted
-                    and not verdict.idle
-                    and state.window_anchor is None
-                    and playback is not None
-                    and playback.is_playing
-                    and playback.track_id == state.current_track_id
-                ):
-                    async with runs.advance_lock(run_id):
-                        fresh = await runs.get_state(run_id, user_id)
-                        if (
-                            fresh is not None
-                            and fresh.status is RunStatus.ACTIVE
-                            and fresh.cursor == state.cursor
-                            and fresh.window_anchor is None
-                        ):
-                            outcome = await runs.reassert_window(
-                                session, fresh, cause="watcher",
-                                playback=playback,
-                            )
-                            if outcome == "failed":
-                                # Like any failed command: back off, re-poll.
-                                await asyncio.sleep(
-                                    max(settings.watcher_poll_seconds * 2,
-                                        MIN_SLEEP)
-                                )
-                                continue
-
-                if verdict.should_advance:
-                    try:
-                        async with runs.advance_lock(run_id):
-                            # Re-read under the lock: a browser event may have
-                            # advanced this run while we were polling.
-                            fresh = await runs.get_state(run_id, user_id)
-                            if (
-                                fresh is not None
-                                and fresh.status is RunStatus.ACTIVE
-                                and fresh.cursor == state.cursor
-                            ):
-                                assert verdict.reason is not None
-                                await runs.advance(
-                                    session, fresh, reason=verdict.reason,
-                                    device_id=fresh.device_id,
-                                )
-                                state = fresh
-                    except ProviderError as exc:
-                        # ADR-002 Auflagen 1 + 5: a command that failed (device
-                        # gone → 404, quota → 429) consumed nothing — runs.advance
-                        # persists the cursor only after the command landed.
-                        # Back off (respecting Retry-After when the provider
-                        # sent one) and re-poll instead of doubling commands.
-                        logger.warning("watcher %s: advance failed: %s", run_id, exc)
-                        await asyncio.sleep(
-                            _backoff(exc, settings.watcher_poll_seconds)
-                        )
-                        continue
-
-                previous_state = playback
-                if handle is not None:
-                    handle.last_state = playback
-
-                await asyncio.sleep(
-                    _next_delay(playback, settings.watcher_poll_seconds,
-                                paused=verdict.drifted,
-                                max_poll=settings.watcher_max_poll_seconds)
-                )
+                await asyncio.sleep(step.delay)
         except asyncio.CancelledError:  # pragma: no cover - shutdown path
             raise
         except Exception:
@@ -548,6 +408,225 @@ class Watcher:
                 )
         finally:
             self._handles.pop(run_id, None)
+
+    async def _judge(
+        self,
+        run_id: int,
+        user_id: int,
+        state: RunState,
+        session: Session,
+        playback: Optional[PlaybackState],
+        previous_state: Optional[PlaybackState],
+        idle_since: Optional[float],
+        step: _Step,
+    ) -> Optional[float]:
+        """Judge one snapshot and act on it.  The caller holds the account
+        lock and has checked status and generation on a fresh row.
+
+        Fills *step* with what the loop does next (stop / sleep how long /
+        keep this snapshot as the previous one) and returns ``idle_since``.
+        """
+        settings = get_settings()
+        base = settings.watcher_poll_seconds
+        max_poll = settings.watcher_max_poll_seconds
+
+        # Everything the engine needs to judge this snapshot has to be
+        # written down BEFORE it judges: how far the card got, and whether
+        # the service is still inside the context we set.
+        await self._observe(state, playback)
+
+        # window_size lets reconcile recognise the AN-2 window-end patterns
+        # (ADR-002 Auflage 2); state.window_anchor carries which context was
+        # last asserted (persisted since M012).
+        verdict = engine.reconcile(
+            state, playback, previous_state=previous_state,
+            window_size=settings.context_window_size,
+        )
+        handle = self._handles.get(run_id)
+
+        # Player modes are checked every poll, not just at start: the
+        # listener can flip Spotify's own shuffle back on mid-run, and from
+        # then on our order means nothing.  Not while they are playing their
+        # own music, though — F8 is "beobachten statt kämpfen", and their
+        # shuffle is theirs then.
+        if not verdict.drifted:
+            await self._check_playback_modes(state, session, playback, handle)
+
+        if verdict.idle:
+            idle_since = idle_since or time.time()
+            if time.time() - idle_since > settings.watcher_idle_timeout_seconds:
+                await db.record_event(
+                    run_id, "watcher_stopped", cursor=state.cursor,
+                    detail={"reason": "idle timeout"},
+                )
+                logger.info("run %s idle too long — stopping watcher", run_id)
+                step.stop = True
+                return idle_since
+        else:
+            idle_since = None
+
+        # ADR-005: a context that ran out is NOT the listener taking over.
+        # Book the card, assert the next one, and let the F8 machine stay out
+        # of it — that misclassification is what made every second track
+        # need a manual confirmation.
+        if verdict.context_lost and verdict.should_advance:
+            try:
+                if await self._advance_context_lost(
+                    session, run_id, user_id, state, verdict
+                ):
+                    step.repoll = True
+                    step.delay = MIN_SLEEP
+                    return idle_since
+            except ProviderError as exc:
+                logger.warning("watcher %s: context recovery failed: %s",
+                               run_id, exc)
+                step.delay = _backoff(exc, base)
+                return idle_since
+
+        if verdict.drifted:
+            if handle and not handle.drifted:
+                handle.drifted = True
+                await db.record_event(
+                    run_id, "drift", cursor=state.cursor,
+                    detail={"note": verdict.note,
+                            "playing": playback.track_id if playback else None},
+                )
+                logger.info("run %s drifted: %s", run_id, verdict.note)
+        elif handle and handle.drifted and not verdict.idle:
+            handle.drifted = False
+            await db.record_event(run_id, "drift_resolved", cursor=state.cursor)
+
+        # F8 (WP3-D3): every observation feeds the manual-use state machine.
+        # While an episode is open (detected / awaiting / suspended) True
+        # Shuffle only observes — no advance, no commands; the machine itself
+        # decides resume/pause/suspend per manual_use_policy.  A pure idle
+        # poll outside an episode is NOT a manual observation (Zustand D
+        # handling above).  manual_tick re-checks status and generation on
+        # its own fresh read and answers MANUAL_STALE instead of writing.
+        try:
+            manual_state = await runs.manual_tick(
+                session, state,
+                drifted=verdict.drifted,
+                idle=verdict.idle,
+                advancing=verdict.should_advance,
+                playback=playback,
+            )
+        except ProviderError as exc:
+            # The auto_resume window assert can fail like any other command
+            # (device gone) — observe on, next poll retries.
+            logger.warning("watcher %s: manual resume failed: %s", run_id, exc)
+            step.delay = _backoff(exc, base)
+            return idle_since
+        if manual_state == runs.MANUAL_STALE:
+            step.repoll = True
+            step.delay = 0.0
+            return idle_since
+        if manual_state != runs.MANUAL_NONE:
+            if manual_state == runs.MANUAL_SUSPENDED:
+                # The run was paused in a controlled way — the top of the
+                # next loop iteration ends this watcher.
+                logger.info("run %s suspended after manual use", run_id)
+            step.keep_previous = True
+            step.delay = _next_delay(playback, base, paused=True,
+                                     max_poll=max_poll)
+            return idle_since
+
+        # MAN-05 (Phase 4): the listener moved OUR playback to another device
+        # — same title, new device_id.  That is deliberate use, not a
+        # takeover: follow the playback so later commands reach the device
+        # the listener is actually hearing.  Ledger says so once.
+        if not verdict.drifted:
+            await self._follow_device(run_id, user_id, state, playback)
+
+        # ADR-005: the running context is about to run out of OUR cards.
+        # Letting it reach the end is exactly how Autoplay gets the device, so
+        # the next chunk is asserted while there is still runway — position
+        # preserved, one command.
+        if (
+            not verdict.should_advance
+            and not verdict.drifted
+            and not verdict.idle
+            and execution.needs_refill(state)
+            and playback is not None
+            and playback.is_playing
+            and playback.track_id == state.current_track_id
+        ):
+            await db.record_event(
+                run_id, "context_refill", cursor=state.cursor,
+                detail={"anchor": state.window_anchor, "size": state.window_size},
+            )
+            await runs.reassert_window(
+                session, state, cause="refill",
+                playback=playback, previous_window=None,
+            )
+
+        # ADR-004 self-healing: the expected title demonstrably plays but no
+        # window is known to be set (process restart, or a failed immediate
+        # re-assert after a replan).  Assert the fresh window now, position
+        # preserved — instead of waiting for the next boundary and
+        # hard-restarting a title there (the old SP-006 residue).
+        if (
+            not verdict.should_advance
+            and not verdict.drifted
+            and not verdict.idle
+            and state.window_anchor is None
+            and playback is not None
+            and playback.is_playing
+            and playback.track_id == state.current_track_id
+        ):
+            outcome = await runs.reassert_window(
+                session, state, cause="watcher", playback=playback,
+            )
+            if outcome == "failed":
+                # Like any failed command: back off, re-poll.
+                step.delay = max(base * 2, MIN_SLEEP)
+                return idle_since
+
+        if verdict.should_advance:
+            try:
+                assert verdict.reason is not None
+                await runs.advance(
+                    session, state, reason=verdict.reason,
+                    device_id=state.device_id,
+                )
+            except ProviderError as exc:
+                # ADR-002 Auflagen 1 + 5: a command that failed (device gone →
+                # 404, quota → 429) consumed nothing — runs.advance persists
+                # the cursor only after the command landed.  Back off
+                # (respecting Retry-After when the provider sent one) and
+                # re-poll instead of doubling commands.
+                logger.warning("watcher %s: advance failed: %s", run_id, exc)
+                step.delay = _backoff(exc, base)
+                return idle_since
+
+        step.keep_previous = True
+        step.delay = _next_delay(playback, base, paused=verdict.drifted,
+                                 max_poll=max_poll)
+        return idle_since
+
+    async def _account_changed(self, run_id: int, user_id: int) -> None:
+        """The run's identity now links ANOTHER provider account.
+
+        Stop driving instead of steering a stranger's player: the run is
+        paused (no command is sent — the token we could send it with belongs
+        to the other account) and the ledger says why.
+        """
+        async with runs.advance_lock(run_id):
+            run = await db.get_run(run_id, user_id=user_id)
+            if run is None:
+                return
+            if run["status"] == RunStatus.ACTIVE.value:
+                await db.update_run(run_id, status=RunStatus.PAUSED.value,
+                                    bump_gen=True)
+            await db.record_event(
+                run_id, "watcher_stopped", cursor=run["cursor"],
+                detail={"reason": "account changed",
+                        "note": "In dieser Sitzung ist jetzt ein anderes "
+                                "Konto verbunden — der Hörvorgang pausiert, "
+                                "statt das andere Konto zu steuern."},
+            )
+        logger.info("run %s: linked account changed — paused, watcher stopped",
+                    run_id)
 
     # -- observation helpers ---------------------------------------------
 
@@ -583,13 +662,16 @@ class Watcher:
         )
         if not changed:
             return
-        await db.record_observation(
+        written = await db.record_observation(
             state.run_id,
             track_id=playback.track_id,
             progress_ms=playback.progress_ms,
             duration_ms=playback.duration_ms,
             satisfied=satisfied,
+            expect_gen=state.playback_gen,
         )
+        if not written:
+            return  # a newer start/stop owns the row — this poll is stale
         if state.observed_track_id != playback.track_id:
             state.observed_progress_ms = playback.progress_ms
         else:
@@ -599,6 +681,51 @@ class Watcher:
         state.observed_track_id = playback.track_id
         state.observed_duration_ms = playback.duration_ms
         state.card_satisfied = state.card_satisfied or satisfied
+
+    async def _follow_device(
+        self,
+        run_id: int,
+        user_id: int,
+        state: RunState,
+        playback: Optional[PlaybackState],
+    ) -> bool:
+        """MAN-05: follow OUR playback to the device the listener moved it to.
+
+        Sol-Review: the snapshot may predate a deliberate device change (HA
+        or the player's „Start" on another device).  Under the advance lock —
+        which every start holds — the row is re-read and must still be at the
+        generation and on the device this poll started from; the write itself
+        is a compare-and-set on the generation.  A stale observation is
+        dropped, never written back.
+        """
+        if not (
+            playback is not None
+            and playback.is_playing
+            and playback.track_id == state.current_track_id
+            and playback.device_id
+            and state.device_id
+            and playback.device_id != state.device_id
+        ):
+            return False
+        async with runs.advance_lock(run_id):
+            fresh = await runs.get_state(run_id, user_id)
+            if (
+                fresh is None
+                or fresh.status is not RunStatus.ACTIVE
+                or fresh.playback_gen != state.playback_gen
+                or fresh.device_id != state.device_id
+            ):
+                return False
+            if not await db.update_run(run_id, device_id=playback.device_id,
+                                       expect_gen=state.playback_gen):
+                return False
+        state.device_id = playback.device_id
+        await db.record_event(
+            run_id, "device_changed", cursor=state.cursor,
+            detail={"note": "playback moved to another device — following it"},
+        )
+        logger.info("run %s followed playback to a new device", run_id)
+        return True
 
     async def _check_playback_modes(
         self,
@@ -674,6 +801,7 @@ class Watcher:
             if (
                 fresh is None
                 or fresh.status is not RunStatus.ACTIVE
+                or fresh.playback_gen != state.playback_gen
                 or fresh.cursor != state.cursor
             ):
                 return False
@@ -696,6 +824,16 @@ class Watcher:
                 device_id=fresh.device_id, context_lost=True,
             )
         return True
+
+
+async def _drives(state: RunState) -> bool:
+    """Whether the playback loop may judge polls for *state*: an ACTIVE
+    Live-Modus run whose play landed (``slot_claimed``, M015)."""
+    if state.status is not RunStatus.ACTIVE:
+        return False
+    if state.mode is not RunMode.CONTROLLER:
+        return True
+    return await db.slot_claimed(state.run_id)
 
 
 def _backoff(exc: BaseException, base: float) -> float:
