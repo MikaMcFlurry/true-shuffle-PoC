@@ -6,10 +6,11 @@ this service, refreshing it if necessary".  That belongs in one place.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from app import db
 from app.crypto import VaultError
@@ -25,6 +26,40 @@ logger = logging.getLogger(__name__)
 
 class AccountNotConnected(ProviderAuthError):
     """The user has not connected this service (or the link was removed)."""
+
+
+class AccountMismatch(AccountNotConnected):
+    """The stored link now belongs to a different provider account than the
+    caller expected (relinked to another Spotify user)."""
+
+
+#: One lock per connected account link (``user_id:provider``).  A refresh
+#: spends the refresh token; Spotify may rotate it, so two parallel refreshes
+#: of one link can invalidate each other (the loser gets ``invalid_grant``).
+_refresh_locks: Dict[str, asyncio.Lock] = {}
+
+
+def _refresh_lock(key: str) -> asyncio.Lock:
+    lock = _refresh_locks.get(key)
+    if lock is None:
+        lock = _refresh_locks[key] = asyncio.Lock()
+    return lock
+
+
+async def _load_account(user_id: int, provider_id: str, display: str) -> Dict[str, Any]:
+    try:
+        account = await db.get_provider_account(user_id, provider_id)
+    except VaultError as exc:
+        # SEC-07: an unreadable token blob (SECRET_KEY rotation with a
+        # surviving session, restored backup under another key, bit rot)
+        # must be a "reconnect please", never an unhandled 500.
+        raise AccountNotConnected(
+            "Die gespeicherten Zugangsdaten sind nicht mehr lesbar "
+            "(Schlüssel geändert?) — bitte den Dienst neu verbinden."
+        ) from exc
+    if account is None:
+        raise AccountNotConnected(f"{display} is not connected for this user")
+    return account
 
 
 @dataclass
@@ -43,34 +78,52 @@ class Session:
         return self.provider.capabilities.id
 
 
-async def open_session(user_id: int, provider_id: str) -> Session:
-    """Load credentials for *user_id* on *provider_id*, refreshing if stale."""
-    provider = get_provider(provider_id)
-    try:
-        account = await db.get_provider_account(user_id, provider_id)
-    except VaultError as exc:
-        # SEC-07: an unreadable token blob (SECRET_KEY rotation with a
-        # surviving session, restored backup under another key, bit rot)
-        # must be a "reconnect please", never an unhandled 500.
-        raise AccountNotConnected(
-            "Die gespeicherten Zugangsdaten sind nicht mehr lesbar "
-            "(Schlüssel geändert?) — bitte den Dienst neu verbinden."
-        ) from exc
-    if account is None:
-        raise AccountNotConnected(
-            f"{provider.capabilities.display_name} is not connected for this user"
-        )
+async def open_session(
+    user_id: int,
+    provider_id: str,
+    *,
+    expected_provider_user_id: Optional[str] = None,
+) -> Session:
+    """Load credentials for *user_id* on *provider_id*, refreshing if stale.
 
-    token = TokenBundle.from_dict(account["token"])
-    if not token.access_token:
-        raise AccountNotConnected(
-            f"{provider.capabilities.display_name} credentials are empty — reconnect"
-        )
+    ``expected_provider_user_id`` binds the session to one provider account:
+    the id is checked on the very row the credentials come from (and again on
+    the re-read under the refresh lock), so a link that was re-pointed to
+    another Spotify user between lookup and use is refused, never used.
+
+    Refreshes of one account link are serialised: the second caller waits and
+    then finds the token the first one stored.
+    """
+    provider = get_provider(provider_id)
+    display = provider.capabilities.display_name
+
+    def _checked(account: Dict[str, Any]) -> TokenBundle:
+        if (
+            expected_provider_user_id is not None
+            and str(account.get("provider_user_id") or "") != expected_provider_user_id
+        ):
+            raise AccountMismatch(
+                f"{display}: this link now belongs to another account"
+            )
+        token = TokenBundle.from_dict(account["token"])
+        if not token.access_token:
+            raise AccountNotConnected(f"{display} credentials are empty — reconnect")
+        return token
+
+    account = await _load_account(user_id, provider_id, display)
+    token = _checked(account)
 
     if provider.needs_refresh(token, now=time.time()):
-        logger.info("Refreshing %s credentials for user %s", provider_id, user_id)
-        token = await provider.refresh(token)
-        await db.update_account_token(user_id, provider_id, token.to_dict())
+        async with _refresh_lock(f"{user_id}:{provider_id}"):
+            # Re-read under the lock: a parallel caller may have refreshed
+            # (and rotated the refresh token) while we waited.
+            account = await _load_account(user_id, provider_id, display)
+            token = _checked(account)
+            if provider.needs_refresh(token, now=time.time()):
+                logger.info("Refreshing %s credentials for user %s",
+                            provider_id, user_id)
+                token = await provider.refresh(token)
+                await db.update_account_token(user_id, provider_id, token.to_dict())
 
     # Serialise player calls per connected account, not per access token.
     token.extra.setdefault("account_key", f"{user_id}:{provider_id}")

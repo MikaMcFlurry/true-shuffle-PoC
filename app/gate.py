@@ -40,9 +40,27 @@ from app.config import get_settings
 #: Reachable without the code. `/health` is what the platform polls to decide
 #: whether the machine is alive — gating it would make every deploy look dead.
 #: `/static` is what the gate page itself is styled with.
-#: `/api/integrations/ha/` carries its own bearer key (app/routes_ha.py) — a
-#: machine caller has no browser session to hold the shared code.
-_OPEN_PATHS = ("/health", "/zugang", "/static/", "/api/integrations/ha/")
+_OPEN_PATHS = ("/health", "/zugang", "/static/")
+
+#: Exactly one (method, path) pair carries its own bearer key
+#: (app/routes_ha.py) — a machine caller has no browser session to hold the
+#: shared code.  Matched exactly, never as a prefix (Sol-Review): a sibling
+#: path, a trailing slash, an encoded or dot-segment variant or another
+#: method stays behind the gate.
+_KEYED_ENDPOINTS = frozenset({("POST", "/api/integrations/ha/resume")})
+
+
+def _keyed_endpoint(request: Request) -> bool:
+    raw = request.scope.get("raw_path")
+    if isinstance(raw, bytes | bytearray):
+        # The raw target, so %2F / %2e / encoded slashes cannot sneak a
+        # different route past an exact comparison.
+        path = bytes(raw).split(b"?", 1)[0].decode("latin-1")
+    else:
+        path = request.url.path
+    return (request.method.upper(), path) in _KEYED_ENDPOINTS and (
+        request.url.path == path
+    )
 
 _PAGE = """<!DOCTYPE html>
 <html lang="de">
@@ -113,7 +131,7 @@ class AccessGate(BaseHTTPMiddleware):
         if not code:
             return await call_next(request)          # not deployed, not gated
 
-        if request.url.path.startswith(_OPEN_PATHS):
+        if request.url.path.startswith(_OPEN_PATHS) or _keyed_endpoint(request):
             return await call_next(request)
 
         if request.session.get("access_ok") is True:

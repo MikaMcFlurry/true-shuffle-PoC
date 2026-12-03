@@ -298,6 +298,15 @@ class Watcher:
 
                 consecutive_errors = 0
 
+                # Sol-Review: the poll took time, and a start/stop/archive may
+                # have landed meanwhile (HA moving the run to another device).
+                # A snapshot polled under an older playback generation says
+                # nothing about the run as it is now — drop it, re-read, poll
+                # again.  Writing it would put the old device back.
+                if await db.get_playback_gen(run_id) != state.playback_gen:
+                    previous_state = None
+                    continue
+
                 # Everything the engine needs to judge this snapshot has to be
                 # written down BEFORE it judges: how far the card got, and
                 # whether the service is still inside the context we set.
@@ -413,24 +422,8 @@ class Watcher:
                 # not a takeover: follow the playback so later commands reach
                 # the device the listener is actually hearing, instead of
                 # yanking audio back to the old one.  Ledger says so once.
-                if (
-                    playback is not None
-                    and playback.is_playing
-                    and not verdict.drifted
-                    and playback.track_id == state.current_track_id
-                    and playback.device_id
-                    and state.device_id
-                    and playback.device_id != state.device_id
-                ):
-                    await db.update_run(run_id, device_id=playback.device_id)
-                    state.device_id = playback.device_id
-                    await db.record_event(
-                        run_id, "device_changed", cursor=state.cursor,
-                        detail={"note": "playback moved to another device — "
-                                        "following it"},
-                    )
-                    logger.info("run %s followed playback to a new device",
-                                run_id)
+                if not verdict.drifted:
+                    await self._follow_device(run_id, user_id, state, playback)
 
                 # ADR-005: the running context is about to run out of OUR
                 # cards.  Letting it reach the end is exactly how Autoplay gets
@@ -450,6 +443,7 @@ class Watcher:
                         if (
                             fresh is not None
                             and fresh.status is RunStatus.ACTIVE
+                            and fresh.playback_gen == state.playback_gen
                             and fresh.cursor == state.cursor
                             and execution.needs_refill(fresh)
                         ):
@@ -484,6 +478,7 @@ class Watcher:
                         if (
                             fresh is not None
                             and fresh.status is RunStatus.ACTIVE
+                            and fresh.playback_gen == state.playback_gen
                             and fresh.cursor == state.cursor
                             and fresh.window_anchor is None
                         ):
@@ -508,6 +503,7 @@ class Watcher:
                             if (
                                 fresh is not None
                                 and fresh.status is RunStatus.ACTIVE
+                                and fresh.playback_gen == state.playback_gen
                                 and fresh.cursor == state.cursor
                             ):
                                 assert verdict.reason is not None
@@ -583,13 +579,16 @@ class Watcher:
         )
         if not changed:
             return
-        await db.record_observation(
+        written = await db.record_observation(
             state.run_id,
             track_id=playback.track_id,
             progress_ms=playback.progress_ms,
             duration_ms=playback.duration_ms,
             satisfied=satisfied,
+            expect_gen=state.playback_gen,
         )
+        if not written:
+            return  # a newer start/stop owns the row — this poll is stale
         if state.observed_track_id != playback.track_id:
             state.observed_progress_ms = playback.progress_ms
         else:
@@ -599,6 +598,51 @@ class Watcher:
         state.observed_track_id = playback.track_id
         state.observed_duration_ms = playback.duration_ms
         state.card_satisfied = state.card_satisfied or satisfied
+
+    async def _follow_device(
+        self,
+        run_id: int,
+        user_id: int,
+        state: RunState,
+        playback: Optional[PlaybackState],
+    ) -> bool:
+        """MAN-05: follow OUR playback to the device the listener moved it to.
+
+        Sol-Review: the snapshot may predate a deliberate device change (HA
+        or the player's „Start" on another device).  Under the advance lock —
+        which every start holds — the row is re-read and must still be at the
+        generation and on the device this poll started from; the write itself
+        is a compare-and-set on the generation.  A stale observation is
+        dropped, never written back.
+        """
+        if not (
+            playback is not None
+            and playback.is_playing
+            and playback.track_id == state.current_track_id
+            and playback.device_id
+            and state.device_id
+            and playback.device_id != state.device_id
+        ):
+            return False
+        async with runs.advance_lock(run_id):
+            fresh = await runs.get_state(run_id, user_id)
+            if (
+                fresh is None
+                or fresh.status is not RunStatus.ACTIVE
+                or fresh.playback_gen != state.playback_gen
+                or fresh.device_id != state.device_id
+            ):
+                return False
+            if not await db.update_run(run_id, device_id=playback.device_id,
+                                       expect_gen=state.playback_gen):
+                return False
+        state.device_id = playback.device_id
+        await db.record_event(
+            run_id, "device_changed", cursor=state.cursor,
+            detail={"note": "playback moved to another device — following it"},
+        )
+        logger.info("run %s followed playback to a new device", run_id)
+        return True
 
     async def _check_playback_modes(
         self,
@@ -674,6 +718,7 @@ class Watcher:
             if (
                 fresh is None
                 or fresh.status is not RunStatus.ACTIVE
+                or fresh.playback_gen != state.playback_gen
                 or fresh.cursor != state.cursor
             ):
                 return False

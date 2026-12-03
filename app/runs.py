@@ -369,7 +369,10 @@ async def create_run_v3(
     status = RunStatus.ACTIVE
     if (
         mode is RunMode.CONTROLLER
-        and await db.count_active_controller_runs(user_id, provider_id) > 0
+        # Per provider ACCOUNT (Sol-Review): a sibling identity's playing run
+        # occupies the same Spotify player.
+        and await db.active_controller_run_for_account(user_id, provider_id)
+        is not None
     ):
         status = RunStatus.PAUSED
 
@@ -530,6 +533,7 @@ def _to_state(row: Dict[str, Any]) -> RunState:
         observed_at=row.get("observed_at") or "",
         card_satisfied=bool(row.get("card_satisfied")),
         smart_shuffle_seen=bool(row.get("smart_shuffle_seen")),
+        playback_gen=int(row.get("playback_gen") or 0),
     )
 
 
@@ -696,14 +700,17 @@ async def _record_assertion(
         )
 
 
-async def _slot_conflict(user_id: int, provider: str) -> engine.RunError:
+async def _slot_conflict(
+    user_id: int, provider: str, blocker: Optional[Dict[str, Any]] = None
+) -> engine.RunError:
     """The idx_runs_one_playing 409 sentence, naming the blocking run.
 
     WP3-D3: "ein anderer Hörvorgang" without saying WHICH one sends the
     listener hunting through the dashboard — the blocker has a name (UC-16),
     so the refusal uses it.
     """
-    blocker = await db.active_controller_run(user_id, provider)
+    if blocker is None:
+        blocker = await db.active_controller_run(user_id, provider)
     who = ""
     if blocker is not None:
         name = blocker.get("name") or blocker.get("playlist_name") or ""
@@ -713,6 +720,40 @@ async def _slot_conflict(user_id: int, provider: str) -> engine.RunError:
         f"Ein anderer Hörvorgang{who} steuert gerade die Wiedergabe — "
         "stoppe oder pausiere ihn zuerst."
     )
+
+
+#: One lock per provider account (see :func:`_claim_playing_slot`).
+_slot_locks: Dict[str, asyncio.Lock] = {}
+
+
+async def _claim_playing_slot(state: RunState, **extra: Any) -> None:
+    """Move *state* to ACTIVE — only if its provider ACCOUNT has no other
+    actively playing controller run.
+
+    ``idx_runs_one_playing`` guards (user, provider), but one person holds
+    several local identities (one per browser session) linked to the same
+    Spotify account, and two runs driving one Spotify player is exactly what
+    SP-003 forbids (Sol-Review: two identities, one account, two watchers).
+    The check and the write sit under one per-account lock, so two requests
+    cannot both pass the check.
+    """
+    ids = await db.account_user_ids(state.user_id, state.provider)
+    key = f"{state.provider}:{ids[0]}"
+    lock = _slot_locks.get(key)
+    if lock is None:
+        lock = _slot_locks[key] = asyncio.Lock()
+    async with lock:
+        if state.mode is RunMode.CONTROLLER:
+            blocker = await db.active_controller_run_for_account(
+                state.user_id, state.provider, exclude_run_id=state.run_id
+            )
+            if blocker is not None:
+                raise await _slot_conflict(state.user_id, state.provider, blocker)
+        try:
+            await db.update_run(state.run_id, status=RunStatus.ACTIVE.value, **extra)
+        except aiosqlite.IntegrityError as exc:
+            raise await _slot_conflict(state.user_id, state.provider) from exc
+    state.status = RunStatus.ACTIVE
 
 
 async def start(
@@ -756,19 +797,21 @@ async def start(
         await _finish(state, session)
         return decision
 
+    # Sol-Review: the slot is claimed (paused → active) before the command,
+    # so no second run can take the player meanwhile — but the NEW device is
+    # written only after the provider accepted the play, and a refused start
+    # puts the status back (see the except below).  Every start is a new
+    # playback generation: a watcher poll from before it is discarded.
+    entry_status = state.status
     if state.status is RunStatus.PAUSED:
-        try:
-            await db.update_run(state.run_id, status=RunStatus.ACTIVE.value)
-        except aiosqlite.IntegrityError as exc:
-            # idx_runs_one_playing (SP-003): another controller run actively
-            # drives this provider.  A 409 sentence naming the blocker, not a
-            # bare 500.
-            raise await _slot_conflict(state.user_id, state.provider) from exc
-        state.status = RunStatus.ACTIVE
-
-    if device_id:
-        await db.update_run(state.run_id, device_id=device_id)
-        state.device_id = device_id
+        # idx_runs_one_playing (SP-003), now per provider account: another
+        # controller run actively drives this player → a 409 sentence
+        # naming the blocker, not a bare 500.
+        await _claim_playing_slot(state, bump_gen=True)
+    else:
+        await db.update_run(state.run_id, bump_gen=True)
+    state.playback_gen += 1
+    target_device = device_id or state.device_id
 
     # F8: a start IS the listener's decision to take the playback back — the
     # manual episode (detected / awaiting_decision / suspended) ends here,
@@ -791,13 +834,30 @@ async def start(
     # memory, not a place in the music.
     position_ms = _resume_position_ms(state)
 
-    await _apply(session, state, decision,
-                 device_id=device_id or state.device_id,
-                 force_override=True, position_ms=position_ms)
+    try:
+        await _apply(session, state, decision,
+                     device_id=target_device,
+                     force_override=True, position_ms=position_ms)
+    except ProviderError:
+        # Nothing was confirmed playing (ADR-002 Auflage 1: a failed command
+        # consumed nothing).  Leave the run as it was found: status back,
+        # device untouched — not „active" on a device that refused.
+        if state.status is not entry_status:
+            await db.update_run(state.run_id, status=entry_status.value,
+                                bump_gen=True)
+            state.status = entry_status
+            state.playback_gen += 1
+        raise
+    # The play landed: only now is the new device the run's device.
+    await db.update_run(state.run_id, device_id=device_id or None,
+                        mark_played=True, bump_gen=True)
+    state.playback_gen += 1
+    if device_id:
+        state.device_id = device_id
     await db.record_event(
         state.run_id, "started", cursor=state.cursor,
         detail={
-            "device_id": device_id or state.device_id,
+            "device_id": target_device,
             "note": decision.note,
             "position_ms": position_ms,
             "strategy": execution.effective_strategy(state, session)
@@ -805,7 +865,7 @@ async def start(
         },
     )
     await _probe_execution(session, state, decision,
-                           device_id=device_id or state.device_id)
+                           device_id=target_device)
     return decision
 
 
@@ -2261,7 +2321,8 @@ async def pause(session: Session, state: RunState) -> None:
     # F8: pausing ends any manual episode — the listener chose "pausiert
     # lassen", nothing is awaited any more.
     await db.update_run(state.run_id, status=RunStatus.PAUSED.value,
-                        manual_state=MANUAL_NONE, clear_manual_since=True)
+                        manual_state=MANUAL_NONE, clear_manual_since=True,
+                        bump_gen=True)
     await db.record_event(state.run_id, "paused", cursor=state.cursor)
 
 
@@ -2274,7 +2335,10 @@ async def resume(session: Session, state: RunState) -> RunState:
     """
     new_status = engine.resume_status(state)
     if state.status is not new_status:
-        await db.update_run(state.run_id, status=new_status.value)
+        if new_status is RunStatus.ACTIVE:
+            await _claim_playing_slot(state)
+        else:
+            await db.update_run(state.run_id, status=new_status.value)
         state.status = new_status
         await db.record_event(state.run_id, "resumed", cursor=state.cursor)
     return state
@@ -2309,7 +2373,7 @@ async def stop_run(session: Session, state: RunState) -> RunState:
             await session.provider.pause(session.token, device_id=state.device_id)
 
     await db.update_run(state.run_id, status=RunStatus.STOPPED.value,
-                        clear_device=True)
+                        clear_device=True, bump_gen=True)
     state.status = RunStatus.STOPPED
     state.device_id = None
     await _forget_window(state.run_id)
@@ -2336,13 +2400,14 @@ async def resume_run(session: Session, run_id: int) -> Optional[RunState]:
         return None
     new_status = engine.resume_status(state)
     if state.status is not new_status:
-        try:
+        if new_status is RunStatus.ACTIVE:
+            # idx_runs_one_playing — per provider ACCOUNT since the Sol
+            # review: another controller run of any identity linked to the
+            # same Spotify account is playing.  A sentence naming the
+            # blocker, not a 500, and not a second watcher on one player.
+            await _claim_playing_slot(state)
+        else:
             await db.update_run(run_id, status=new_status.value)
-        except aiosqlite.IntegrityError as exc:
-            # idx_runs_one_playing: another controller run is actively playing
-            # for this (user, provider).  A German sentence naming the
-            # blocker, not a 500.
-            raise await _slot_conflict(state.user_id, state.provider) from exc
         state.status = new_status
         await db.record_event(run_id, "resumed", cursor=state.cursor)
     return state
@@ -2484,7 +2549,7 @@ async def delete_run(user_id: int, run_id: int) -> bool:
 
     if run["archived_at"]:
         return True  # idempotent — archiving twice must not re-stamp
-    await db.update_run(run_id, archive=True)
+    await db.update_run(run_id, archive=True, bump_gen=True)
     await db.record_event(run_id, "archived", cursor=run["cursor"])
     return True
 
@@ -2527,7 +2592,8 @@ async def cancel(session: Session, state: RunState) -> None:
         # The device may already be gone; cancelling the deck must still work.
         with contextlib.suppress(ProviderError):
             await session.provider.pause(session.token, device_id=state.device_id)
-    await db.update_run(state.run_id, status=RunStatus.CANCELLED.value)
+    await db.update_run(state.run_id, status=RunStatus.CANCELLED.value,
+                        bump_gen=True)
     await _forget_window(state.run_id)
     await _release_contexts(session, state.run_id)
     await db.record_event(state.run_id, "cancelled", cursor=state.cursor)

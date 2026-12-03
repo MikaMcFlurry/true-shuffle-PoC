@@ -256,19 +256,35 @@ der Watcher wie gewohnt weiter.
 # Schlüssel erzeugen und direkt als Secret setzen — nicht in die Shell-History tippen
 KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 fly secrets set HA_RESUME_KEY="$KEY"
-# Nur nötig, sobald mehr als ein Spotify-Konto verbunden ist:
+# Auf Fly PFLICHT — ohne ihn antwortet der Endpunkt 503 "disabled":
 fly secrets set HA_RESUME_SPOTIFY_USER="<spotify-user-id>"
 ```
 
-Ohne `HA_RESUME_KEY` ist der Endpunkt aus (503 `disabled`). Der Zugangscode
-(`ACCESS_CODE`) gilt für diesen einen Pfad nicht — dort ersetzt ihn der
-Schlüssel. Verglichen wird in konstanter Zeit.
+Ohne `HA_RESUME_KEY` ist der Endpunkt aus (503 `disabled`), auf Fly
+(`FLY_APP_NAME` gesetzt) ebenso ohne `HA_RESUME_SPOTIFY_USER`. Lokal darf
+`HA_RESUME_SPOTIFY_USER` leer bleiben, solange genau ein Spotify-Konto
+verbunden ist. Die Spotify-ID wird an derselben Datenbankzeile geprüft, aus
+der das Token geladen wird — wurde die Verknüpfung inzwischen auf ein anderes
+Konto umgehängt, gibt es 404 `account_not_found` statt Wiedergabe.
+
+Der Zugangscode (`ACCESS_CODE`) gilt nur für **genau** `POST
+/api/integrations/ha/resume` nicht — dort ersetzt ihn der Schlüssel. Andere
+Methoden, Nachbarpfade, Schrägstrich am Ende, kodierte oder normalisierte
+Varianten bleiben hinter dem Code. Verglichen wird in konstanter Zeit.
 
 **Welcher Lauf?** Der Spotify-Lauf im Live-Modus mit Status
-`active`/`paused`/`stopped`, nicht archiviert, mit dem jüngsten `updated_at`
-— dieselbe Reihenfolge wie die Laufliste im Dashboard. Abgeschlossene,
-beendete und Handoff-Läufe zählen nicht. Hat die Person mehrere
-Browser-Identitäten mit demselben Spotify-Konto, zählen alle.
+`active`/`paused`/`stopped`, nicht archiviert, mit dem jüngsten
+`last_played_at` — gesetzt nur bei bestätigter Wiedergabe (gelandeter
+Start-Befehl, eigene Karte auf dem Gerät beobachtet, verbuchtes Weiterrücken),
+nicht beim bloßen Neu-Mischen. Nie gespielte Läufe kommen nur zum Zug, wenn es
+keinen gespielten gibt. Abgeschlossene, beendete und Handoff-Läufe zählen
+nicht. Hat die Person mehrere Browser-Identitäten mit demselben Spotify-Konto,
+zählen alle — und es spielt immer höchstens **ein** Lauf je Spotify-Konto: Läuft
+schon ein anderer (auch aus einer anderen Browser-Identität), kommt 409
+`run_conflict`.
+
+**Abgelehnter Start:** Lehnt Spotify den Start ab (z. B. 409
+`no_active_device`), bleibt der Lauf exakt wie vorher (Status und Gerät).
 
 **Position im Titel:** Die Karte (`cursor`) ist immer exakt. Mitten im Titel
 geht es nur weiter, wenn die letzte Beobachtung dieses Titels jünger als
@@ -306,20 +322,20 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<deutscher Satz>"}`:
 | HTTP | `error` | Bedeutung |
 |---|---|---|
 | 401 | `unauthorized` | Schlüssel fehlt/falsch |
-| 503 | `disabled` | `HA_RESUME_KEY` nicht gesetzt |
+| 503 | `disabled` | `HA_RESUME_KEY` nicht gesetzt (auf Fly auch: `HA_RESUME_SPOTIFY_USER` fehlt) |
 | 400 | `bad_request` | Body kein JSON-Objekt / Feld kein Text |
 | 404 | `account_not_found` | kein (passendes) Spotify-Konto verbunden |
 | 409 | `account_ambiguous` | mehrere Konten, `HA_RESUME_SPOTIFY_USER` fehlt |
 | 404 | `no_run` | kein fortsetzbarer Live-Modus-Lauf |
 | 404 | `device_not_found` | Gerät nicht in Spotify Connect sichtbar; zusätzlich `available_devices: [...]` |
 | 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
-| 409 | `spotify_reauth_required` | Spotify-Token ungültig/abgelaufen → in der App neu verbinden |
+| 409 | `spotify_reauth_required` | Spotify-Token ungültig/abgelaufen/widerrufen (auch `invalid_grant` beim Erneuern) → in der App neu verbinden |
 | 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
 | 409 | `run_conflict` | ein anderer Lauf steuert gerade (Text nennt ihn) |
 | 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
 | 402 | `spotify_premium_required` | kein Premium |
 | 429 | `spotify_rate_limited` | Spotify-Kontingent |
-| 502 | `spotify_error` | sonstiger Spotify-Fehler |
+| 502 | `spotify_error` | sonstiger Spotify-Fehler (feste deutsche Meldung, nie Spotify-Rohtext) |
 
 ### Beispiel `rest_command` (Home Assistant)
 

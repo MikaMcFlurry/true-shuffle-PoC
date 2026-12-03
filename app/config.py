@@ -99,8 +99,9 @@ class Settings(BaseSettings):
     #: Bearer key for ``POST /api/integrations/ha/resume``. Empty means the
     #: endpoint does not exist in practice (it answers 503 "disabled").
     ha_resume_key: str = ""
-    #: The Spotify user id whose runs the endpoint resumes. Empty is allowed
-    #: only while exactly one Spotify account is connected on this server.
+    #: The Spotify user id whose runs the endpoint resumes. Required on Fly
+    #: (``FLY_APP_NAME`` set → 503 "disabled" without it); locally empty is
+    #: allowed only while exactly one Spotify account is connected.
     ha_resume_spotify_user: str = ""
 
     # -- demo --------------------------------------------------------------

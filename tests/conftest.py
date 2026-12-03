@@ -78,11 +78,15 @@ def _fresh_window_registry():
     run id.  That was the sporadic full-module "fixture flakiness" RUN_STATE
     recorded during D1.  Production has one loop per process, so clearing per
     test is the correct, honest fix."""
-    from app import runs
+    from app import accounts, runs
 
     runs._advance_locks.clear()
+    runs._slot_locks.clear()
+    accounts._refresh_locks.clear()
     yield
     runs._advance_locks.clear()
+    runs._slot_locks.clear()
+    accounts._refresh_locks.clear()
 
 
 @pytest_asyncio.fixture

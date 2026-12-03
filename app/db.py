@@ -440,6 +440,13 @@ async def get_run(run_id: int, *, user_id: Optional[int] = None) -> Optional[Dic
     return data
 
 
+async def get_playback_gen(run_id: int) -> Optional[int]:
+    """The run's current playback generation (M013), or ``None`` if gone."""
+    cur = await get_db().execute("SELECT playback_gen FROM runs WHERE id = ?", (run_id,))
+    row = await cur.fetchone()
+    return int(row[0]) if row else None
+
+
 async def find_live_run(
     user_id: int, provider: str, playlist_id: str, mode: str
 ) -> Optional[Dict[str, Any]]:
@@ -632,8 +639,19 @@ async def update_run(
     clear_window: bool = False,
     execution_strategy: Optional[str] = None,
     smart_shuffle_seen: Optional[bool] = None,
-) -> None:
+    bump_gen: bool = False,
+    mark_played: bool = False,
+    expect_gen: Optional[int] = None,
+) -> bool:
     """Mutate one run row.
+
+    M013 (Sol-Review): ``bump_gen`` advances ``playback_gen`` — every
+    deliberate change of the playback state (start, stop, pause, cancel,
+    archive) does.  ``expect_gen`` turns the update into a compare-and-set:
+    it only lands while the row is still at that generation, which is how a
+    watcher observation from an older playback state is discarded.
+    ``mark_played`` stamps ``last_played_at`` (confirmed playback only).
+    Returns whether a row was written.
 
     WP3-D2 additions: ``cycle``/``plan_version`` (F2 reset), ``clear_device``
     (F1 stop releases the device — ``device_id=None`` has always meant "leave
@@ -714,15 +732,24 @@ async def update_run(
     if smart_shuffle_seen is not None:
         sets.append("smart_shuffle_seen = ?")
         params.append(1 if smart_shuffle_seen else 0)
+    if bump_gen:
+        sets.append("playback_gen = playback_gen + 1")
+    if mark_played:
+        sets.append("last_played_at = datetime('now')")
+    where = "id = ?"
     params.append(run_id)
+    if expect_gen is not None:
+        where += " AND playback_gen = ?"
+        params.append(int(expect_gen))
 
     db = get_db()
     try:
-        await db.execute(f"UPDATE runs SET {', '.join(sets)} WHERE id = ?", params)
+        cur = await db.execute(f"UPDATE runs SET {', '.join(sets)} WHERE {where}", params)
     except aiosqlite.Error:
         await db.rollback()
         raise
     await db.commit()
+    return (cur.rowcount or 0) > 0
 
 
 async def record_observation(
@@ -732,8 +759,14 @@ async def record_observation(
     progress_ms: int,
     duration_ms: int,
     satisfied: bool,
-) -> None:
+    expect_gen: Optional[int] = None,
+) -> bool:
     """Remember how far the card under the cursor actually got (M012).
+
+    The card was seen on the device, so this is confirmed playback and also
+    stamps ``last_played_at`` (M013).  With ``expect_gen`` the write only lands
+    while the run is still at the playback generation the observation was
+    polled under — a stale poll must not overwrite a newer start.
 
     Two things depend on this surviving the process: whether a resume may
     re-start the same card (it may not, once the card counts as played) and
@@ -742,7 +775,7 @@ async def record_observation(
     backwards must not un-play a title.
     """
     db = get_db()
-    await db.execute(
+    cur = await db.execute(
         """
         UPDATE runs SET
             observed_track_id = ?,
@@ -751,20 +784,22 @@ async def record_observation(
                 ELSE ? END,
             observed_duration_ms = ?,
             observed_at = datetime('now'),
+            last_played_at = datetime('now'),
             card_satisfied = CASE
                 WHEN observed_track_id = ? THEN MAX(card_satisfied, ?)
                 ELSE ? END
-        WHERE id = ?
+        WHERE id = ? AND (? IS NULL OR playback_gen = ?)
         """,
         (
             track_id,
             track_id, int(progress_ms), int(progress_ms),
             int(duration_ms),
             track_id, 1 if satisfied else 0, 1 if satisfied else 0,
-            run_id,
+            run_id, expect_gen, expect_gen,
         ),
     )
     await db.commit()
+    return (cur.rowcount or 0) > 0
 
 
 async def clear_observation(run_id: int) -> None:
@@ -1559,7 +1594,9 @@ async def book_advance(
             )
         sets = ["cursor = ?", "selection_seq = ?",
                 "updated_at = datetime('now')",
-                "last_activity_at = datetime('now')"]
+                "last_activity_at = datetime('now')",
+                # M013: a booked advance is a card that really moved on.
+                "last_played_at = datetime('now')"]
         params: List[Any] = [cursor, seq]
         if status is not None:
             sets.append("status = ?")
@@ -1638,6 +1675,45 @@ async def active_controller_run(user_id: int, provider: str) -> Optional[Dict[st
         "provider = ? AND status = 'active' AND mode = 'controller' LIMIT 1",
         (user_id, provider),
     )
+    row = await cur.fetchone()
+    return dict(row) if row else None
+
+
+async def account_user_ids(user_id: int, provider: str) -> List[int]:
+    """Every local identity linked to the same provider account as *user_id*.
+
+    One person holds several local identities (one per browser session), all
+    linked to the same Spotify user.  The playing slot belongs to that
+    account, not to the identity: two identities must not drive one Spotify
+    player at the same time.  Falls back to ``[user_id]`` without a link.
+    """
+    db = get_db()
+    cur = await db.execute(
+        "SELECT b.user_id FROM provider_accounts a "
+        "JOIN provider_accounts b ON b.provider = a.provider "
+        "AND b.provider_user_id = a.provider_user_id "
+        "WHERE a.user_id = ? AND a.provider = ? ORDER BY b.user_id",
+        (user_id, provider),
+    )
+    ids = [int(r[0]) for r in await cur.fetchall()]
+    return ids or [user_id]
+
+
+async def active_controller_run_for_account(
+    user_id: int, provider: str, *, exclude_run_id: Optional[int] = None
+) -> Optional[Dict[str, Any]]:
+    """The active controller run of ANY identity sharing *user_id*'s account."""
+    ids = await account_user_ids(user_id, provider)
+    marks = ",".join("?" * len(ids))
+    sql = (
+        f"SELECT id, user_id, name, playlist_name FROM runs WHERE user_id IN ({marks}) "
+        "AND provider = ? AND status = 'active' AND mode = 'controller'"
+    )
+    params: List[Any] = [*ids, provider]
+    if exclude_run_id is not None:
+        sql += " AND id != ?"
+        params.append(exclude_run_id)
+    cur = await get_db().execute(sql + " ORDER BY id LIMIT 1", params)
     row = await cur.fetchone()
     return dict(row) if row else None
 

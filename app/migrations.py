@@ -1044,6 +1044,44 @@ async def _m012_execution_and_observation(db: aiosqlite.Connection) -> None:
     )
 
 
+async def _m013_playback_generation(db: aiosqlite.Connection) -> None:
+    """M013 — Wiedergabe-Generation und „zuletzt gespielt“ (Sol-Review, HA).
+
+    * ``playback_gen`` zählt jeden bewussten Wechsel des Wiedergabe-Zustands
+      (Start, Stopp, Pause, Abbruch, Archivierung).  Der Watcher merkt sich die
+      Generation, unter der er gepollt hat, und verwirft Beobachtungen aus
+      einer älteren — sonst schreibt ein Poll, der VOR einem Gerätewechsel
+      abgeschickt wurde, das alte Gerät zurück.
+    * ``last_played_at`` wird nur bei bestätigter Wiedergabe gesetzt
+      (gelandeter Start-Befehl, Beobachtung der eigenen Karte, verbuchtes
+      Weiterrücken) — anders als ``updated_at``, das jedes Neu-Mischen
+      berührt.  Home Assistant setzt „den zuletzt gespielten Lauf“ fort.
+
+    Nachfüllen für Bestandsläufe: das jüngste angewandte Wiedergabe-Ereignis
+    (``started``/``advanced``/``completed``/``resume_settled``), sonst — bei
+    Cursor > 0 ohne Ereignis — ``updated_at``.  Ungespielte Läufe bleiben NULL.
+
+    Additiv; Rollback: :func:`rollback_m013`.
+    """
+    await db.execute("ALTER TABLE runs ADD COLUMN last_played_at TEXT")
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN playback_gen INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        """
+        UPDATE runs SET last_played_at = (
+            SELECT MAX(e.created_at) FROM run_events e
+            WHERE e.run_id = runs.id AND e.applied = 1
+              AND e.type IN ('started', 'advanced', 'completed', 'resume_settled')
+        )
+        """
+    )
+    await db.execute(
+        "UPDATE runs SET last_played_at = updated_at "
+        "WHERE last_played_at IS NULL AND cursor > 0"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Rollbacks (per-step, for the steps that need scripted reversal)
 # ---------------------------------------------------------------------------
@@ -1090,6 +1128,20 @@ async def rollback_m012(db: aiosqlite.Connection) -> None:
         raise
 
 
+async def rollback_m013(db: aiosqlite.Connection) -> None:
+    """Reverse M013 — two plain columns, no index references them."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        for column in ("last_played_at", "playback_gen"):
+            await db.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 313")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -1124,6 +1176,7 @@ MIGRATIONS: Tuple[Migration, ...] = (
     Migration(311, "m011_deletion_salt", _m011_deletion_salt),
     Migration(312, "m012_execution_and_observation",
               _m012_execution_and_observation),
+    Migration(313, "m013_playback_generation", _m013_playback_generation),
 )
 
 
@@ -1277,5 +1330,6 @@ __all__ = [
     "legacy_rules_hash",
     "legacy_rules_json",
     "rollback_m007",
+    "rollback_m013",
     "run",
 ]

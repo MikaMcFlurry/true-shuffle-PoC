@@ -170,6 +170,18 @@ async def request(
         if resp.status_code in (401, 403):
             raise _tagged(_auth_error(provider, resp), resp.status_code)
 
+        if resp.status_code == 400 and oauth_error(resp) == "invalid_grant":
+            # RFC 6749 §5.2: the refresh token (or code) is revoked, expired
+            # or was rotated away.  Nothing but a reconnect fixes that, so it
+            # is an auth error — not a generic HTTP 400 whose raw body would
+            # travel up to the caller (Sol-Review, HA endpoint).
+            raise _tagged(
+                ProviderAuthError(
+                    f"{provider}: grant rejected (invalid_grant) — reconnect required"
+                ),
+                resp.status_code,
+            )
+
         if resp.status_code >= 400:
             # ERR-01: the one 4xx the listener can fix in seconds — say so
             # with its own class instead of a raw relayed 404 (AN-7 shape:
@@ -237,6 +249,23 @@ def error_reason(resp: httpx.Response) -> str:
         return ""
     reason = error.get("reason")
     return reason if isinstance(reason, str) else ""
+
+
+def oauth_error(resp: httpx.Response) -> str:
+    """The RFC 6749 ``error`` code of a token-endpoint reply, or ``""``.
+
+    Token endpoints answer ``{"error": "invalid_grant", ...}`` — a string,
+    unlike the Web API's nested ``{"error": {"reason": ...}}`` shape that
+    :func:`error_reason` reads.
+    """
+    try:
+        body = json.loads(resp.text or "")
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    error = body.get("error")
+    return error if isinstance(error, str) else ""
 
 
 def _auth_error(provider: str, resp: httpx.Response) -> ProviderError:

@@ -12,10 +12,19 @@ Security model:
 * **Off unless ``HA_RESUME_KEY`` is set** — then it answers 503 ``disabled``.
 * ``Authorization: Bearer <key>``, compared in constant time.
 * It acts for ONE Spotify account: ``HA_RESUME_SPOTIFY_USER`` (the Spotify
-  user id).  Unset is tolerated only while exactly one Spotify account is
-  connected on the server; with several it refuses instead of guessing.
-* The browser access gate (app/gate.py) lets the path through because this
-  key replaces it; nothing else under ``/api`` changes.
+  user id).  **Required on Fly** (``FLY_APP_NAME`` set) — without it the
+  endpoint answers 503 ``disabled``.  Locally, unset is tolerated only while
+  exactly one Spotify account is connected; with several it refuses instead
+  of guessing.  The id is re-checked on the very credential row the session
+  is built from (:func:`app.accounts.open_session`).
+* „Zuletzt gespielt" means ``last_played_at`` (M013: confirmed playback or a
+  booked advance) — not ``updated_at``, which every fresh shuffle touches.
+* One player per Spotify account: another identity's run that is playing on
+  the same account blocks with 409 ``run_conflict`` instead of a second
+  watcher fighting over the device.
+* The browser access gate (app/gate.py) lets exactly ``POST`` on this one
+  path through because this key replaces it; nothing else under ``/api``
+  changes.
 
 Errors are JSON ``{"ok": false, "error": <code>, "message": <German text>}``
 with a stable ``error`` code, so Home Assistant can build a push message
@@ -25,18 +34,19 @@ without parsing prose.
 from __future__ import annotations
 
 import logging
+import os
 import secrets
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from app import accounts, db, runs
-from app.accounts import AccountNotConnected
+from app.accounts import AccountMismatch, AccountNotConnected
 from app.config import get_settings
 from app.watcher import watcher
 from core.engine import RunError
-from core.models import Device
+from core.models import Device, RunStatus
 from providers.base import (
     ProviderAuthError,
     ProviderError,
@@ -75,12 +85,23 @@ class HAError(Exception):
 # Building blocks
 # ---------------------------------------------------------------------------
 
+def _on_fly() -> bool:
+    return bool(os.environ.get("FLY_APP_NAME", "").strip())
+
+
 def _check_auth(request: Request) -> None:
-    key = (get_settings().ha_resume_key or "").strip()
+    settings = get_settings()
+    key = (settings.ha_resume_key or "").strip()
     if not key:
         raise HAError(503, "disabled",
                       "Die Home-Assistant-Anbindung ist auf diesem Server aus "
                       "(HA_RESUME_KEY nicht gesetzt).")
+    if _on_fly() and not (settings.ha_resume_spotify_user or "").strip():
+        # A deployed server with several testers must never guess whose
+        # account HA drives — the binding is mandatory there.
+        raise HAError(503, "disabled",
+                      "Die Home-Assistant-Anbindung ist auf diesem Server aus "
+                      "(HA_RESUME_SPOTIFY_USER nicht gesetzt).")
     header = request.headers.get("authorization", "")
     scheme, _, given = header.partition(" ")
     # compare_digest on bytes: constant time, and no TypeError on non-ASCII.
@@ -90,8 +111,8 @@ def _check_auth(request: Request) -> None:
         raise HAError(401, "unauthorized", "Schlüssel fehlt oder ist falsch.")
 
 
-async def _owner_user_ids() -> List[int]:
-    """Local user ids holding the configured Spotify account.
+async def _owner() -> Tuple[str, List[int]]:
+    """The Spotify user id HA acts for, and the local identities holding it.
 
     One person can have several local identities (one per browser session),
     all linked to the same Spotify user — all of them count.
@@ -109,7 +130,7 @@ async def _owner_user_ids() -> List[int]:
             raise HAError(404, "account_not_found",
                           "Das eingestellte Spotify-Konto ist auf true-shuffle "
                           "nicht (mehr) verbunden.")
-        return ids
+        return wanted, ids
 
     cur = await conn.execute(
         "SELECT DISTINCT provider_user_id FROM provider_accounts WHERE provider = ?",
@@ -124,16 +145,21 @@ async def _owner_user_ids() -> List[int]:
                       "Mehrere Spotify-Konten verbunden — HA_RESUME_SPOTIFY_USER "
                       "muss festlegen, wessen Lauf fortgesetzt wird.")
     cur = await conn.execute(
-        "SELECT user_id FROM provider_accounts WHERE provider = ?", (PROVIDER_ID,)
+        "SELECT user_id FROM provider_accounts WHERE provider = ? "
+        "AND provider_user_id = ?", (PROVIDER_ID, distinct[0])
     )
-    return [int(r[0]) for r in await cur.fetchall()]
+    return distinct[0], [int(r[0]) for r in await cur.fetchall()]
 
 
 async def latest_resumable_run(user_ids: List[int]) -> Optional[Dict[str, Any]]:
-    """The run the owner touched last — same ordering as the dashboard.
+    """The run the owner last actually LISTENED to.
 
-    ``GET /api/runs`` (db.list_runs) sorts by ``updated_at DESC``; every
-    cursor move, start, pause, stop and resume stamps it.  Only Live-Modus
+    Sol-Review: ``updated_at`` is stamped by every write, including dealing a
+    fresh shuffle nobody has heard yet — „letzten Lauf fortsetzen" then
+    started a brand-new deck.  ``last_played_at`` (M013) moves only on
+    confirmed playback (a play that landed, our card observed on the device,
+    a booked advance).  Never-played runs come last, newest first, so a
+    server with only fresh decks still has an answer.  Only Live-Modus
     (controller) Spotify runs that are still resumable and not archived.
     """
     conn = db.get_db()
@@ -144,7 +170,7 @@ async def latest_resumable_run(user_ids: List[int]) -> Optional[Dict[str, Any]]:
         WHERE user_id IN ({marks}) AND provider = ? AND mode = 'controller'
           AND status IN ({','.join('?' * len(_RESUMABLE))})
           AND archived_at IS NULL
-        ORDER BY updated_at DESC, id DESC
+        ORDER BY last_played_at IS NULL, last_played_at DESC, id DESC
         LIMIT 1
         """,
         (*user_ids, PROVIDER_ID, *_RESUMABLE),
@@ -183,6 +209,10 @@ def _match_device(devices: List[Device], *, device_id: Optional[str],
 
 
 def _provider_error(exc: ProviderError) -> HAError:
+    if isinstance(exc, AccountMismatch):
+        return HAError(404, "account_not_found",
+                       "Das eingestellte Spotify-Konto ist auf true-shuffle "
+                       "nicht (mehr) verbunden.")
     if isinstance(exc, AccountNotConnected):
         return HAError(409, "spotify_reauth_required",
                        "Spotify ist auf true-shuffle nicht (mehr) verbunden — "
@@ -201,7 +231,13 @@ def _provider_error(exc: ProviderError) -> HAError:
     if isinstance(exc, ProviderQuotaError):
         return HAError(429, "spotify_rate_limited",
                        "Spotify nimmt gerade keine Anfragen an — später erneut.")
-    return HAError(502, "spotify_error", f"Spotify-Fehler: {exc}")
+    # Never relay the provider's own text: it can carry response bodies,
+    # ids and English internals.  The log has the detail.
+    logger.warning("ha resume: spotify error %s (%s)", type(exc).__name__,
+                   getattr(exc, "http_status", None))
+    return HAError(502, "spotify_error",
+                   "Spotify hat den Befehl abgelehnt — bitte später erneut "
+                   "versuchen oder in true-shuffle nachsehen.")
 
 
 async def _json(request: Request) -> Dict[str, Any]:
@@ -218,6 +254,21 @@ async def _json(request: Request) -> Dict[str, Any]:
         if body.get(field) is not None and not isinstance(body[field], str):
             raise HAError(400, "bad_request", f"{field} muss ein Text sein.")
     return body
+
+
+async def _restore_status(run_id: int, user_id: int, status: RunStatus) -> None:
+    """Undo ``resume_run`` after a refused start (Sol-Review P2).
+
+    ``runs.start`` never writes the device before the play landed and puts
+    paused back itself; the stopped → active lift of ``resume_run`` happened
+    one step earlier and is undone here, under the same advance lock.
+    """
+    now = await runs.get_state(run_id, user_id)
+    if now is None or now.status is status:
+        return
+    await db.update_run(run_id, status=status.value, bump_gen=True)
+    await db.record_event(run_id, "resume_refused", cursor=now.cursor,
+                          detail={"restored_status": status.value})
 
 
 # ---------------------------------------------------------------------------
@@ -240,14 +291,18 @@ async def _resume(request: Request) -> JSONResponse:
     device_id = (body.get("spotify_device_id") or "").strip() or None
     device_name = (body.get("device_name") or "").strip() or None
 
-    run = await latest_resumable_run(await _owner_user_ids())
+    spotify_user, owner_ids = await _owner()
+    run = await latest_resumable_run(owner_ids)
     if run is None:
         raise HAError(404, "no_run",
                       "Kein fortsetzbarer True-Shuffle-Lauf (Live-Modus) gefunden.")
     run_id, user_id = int(run["id"]), int(run["user_id"])
 
     try:
-        session = await accounts.open_session(user_id, PROVIDER_ID)
+        # The Spotify id is checked on the same row the token comes from.
+        session = await accounts.open_session(
+            user_id, PROVIDER_ID, expected_provider_user_id=spotify_user
+        )
     except ProviderError as exc:
         raise _provider_error(exc) from exc
 
@@ -262,16 +317,37 @@ async def _resume(request: Request) -> JSONResponse:
     # Same two steps as „Fortsetzen" on the dashboard and „Start" in the
     # player: lift stopped/paused → active, then take over the device at the
     # saved card (runs.start also picks a fresh mid-track position up).
+    # Both under the advance lock, so a refused start can put the run back
+    # exactly as it was found before anyone else sees the intermediate state.
     try:
-        if await runs.resume_run(session, run_id) is None:
-            raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
         async with runs.advance_lock(run_id):
-            state = await runs.get_state(run_id, user_id)
-            if state is None:
+            before = await runs.get_state(run_id, user_id)
+            if before is None:
                 raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-            decision = await runs.start(
-                session, state, device_id=device.id if device else None
+            blocker = await db.active_controller_run_for_account(
+                user_id, PROVIDER_ID, exclude_run_id=run_id
             )
+            if blocker is not None:
+                # Another identity of the same Spotify account is playing —
+                # one player, one run (SP-003 per account).
+                name = blocker.get("name") or blocker.get("playlist_name") or ""
+                raise HAError(409, "run_conflict",
+                              "Ein anderer Hörvorgang"
+                              + (f" („{name}“)" if name else "")
+                              + " steuert gerade die Wiedergabe — stoppe oder "
+                              "pausiere ihn zuerst.")
+            try:
+                if await runs.resume_run(session, run_id) is None:
+                    raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
+                state = await runs.get_state(run_id, user_id)
+                if state is None:
+                    raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
+                decision = await runs.start(
+                    session, state, device_id=device.id if device else None
+                )
+            except (RunError, ProviderError):
+                await _restore_status(run_id, user_id, before.status)
+                raise
     except RunError as exc:
         raise HAError(409, "run_conflict", str(exc)) from exc
     except ProviderError as exc:

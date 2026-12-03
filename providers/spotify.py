@@ -282,7 +282,7 @@ class SpotifyProvider(MusicProvider):
 
     async def refresh(self, token: TokenBundle) -> TokenBundle:
         if not token.refresh_token:
-            raise ProviderError("spotify: no refresh token stored — reconnect required")
+            raise ProviderAuthError("spotify: no refresh token stored — reconnect required")
         payload = await http.request(
             "POST",
             f"{_ACCOUNTS}/api/token",
