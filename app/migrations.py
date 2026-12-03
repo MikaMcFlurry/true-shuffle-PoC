@@ -1082,6 +1082,65 @@ async def _m013_playback_generation(db: aiosqlite.Connection) -> None:
     )
 
 
+async def _m014_account_binding(db: aiosqlite.Connection) -> None:
+    """M014 — Kontobindung, Wiedergabe-Zähler, Link-Version (Sol-Review Runde 2).
+
+    * ``runs.provider_account_id`` — die stabile Konto-ID des Dienstes
+      (Spotify-User-ID), an die ein Lauf beim Anlegen gebunden wird.  Der
+      Watcher und jeder Befehl öffnen ihre Sitzung nur noch mit genau dieser
+      ID; wird im selben Browser ein anderes Konto verbunden, stoppt der Lauf
+      statt das fremde Konto zu steuern.  Sie ist auch der Schlüssel der
+      zentralen Konto-Sperre (:func:`app.runs.advance_lock`).
+      Nachfüllen: aus der aktuellen Verknüpfung der Identität.
+    * ``runs.play_seq`` — monotoner Zähler, atomar mit ``last_played_at``
+      vergeben.  „Zuletzt gespielt" für Home Assistant ordnet danach; zwei
+      Starts in derselben Sekunde haben trotzdem eine eindeutige Reihenfolge.
+      Nachfüllen: Rang nach (``last_played_at``, ``id``).
+    * ``provider_accounts.link_version`` — zählt jedes (Neu-)Verbinden.  Ein
+      Token-Refresh speichert nur, solange Konto-ID UND Version noch die beim
+      Lesen sind (compare-and-swap), sonst überschriebe er ein frisch
+      verbundenes Konto mit dem aufgefrischten alten Token.
+    * Archivierte Läufe, die noch ``active`` waren, werden ``paused``: ein
+      archivierter Lauf hält keinen Wiedergabe-Platz mehr.
+
+    Additiv; Rollback: :func:`rollback_m014`.
+    """
+    await db.execute("ALTER TABLE runs ADD COLUMN provider_account_id TEXT")
+    await db.execute(
+        "ALTER TABLE runs ADD COLUMN play_seq INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        "ALTER TABLE provider_accounts ADD COLUMN "
+        "link_version INTEGER NOT NULL DEFAULT 0"
+    )
+    await db.execute(
+        """
+        UPDATE runs SET provider_account_id = (
+            SELECT pa.provider_user_id FROM provider_accounts pa
+            WHERE pa.user_id = runs.user_id AND pa.provider = runs.provider
+        )
+        """
+    )
+    await db.execute(
+        """
+        UPDATE runs SET play_seq = (
+            SELECT t.rn FROM (
+                SELECT id, ROW_NUMBER() OVER (ORDER BY last_played_at, id) AS rn
+                FROM runs WHERE last_played_at IS NOT NULL
+            ) t WHERE t.id = runs.id
+        ) WHERE last_played_at IS NOT NULL
+        """
+    )
+    await db.execute(
+        "UPDATE runs SET status = 'paused' "
+        "WHERE archived_at IS NOT NULL AND status = 'active'"
+    )
+    await db.execute(
+        "CREATE INDEX idx_runs_account_slot "
+        "ON runs(provider, provider_account_id, status)"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Rollbacks (per-step, for the steps that need scripted reversal)
 # ---------------------------------------------------------------------------
@@ -1142,6 +1201,23 @@ async def rollback_m013(db: aiosqlite.Connection) -> None:
         raise
 
 
+async def rollback_m014(db: aiosqlite.Connection) -> None:
+    """Reverse M014 — the index FIRST (SQLite refuses to drop an indexed
+    column), then the plain columns.  The archived → paused data fix stays."""
+    await db.commit()
+    await db.execute("BEGIN IMMEDIATE")
+    try:
+        await db.execute("DROP INDEX idx_runs_account_slot")
+        for column in ("provider_account_id", "play_seq"):
+            await db.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+        await db.execute("ALTER TABLE provider_accounts DROP COLUMN link_version")
+        await db.execute("DELETE FROM schema_migrations WHERE version = 314")
+        await db.execute("COMMIT")
+    except BaseException:
+        await db.execute("ROLLBACK")
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------
@@ -1177,6 +1253,7 @@ MIGRATIONS: Tuple[Migration, ...] = (
     Migration(312, "m012_execution_and_observation",
               _m012_execution_and_observation),
     Migration(313, "m013_playback_generation", _m013_playback_generation),
+    Migration(314, "m014_account_binding", _m014_account_binding),
 )
 
 
@@ -1331,5 +1408,6 @@ __all__ = [
     "legacy_rules_json",
     "rollback_m007",
     "rollback_m013",
+    "rollback_m014",
     "run",
 ]

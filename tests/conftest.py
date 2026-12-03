@@ -80,12 +80,10 @@ def _fresh_window_registry():
     test is the correct, honest fix."""
     from app import accounts, runs
 
-    runs._advance_locks.clear()
-    runs._slot_locks.clear()
+    runs._account_locks.clear()
     accounts._refresh_locks.clear()
     yield
-    runs._advance_locks.clear()
-    runs._slot_locks.clear()
+    runs._account_locks.clear()
     accounts._refresh_locks.clear()
 
 

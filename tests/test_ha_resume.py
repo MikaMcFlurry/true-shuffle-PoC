@@ -221,8 +221,14 @@ def test_resume_by_device_id_and_partial_name(client, spotify, ha_key, monkeypat
 
 
 async def test_picks_the_most_recently_played_resumable_run(database):
-    """Ordering by last_played_at (M013, Sol-Review); finished, archived,
-    Handoff and other-provider runs never count."""
+    """Ordering by play order (M013 last_played_at, M014 play_seq); finished,
+    archived, Handoff and other-provider runs never count.
+
+    Teständerung 2026-12-03 (Runde 2): „gespielt" wird über den echten
+    Schreibweg (``update_run(mark_played=True)``) markiert statt per
+    ``last_played_at``-Zeitstempel — die Auswahl ordnet jetzt nach
+    ``play_seq``, der nur dort vergeben wird.
+    """
     from app import db
     from app.routes_ha import latest_resumable_run
 
@@ -230,34 +236,42 @@ async def test_picks_the_most_recently_played_resumable_run(database):
     other = await db.get_or_create_user("local-other")
 
     async def mk(user, status, *, mode="controller", provider="spotify",
-                 playlist="p", age_min=0, archived=False):
+                 playlist="p", tag=0, archived=False):
         rid = await db.create_run(user_id=user, provider=provider,
-                                  playlist_id=f"{playlist}{status}{age_min}",
+                                  playlist_id=f"{playlist}{status}{tag}",
                                   playlist_name="x", mode=mode, order=["a", "b"],
                                   status="paused" if status == "stopped" else status)
-        sets = [f"last_played_at = datetime('now', '-{age_min} minutes')"]
+        sets = []
         if status == "stopped":
             sets.append("status = 'stopped'")
         if archived:
             sets.append("archived_at = datetime('now')")
-        await database.execute(f"UPDATE runs SET {', '.join(sets)} WHERE id = ?", (rid,))
-        await database.commit()
+        if sets:
+            await database.execute(f"UPDATE runs SET {', '.join(sets)} WHERE id = ?",
+                                   (rid,))
+            await database.commit()
         return rid
 
-    old_stopped = await mk(uid, "stopped", age_min=60)
-    recent_paused = await mk(uid, "paused", age_min=5)
-    await mk(uid, "completed", age_min=1)
-    await mk(uid, "paused", age_min=0, archived=True)
-    await mk(uid, "paused", mode="utility", age_min=0)
-    await mk(uid, "paused", provider="fake", age_min=0)
-    await mk(other, "paused", age_min=0)
+    async def play(rid):
+        await db.update_run(rid, mark_played=True)
+
+    old_stopped = await mk(uid, "stopped", tag=60)
+    recent_paused = await mk(uid, "paused", tag=5)
+    await play(old_stopped)
+    await play(recent_paused)
+    for rid in [
+        await mk(uid, "completed", tag=1),
+        await mk(uid, "paused", tag=0, archived=True),
+        await mk(uid, "paused", mode="utility", tag=0),
+        await mk(uid, "paused", provider="fake", tag=0),
+        await mk(other, "paused", tag=0),
+    ]:
+        await play(rid)
 
     run = await latest_resumable_run([uid])
     assert run is not None and run["id"] == recent_paused
 
-    await database.execute(
-        "UPDATE runs SET last_played_at = datetime('now') WHERE id = ?", (old_stopped,))
-    await database.commit()
+    await play(old_stopped)
     assert (await latest_resumable_run([uid]))["id"] == old_stopped
     assert await latest_resumable_run([12345]) is None
 
@@ -435,8 +449,8 @@ def test_the_spotify_id_is_checked_on_the_credential_row(client, spotify, ha_key
     get_settings.cache_clear()
     real = routes_ha.latest_resumable_run
 
-    async def relinked(user_ids):
-        run = await real(user_ids)
+    async def relinked(user_ids, *args):
+        run = await real(user_ids, *args)
         await db.get_db().execute(
             "UPDATE provider_accounts SET provider_user_id = 'brother'")
         await db.get_db().commit()
@@ -499,13 +513,10 @@ def test_a_sibling_identitys_playing_run_is_a_run_conflict(client, spotify, ha_k
     x, y = _two_identities_one_account(client)
 
     async def y_played_last():
+        # Teständerung Runde 2: „zuletzt gespielt" ist play_seq (M014) —
+        # über den echten Schreibweg markiert.
         from app import db
-        await db.get_db().execute(
-            "UPDATE runs SET last_played_at = datetime('now', '-10 minutes') WHERE id = ?",
-            (x,))
-        await db.get_db().execute(
-            "UPDATE runs SET last_played_at = datetime('now') WHERE id = ?", (y,))
-        await db.get_db().commit()
+        await db.update_run(y, mark_played=True)
 
     _call(client, y_played_last)
     r = client.post(URL, json={"device_name": "Fake Speaker"}, headers=AUTH)
@@ -778,3 +789,442 @@ def test_gate_matcher_rejects_normalised_variants(raw):
     assert not _keyed_endpoint(req(URL, raw))
     assert _keyed_endpoint(req(URL, URL.encode()))
     assert not _keyed_endpoint(req(URL, URL.encode(), method="GET"))
+
+
+# ===========================================================================
+# Sol-Review Runde 2 (STOPP) — one coordination point per Spotify account.
+# Every test below fails on 22cd43b.  Concurrency is driven by events and
+# barriers, never by sleeping until a race "probably" happened; where a
+# bound appears it only limits how long we watch for something the fixed
+# code provably cannot do (the outcome never depends on it).
+# ===========================================================================
+
+#: Upper bound for watching a party that must stay blocked (see above).
+_BLOCKED_BOUND = 0.5
+
+
+def _as(client, cookie: str) -> None:
+    """Switch the TestClient to another browser identity (session cookie)."""
+    client.cookies.clear()
+    client.cookies.set("session", cookie)
+
+
+def _identities_a_plays_b_waits(client):
+    """Identity A plays X; identity B — same Spotify user, other browser —
+    has a run Y that was dealt paused next to it.  Returns the cookies too."""
+    x = _started_run(client)
+    cookie_a = client.cookies.get("session")
+    client.cookies.clear()
+    connect(client, "spotify")
+    y = deal(client, provider="spotify")["run_id"]
+    cookie_b = client.cookies.get("session")
+    return x, y, cookie_a, cookie_b
+
+
+async def _relink(user_id: int, provider: str, account: str, token: str) -> None:
+    from app import db
+    await db.upsert_provider_account(
+        user_id=user_id, provider=provider, provider_user_id=account,
+        display_name=account, market="DE", product_tier="premium",
+        token={"access_token": token},
+    )
+
+
+# -- Befund 1 (P1): the account binding outlives the first play --------------
+
+async def test_r2_watcher_never_steers_with_a_newly_linked_account(
+    database, fake_provider,
+):
+    """The same browser connected ANOTHER Spotify account while the run
+    played.  The watcher used to open a fresh session per poll — with the
+    new account's token — and kept driving that account's player."""
+    from app import accounts, db, runs
+    from app.watcher import Watcher
+
+    run_id, user_id, _order = await _fake_run(fake_provider)
+    session = await accounts.open_session(user_id, "fake")
+    async with runs.advance_lock(run_id):
+        await runs.start(session, await runs.get_state(run_id, user_id),
+                         device_id="dev1")
+    await _relink(user_id, "fake", "brother", "brother-token")
+
+    tokens: list[str] = []
+    real_poll = fake_provider.get_playback_state
+
+    async def get_playback_state(token):
+        tokens.append(token.access_token)
+        if len(tokens) > 1:
+            raise asyncio.CancelledError
+        return await real_poll(token)
+
+    fake_provider.get_playback_state = get_playback_state
+    with contextlib.suppress(asyncio.CancelledError):
+        await Watcher()._playback_loop(run_id, user_id)
+
+    assert "brother-token" not in tokens
+    run = await db.get_run(run_id)
+    assert run["status"] == "paused"
+    assert run["provider_account_id"] == "u"
+    reasons = [(e.get("detail") or {}).get("reason")
+               for e in await db.list_events(run_id)]
+    assert "account changed" in reasons
+
+
+def test_r2_a_dashboard_command_refuses_a_relinked_browser(client, spotify,
+                                                          monkeypatch):
+    """Commands for the old run must not go out with the new account."""
+    from providers.base import AccountIdentity
+
+    x = _started_run(client)
+
+    async def identify_other(token):
+        return AccountIdentity(provider_user_id="brother", display_name="B")
+
+    monkeypatch.setattr(spotify, "identify", identify_other)
+    connect(client, "spotify")                     # same browser, other account
+    plays, skips = len(spotify.played), spotify.skips
+    r = client.post(f"/api/runs/{x}/advance", json={"reason": "user_skip"})
+    assert r.status_code == 409, r.text
+    assert "anderen Konto" in r.json()["detail"]
+    assert (len(spotify.played), spotify.skips) == (plays, skips)
+
+
+async def test_r2_a_refresh_never_overwrites_a_relink(database, fake_provider,
+                                                      monkeypatch):
+    """OAuth relinked the identity to another account while a refresh of the
+    OLD link was in flight; the refresh then stored the refreshed old token
+    over the new account's one."""
+    import time as _time
+
+    from app import accounts, db
+    from app.accounts import AccountMismatch
+    from providers.base import TokenBundle
+
+    _, user_id, _ = await _fake_run(fake_provider)
+    await db.update_account_token(user_id, "fake", {
+        "access_token": "old", "refresh_token": "r1", "expires_at": 1,
+    })
+
+    async def refresh(token):
+        # The relink lands while Spotify answers the refresh.
+        await db.upsert_provider_account(
+            user_id=user_id, provider="fake", provider_user_id="brother",
+            display_name="B", market="DE", product_tier="premium",
+            token={"access_token": "brother-token",
+                   "expires_at": int(_time.time()) + 3600},
+        )
+        return TokenBundle(access_token="old-refreshed", refresh_token="r2",
+                           expires_at=int(_time.time()) + 3600)
+
+    monkeypatch.setattr(fake_provider, "refresh", refresh)
+    session = await accounts.open_session(user_id, "fake")
+    stored = (await db.get_provider_account(user_id, "fake"))["token"]
+    assert stored["access_token"] == "brother-token"
+    assert session.token.access_token == "brother-token"
+
+    # Bound to the old account, the same race is a refusal — never the
+    # other account's token, never a write.
+    await db.update_account_token(user_id, "fake", {
+        "access_token": "b-old", "refresh_token": "r3", "expires_at": 1,
+    })
+    await db.get_db().execute(
+        "UPDATE provider_accounts SET provider_user_id = 'u' WHERE user_id = ?",
+        (user_id,))
+    await db.get_db().commit()
+    with pytest.raises(AccountMismatch):
+        await accounts.open_session(user_id, "fake", expected_provider_user_id="u")
+    stored = (await db.get_provider_account(user_id, "fake"))["token"]
+    assert stored["access_token"] == "brother-token"
+
+
+# -- Befund 2 (P1): two browsers, one account, one player ---------------------
+
+def test_r2_previous_on_a_blocked_run_sends_nothing(client, spotify):
+    x, y, _a, _b = _identities_a_plays_b_waits(client)
+    assert client.post(f"/api/runs/{y}/start",
+                       json={"device_id": "dev1"}).status_code == 409
+    plays = len(spotify.played)
+    r = client.post(f"/api/runs/{y}/previous")
+    assert r.status_code == 409, r.text
+    assert len(spotify.played) == plays
+    assert _call(client, _active_controller_ids) == [x]
+
+
+def test_r2_a_new_cycle_does_not_take_the_player(client, spotify):
+    x, y, _a, _b = _identities_a_plays_b_waits(client)
+    r = client.post(f"/api/runs/{y}/reset", json={"confirm": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "paused"
+    assert _call(client, _active_controller_ids) == [x]
+
+
+def test_r2_archiving_gives_the_slot_back(client, spotify):
+    x, y, cookie_a, cookie_b = _identities_a_plays_b_waits(client)
+    _as(client, cookie_a)
+    assert client.delete(f"/api/runs/{x}").json()["status"] == "archived"
+    _as(client, cookie_b)
+    r = client.post(f"/api/runs/{y}/start", json={"device_id": "dev1"})
+    assert r.status_code == 200, r.text
+    assert _call(client, _active_controller_ids) == [y]
+
+
+def test_r2_the_dashboard_names_the_run_playing_elsewhere(client, spotify):
+    x, _y, _a, _b = _identities_a_plays_b_waits(client)
+    body = client.get("/api/runs").json()
+    names = [r["name"] for r in body["elsewhere"]]
+    assert len(names) == 1 and names[0]
+    # A sentence, not a colour: the page renders it as text.
+    page = client.get("/runs").text
+    assert "Läuft gerade in einer anderen Sitzung" in page
+    assert 'id="elsewhereNote"' in page
+    # The identity that IS playing gets no such note about itself.
+    assert x not in [r.get("id") for r in body["elsewhere"]]
+
+
+async def test_r2_parallel_creations_never_both_play(database, fake_provider,
+                                                     monkeypatch):
+    """Two identities of one account deal a run at the same moment.  Both
+    used to pass the "is something playing?" check before either insert."""
+    from app import accounts, db, runs
+    from core.models import PlaylistRef, RunMode
+
+    users = []
+    for handle in ("ident-a", "ident-b"):
+        uid = await db.get_or_create_user(handle)
+        await db.upsert_provider_account(
+            user_id=uid, provider="fake", provider_user_id="same",
+            display_name="S", market="DE", product_tier="premium",
+            token={"access_token": "t"},
+        )
+        users.append(uid)
+    sessions = [await accounts.open_session(uid, "fake") for uid in users]
+
+    # Barrier at the insert: each creation waits for the other to have
+    # checked as well.  Under the account lock the partner cannot arrive —
+    # the bound only ends that wait.
+    real_create = db.create_run
+    arrived = [asyncio.Event(), asyncio.Event()]
+
+    async def create_run(**kw):
+        me = users.index(kw["user_id"])
+        arrived[me].set()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(arrived[1 - me].wait(), _BLOCKED_BOUND)
+        return await real_create(**kw)
+
+    monkeypatch.setattr(db, "create_run", create_run)
+    # Two different playlists (disjoint tracks): the race under test is the
+    # playing slot, not the shared track catalogue.
+    halves = [fake_provider.tracks[:6], fake_provider.tracks[6:]]
+    results = await asyncio.gather(*[
+        runs.create_run_v3(s, PlaylistRef(provider="fake", id=f"pl{i}", name=f"P{i}"),
+                           RunMode.CONTROLLER, tracks=list(halves[i]))
+        for i, s in enumerate(sessions)
+    ])
+    statuses = sorted(state.status.value for state, _ in results)
+    assert statuses == ["active", "paused"]
+
+
+# -- Befund 3 (P1): watcher write paths and start/stop -------------------------
+
+async def test_r2_a_judged_poll_cannot_open_a_manual_episode_after_a_start(
+    database, fake_provider, monkeypatch,
+):
+    """The poll had passed the generation check, then HA started the run on
+    another device, then the poll's drift verdict set manual_detected and
+    forgot the window the start had just asserted."""
+    from app import accounts, db, runs
+    from app.watcher import Watcher
+    from core.models import PlaybackState
+
+    run_id, user_id, _order = await _fake_run(fake_provider)
+    session = await accounts.open_session(user_id, "fake")
+    async with runs.advance_lock(run_id):
+        await runs.start(session, await runs.get_state(run_id, user_id),
+                         device_id="dev0")
+
+    polls = 0
+
+    async def get_playback_state(token):
+        nonlocal polls
+        polls += 1
+        if polls > 1:
+            raise asyncio.CancelledError
+        # The listener plays something else: a drift verdict.
+        return PlaybackState(is_playing=True, track_id="foreign",
+                             progress_ms=1_000, duration_ms=200_000,
+                             device_id="dev0")
+
+    fake_provider.get_playback_state = get_playback_state
+    real_tick = runs.manual_tick
+
+    async def tick_after_a_start(session_, state, **kw):
+        # HA's start lands between the generation check and the tick.
+        async with runs.advance_lock(run_id):
+            await runs.start(session, await runs.get_state(run_id, user_id),
+                             device_id="dev-living")
+        return await real_tick(session_, state, **kw)
+
+    monkeypatch.setattr(runs, "manual_tick", tick_after_a_start)
+    with contextlib.suppress(asyncio.CancelledError):
+        await Watcher()._playback_loop(run_id, user_id)
+
+    run = await db.get_run(run_id)
+    assert run["manual_state"] == "none"
+    assert run["manual_since"] is None
+    assert run["window_anchor"] is not None
+    assert run["device_id"] == "dev-living"
+
+
+async def test_r2_a_stop_racing_a_start_really_pauses(database, fake_provider):
+    """HA start and dashboard stop at the same time: both answered 200, the
+    run said 'stopped' and Spotify played on — the stop's pause went out
+    before the start's play landed."""
+    from app import accounts, db, runs
+
+    run_id, user_id, _order = await _fake_run(fake_provider)
+    session = await accounts.open_session(user_id, "fake")
+    async with runs.advance_lock(run_id):
+        await runs.start(session, await runs.get_state(run_id, user_id),
+                         device_id="dev0")
+    await runs.stop_run(session, await runs.get_state(run_id, user_id))
+
+    in_play = asyncio.Event()
+    release = asyncio.Event()
+    real_play = fake_provider.play
+
+    async def play(token, **kw):
+        in_play.set()
+        await release.wait()
+        await real_play(token, **kw)
+
+    fake_provider.play = play
+
+    async def ha_start():
+        async with runs.advance_lock(run_id):
+            await runs.resume_run(session, run_id)
+            await runs.start(session, await runs.get_state(run_id, user_id),
+                             device_id="dev-living")
+
+    start_task = asyncio.create_task(ha_start())
+    await in_play.wait()
+    stop_task = asyncio.create_task(
+        runs.stop_run(session, await runs.get_state(run_id, user_id))
+    )
+    # While the start holds the account, the stop must not get through.
+    done, _ = await asyncio.wait({stop_task}, timeout=_BLOCKED_BOUND)
+    assert not done
+    release.set()
+    await asyncio.gather(start_task, stop_task)
+
+    run = await db.get_run(run_id)
+    assert run["status"] == "stopped"
+    assert fake_provider.state.is_playing is False   # the stop paused for real
+
+
+# -- Befund 4 (P2): two starts in the same second ------------------------------
+
+async def test_r2_play_seq_orders_two_plays_in_the_same_second(database):
+    from app import db
+    from app.routes_ha import latest_resumable_run
+
+    uid = await db.get_or_create_user("local-seq")
+
+    async def mk(name):
+        return await db.create_run(user_id=uid, provider="spotify",
+                                   playlist_id=name, playlist_name=name,
+                                   mode="controller", order=["a"], status="paused")
+
+    first_dealt = await mk("one")
+    second_dealt = await mk("two")
+    await db.update_run(second_dealt, mark_played=True)
+    await db.update_run(first_dealt, mark_played=True)       # played LAST
+    # Both stamps in the same second — last_played_at alone cannot decide.
+    await db.get_db().execute(
+        "UPDATE runs SET last_played_at = '2026-12-03 18:00:00'")
+    await db.get_db().commit()
+    assert (await latest_resumable_run([uid]))["id"] == first_dealt
+
+
+async def test_r2_m014_backfills_play_seq_binding_and_releases_archived(database):
+    from app import db, migrations
+
+    uid = await db.get_or_create_user("local-m014")
+    await db.upsert_provider_account(
+        user_id=uid, provider="spotify", provider_user_id="sp-1",
+        display_name="S", market="DE", product_tier="premium",
+        token={"access_token": "t"},
+    )
+
+    async def mk(name, played_at=None, *, status="paused", archived=False):
+        rid = await db.create_run(user_id=uid, provider="spotify",
+                                  playlist_id=name, playlist_name=name,
+                                  mode="controller", order=["a"], status=status)
+        await database.execute(
+            "UPDATE runs SET last_played_at = ?, archived_at = ? WHERE id = ?",
+            (played_at, "2026-12-01 10:00:00" if archived else None, rid))
+        return rid
+
+    late = await mk("late", "2026-12-02 10:00:00")
+    early = await mk("early", "2026-12-01 10:00:00")
+    never = await mk("never")
+    archived = await mk("arch", "2026-11-30 10:00:00", status="active",
+                        archived=True)
+    await database.commit()
+
+    await database.execute("DROP INDEX idx_runs_account_slot")
+    for column in ("provider_account_id", "play_seq"):
+        await database.execute(f"ALTER TABLE runs DROP COLUMN {column}")
+    await database.execute("ALTER TABLE provider_accounts DROP COLUMN link_version")
+    await migrations._m014_account_binding(database)
+    await database.commit()
+
+    async def row(rid):
+        cur = await database.execute(
+            "SELECT play_seq, provider_account_id, status FROM runs WHERE id = ?",
+            (rid,))
+        return tuple(await cur.fetchone())
+
+    assert (await row(never))[0] == 0
+    assert 0 < (await row(archived))[0] < (await row(early))[0] < (await row(late))[0]
+    assert (await row(late))[1] == "sp-1"
+    assert (await row(archived))[2] == "paused"
+
+
+# -- Befund 5 (P2): a refused start keeps the open question --------------------
+
+@pytest.mark.parametrize("path", ["start", "manual_decision"])
+async def test_r2_a_refused_start_keeps_awaiting_decision(database, fake_provider,
+                                                          path):
+    from app import accounts, db, runs
+    from providers.base import ProviderError
+
+    run_id, user_id, _order = await _fake_run(fake_provider)
+    await db.update_run(run_id, manual_state="awaiting_decision",
+                        manual_since="2026-12-03T17:00:00Z")
+    session = await accounts.open_session(user_id, "fake")
+    fake_provider.fail_play = True
+    with pytest.raises(ProviderError):
+        async with runs.advance_lock(run_id):
+            if path == "start":
+                await runs.start(session, await runs.get_state(run_id, user_id))
+            else:
+                await runs.manual_decision(session, run_id, user_id, "resume")
+    run = await db.get_run(run_id)
+    assert run["manual_state"] == "awaiting_decision"
+    assert run["manual_since"] == "2026-12-03T17:00:00Z"
+    assert "manual_resumed" not in [e["type"] for e in await db.list_events(run_id)]
+
+
+# -- Befund 6 (P3): no raw target, no exception ---------------------------------
+
+def test_r2_gate_without_raw_path_keeps_the_lock():
+    from starlette.requests import Request
+
+    from app.gate import _keyed_endpoint
+
+    scope = {"type": "http", "method": "POST", "path": URL,
+             "headers": [], "query_string": b""}
+    assert not _keyed_endpoint(Request(scope))
+    assert not _keyed_endpoint(Request({**scope, "raw_path": b""}))
+    assert _keyed_endpoint(Request({**scope, "raw_path": URL.encode()}))

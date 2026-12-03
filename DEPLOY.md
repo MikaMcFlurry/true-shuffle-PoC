@@ -30,6 +30,14 @@ mehrere Instanzen parallel startet, schützt sie nichts mehr.
 Deshalb: **ein Prozess, eine Maschine.** Das steht so in `fly.toml` und ist
 dort auch als Korrektheitsanforderung kommentiert, nicht als Sparmaßnahme.
 
+Seit der Sol-Prüfung (Runde 2) ist diese Sperre die **Konto-Sperre**
+(`app/runs.py`, `advance_lock` / `account_lock`): eine Sperre je stabiler
+Spotify-Konto-ID (`runs.provider_account_id`). Jede Aktivierung, jeder
+Wiedergabebefehl, jedes Stoppen/Pausieren/Archivieren und jede
+zustandsändernde Watcher-Aktion läuft darunter und liest den Lauf darin
+frisch. Auch sie ist prozessweit — bei mehr als einer Instanz müsste sie
+zu einer Sperrzeile in der Datenbank werden.
+
 Auf Fly.io läuft die App **ohne eine einzige Codeänderung**. Ein Vercel-Umbau
 wären ~1.000 Zeilen an der heikelsten Stelle des Projekts (SQLite → Postgres,
 Watcher → Cron, asyncio-Sperre → Datenbank-Sperre) — inklusive der Regel, auf

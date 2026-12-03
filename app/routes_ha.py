@@ -17,8 +17,15 @@ Security model:
   exactly one Spotify account is connected; with several it refuses instead
   of guessing.  The id is re-checked on the very credential row the session
   is built from (:func:`app.accounts.open_session`).
-* „Zuletzt gespielt" means ``last_played_at`` (M013: confirmed playback or a
-  booked advance) — not ``updated_at``, which every fresh shuffle touches.
+* „Zuletzt gespielt" means the highest ``play_seq`` (M014: a global counter
+  assigned atomically with ``last_played_at`` on confirmed playback or a
+  booked advance) — not ``updated_at``, which every fresh shuffle touches,
+  and not ``last_played_at`` alone, whose one-second resolution left two
+  starts in the same second unordered.
+* Only runs BOUND to that Spotify account (``runs.provider_account_id``)
+  qualify, and the whole call — choosing the run, the conflict check,
+  resume and start — runs under that account's lock
+  (:func:`app.runs.advance_lock`), like every other command.
 * One player per Spotify account: another identity's run that is playing on
   the same account blocks with 409 ``run_conflict`` instead of a second
   watcher fighting over the device.
@@ -151,29 +158,36 @@ async def _owner() -> Tuple[str, List[int]]:
     return distinct[0], [int(r[0]) for r in await cur.fetchall()]
 
 
-async def latest_resumable_run(user_ids: List[int]) -> Optional[Dict[str, Any]]:
+async def latest_resumable_run(
+    user_ids: List[int], account_id: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
     """The run the owner last actually LISTENED to.
 
     Sol-Review: ``updated_at`` is stamped by every write, including dealing a
     fresh shuffle nobody has heard yet — „letzten Lauf fortsetzen" then
     started a brand-new deck.  ``last_played_at`` (M013) moves only on
     confirmed playback (a play that landed, our card observed on the device,
-    a booked advance).  Never-played runs come last, newest first, so a
-    server with only fresh decks still has an answer.  Only Live-Modus
-    (controller) Spotify runs that are still resumable and not archived.
+    a booked advance).  Sol-Review Runde 2: ordered by ``play_seq`` (M014),
+    the counter assigned in the same statement — two starts within one
+    second are still ordered.  Never-played runs (``play_seq`` 0) come last,
+    newest first, so a server with only fresh decks still has an answer.
+    Only Live-Modus (controller) Spotify runs that are still resumable, not
+    archived and — with ``account_id`` — bound to that Spotify account.
     """
     conn = db.get_db()
     marks = ",".join("?" * len(user_ids))
+    account_sql = " AND provider_account_id = ?" if account_id is not None else ""
     cur = await conn.execute(
         f"""
         SELECT id, user_id FROM runs
         WHERE user_id IN ({marks}) AND provider = ? AND mode = 'controller'
           AND status IN ({','.join('?' * len(_RESUMABLE))})
-          AND archived_at IS NULL
-        ORDER BY last_played_at IS NULL, last_played_at DESC, id DESC
+          AND archived_at IS NULL{account_sql}
+        ORDER BY play_seq DESC, id DESC
         LIMIT 1
         """,
-        (*user_ids, PROVIDER_ID, *_RESUMABLE),
+        (*user_ids, PROVIDER_ID, *_RESUMABLE,
+         *((account_id,) if account_id is not None else ())),
     )
     row = await cur.fetchone()
     if row is None:
@@ -271,6 +285,65 @@ async def _restore_status(run_id: int, user_id: int, status: RunStatus) -> None:
                           detail={"restored_status": status.value})
 
 
+async def _resume_locked(
+    spotify_user: str,
+    owner_ids: List[int],
+    *,
+    device_id: Optional[str],
+    device_name: Optional[str],
+):
+    """Pick the run and start it — the caller holds the account lock."""
+    run = await latest_resumable_run(owner_ids, spotify_user)
+    if run is None:
+        raise HAError(404, "no_run",
+                      "Kein fortsetzbarer True-Shuffle-Lauf (Live-Modus) gefunden.")
+    run_id, user_id = int(run["id"]), int(run["user_id"])
+
+    # The Spotify id is checked on the same row the token comes from.
+    session = await accounts.open_session(
+        user_id, PROVIDER_ID, expected_provider_user_id=spotify_user
+    )
+
+    device: Optional[Device] = None
+    if device_id or device_name:
+        devices = await session.provider.list_devices(session.token)
+        device = _match_device(devices, device_id=device_id, device_name=device_name)
+
+    # Same two steps as „Fortsetzen" on the dashboard and „Start" in the
+    # player: lift stopped/paused → active, then take over the device at the
+    # saved card (runs.start also picks a fresh mid-track position up).  A
+    # refused start puts the run back exactly as it was found before anyone
+    # else can see the intermediate state (nobody else holds the lock).
+    async with runs.advance_lock(run_id):          # re-entrant: same account
+        before = await runs.get_state(run_id, user_id)
+        if before is None:
+            raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
+        blocker = await db.blocking_run(PROVIDER_ID, spotify_user,
+                                        user_id=user_id, exclude_run_id=run_id)
+        if blocker is not None:
+            # Another run of the same Spotify account is playing — one
+            # player, one run (SP-003 per account).
+            name = blocker.get("name") or blocker.get("playlist_name") or ""
+            raise HAError(409, "run_conflict",
+                          "Ein anderer Hörvorgang"
+                          + (f" („{name}“)" if name else "")
+                          + " steuert gerade die Wiedergabe — stoppe oder "
+                          "pausiere ihn zuerst.")
+        try:
+            if await runs.resume_run(session, run_id) is None:
+                raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
+            state = await runs.get_state(run_id, user_id)
+            if state is None:
+                raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
+            decision = await runs.start(
+                session, state, device_id=device.id if device else None
+            )
+        except (RunError, ProviderError):
+            await _restore_status(run_id, user_id, before.status)
+            raise
+    return run, session, decision, device
+
+
 # ---------------------------------------------------------------------------
 # The endpoint
 # ---------------------------------------------------------------------------
@@ -292,66 +365,22 @@ async def _resume(request: Request) -> JSONResponse:
     device_name = (body.get("device_name") or "").strip() or None
 
     spotify_user, owner_ids = await _owner()
-    run = await latest_resumable_run(owner_ids)
-    if run is None:
-        raise HAError(404, "no_run",
-                      "Kein fortsetzbarer True-Shuffle-Lauf (Live-Modus) gefunden.")
-    run_id, user_id = int(run["id"]), int(run["user_id"])
 
+    # Sol-Review Runde 2: ONE coordination point per Spotify account.  The
+    # choice of the run, the conflict check, resume and start all happen
+    # under the account's lock — the same lock the dashboard, the player and
+    # the watcher take — and read the state fresh inside it.
     try:
-        # The Spotify id is checked on the same row the token comes from.
-        session = await accounts.open_session(
-            user_id, PROVIDER_ID, expected_provider_user_id=spotify_user
-        )
-    except ProviderError as exc:
-        raise _provider_error(exc) from exc
-
-    device: Optional[Device] = None
-    if device_id or device_name:
-        try:
-            devices = await session.provider.list_devices(session.token)
-        except ProviderError as exc:
-            raise _provider_error(exc) from exc
-        device = _match_device(devices, device_id=device_id, device_name=device_name)
-
-    # Same two steps as „Fortsetzen" on the dashboard and „Start" in the
-    # player: lift stopped/paused → active, then take over the device at the
-    # saved card (runs.start also picks a fresh mid-track position up).
-    # Both under the advance lock, so a refused start can put the run back
-    # exactly as it was found before anyone else sees the intermediate state.
-    try:
-        async with runs.advance_lock(run_id):
-            before = await runs.get_state(run_id, user_id)
-            if before is None:
-                raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-            blocker = await db.active_controller_run_for_account(
-                user_id, PROVIDER_ID, exclude_run_id=run_id
+        async with runs.account_lock(PROVIDER_ID, spotify_user, 0):
+            run, session, decision, device = await _resume_locked(
+                spotify_user, owner_ids, device_id=device_id,
+                device_name=device_name,
             )
-            if blocker is not None:
-                # Another identity of the same Spotify account is playing —
-                # one player, one run (SP-003 per account).
-                name = blocker.get("name") or blocker.get("playlist_name") or ""
-                raise HAError(409, "run_conflict",
-                              "Ein anderer Hörvorgang"
-                              + (f" („{name}“)" if name else "")
-                              + " steuert gerade die Wiedergabe — stoppe oder "
-                              "pausiere ihn zuerst.")
-            try:
-                if await runs.resume_run(session, run_id) is None:
-                    raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-                state = await runs.get_state(run_id, user_id)
-                if state is None:
-                    raise HAError(404, "no_run", "Der Lauf ist verschwunden.")
-                decision = await runs.start(
-                    session, state, device_id=device.id if device else None
-                )
-            except (RunError, ProviderError):
-                await _restore_status(run_id, user_id, before.status)
-                raise
     except RunError as exc:
         raise HAError(409, "run_conflict", str(exc)) from exc
     except ProviderError as exc:
         raise _provider_error(exc) from exc
+    run_id, user_id = int(run["id"]), int(run["user_id"])
 
     if decision.completed:
         raise HAError(409, "run_completed",

@@ -132,7 +132,7 @@ async def _sweep_orphaned_contexts() -> None:
     """
     from app import db as _db
     from app import execution
-    from app.accounts import try_open_session
+    from app.accounts import try_open_run_session
 
     try:
         rows = await _db.orphaned_contexts()
@@ -143,12 +143,14 @@ async def _sweep_orphaned_contexts() -> None:
     for row in rows:
         by_run.setdefault((int(row["run_id"]), int(row["user_id"]),
                            str(row["provider"])), []).append(row)
-    for (run_id, user_id, provider) in by_run:
+    for (run_id, _user_id, _provider) in by_run:
         # try_open_session only swallows "not connected"; a token refresh can
         # still raise ProviderError on a 429 or an outage, and cleaning up
         # litter must never be the reason anything else fails.
         with contextlib.suppress(Exception):
-            session = await try_open_session(user_id, provider)
+            # Bound to the run's account: litter in an account that is no
+            # longer linked here is out of reach, not someone else's.
+            session = await try_open_run_session(run_id)
             stuck = await execution.cleanup_contexts(session, run_id)
             if stuck:
                 logger.warning(

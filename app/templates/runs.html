@@ -12,6 +12,10 @@
 </section>
 
 <div class="note hidden" id="runsNote"></div>
+<!-- Sol-Review Runde 2: a run of ANOTHER browser session on the same
+     Spotify account holds the player.  Said in words, not only by a colour
+     or a disabled button, so a refused „Start" has an explanation. -->
+<div class="note hidden" id="elsewhereNote" role="status"></div>
 
 <div class="spread">
     <span class="card-read" id="runsCount" aria-live="polite">wird geladen</span>
@@ -332,9 +336,25 @@ function showListError(message) {
     if (message) setNote($("#runsNote"), message, "note-stop", "Fehler");
 }
 
+/**
+ * Another browser session of the same Spotify account is playing a run.
+ * Only one run can drive one Spotify player, so starting one here would be
+ * refused — the note says which run holds it and what to do.
+ */
+function showElsewhere(elsewhere) {
+    if (!elsewhere.length) return setNote($("#elsewhereNote"), "");
+    const names = elsewhere.map((r) => `„${r.name || r.playlist_name || "ohne Namen"}“`).join(", ");
+    setNote($("#elsewhereNote"),
+        `Läuft gerade in einer anderen Sitzung: ${names}. Solange er dort spielt, ` +
+        "startet hier kein Hörvorgang auf demselben Spotify-Konto — stoppe oder " +
+        "pausiere ihn zuerst in der anderen Sitzung.",
+        "", "Andere Sitzung");
+}
+
 async function load() {
     try {
-        const { runs } = await api("/api/runs");
+        const { runs, elsewhere = [] } = await api("/api/runs");
+        showElsewhere(elsewhere);
         // Runs the listener archived earlier in THIS page load: the API
         // already hides them (archived_at IS NULL filter), so they only
         // survive here — a page reload lets them go, exactly as promised.

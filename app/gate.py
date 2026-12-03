@@ -51,13 +51,18 @@ _KEYED_ENDPOINTS = frozenset({("POST", "/api/integrations/ha/resume")})
 
 
 def _keyed_endpoint(request: Request) -> bool:
+    """Whether *request* is exactly the keyed endpoint.
+
+    The RAW request target decides, so %2F / %2e / encoded slashes cannot
+    sneak a different route past an exact comparison.  Without a raw target
+    (a server or proxy that does not pass ``raw_path``) there is nothing to
+    compare against — then the gate applies (Sol-Review Runde 2: the
+    exception must never fall back to the normalised path).
+    """
     raw = request.scope.get("raw_path")
-    if isinstance(raw, bytes | bytearray):
-        # The raw target, so %2F / %2e / encoded slashes cannot sneak a
-        # different route past an exact comparison.
-        path = bytes(raw).split(b"?", 1)[0].decode("latin-1")
-    else:
-        path = request.url.path
+    if not isinstance(raw, bytes | bytearray) or not raw:
+        return False
+    path = bytes(raw).split(b"?", 1)[0].decode("latin-1")
     return (request.method.upper(), path) in _KEYED_ENDPOINTS and (
         request.url.path == path
     )

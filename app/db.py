@@ -292,6 +292,9 @@ async def upsert_provider_account(
             product_tier     = excluded.product_tier,
             token_blob       = excluded.token_blob,
             scope            = excluded.scope,
+            -- M014: every (re)link is a new version — a token refresh that
+            -- read the previous link must not store over this one.
+            link_version     = provider_accounts.link_version + 1,
             updated_at       = datetime('now')
         """,
         (
@@ -315,7 +318,7 @@ async def get_provider_account(user_id: int, provider: str) -> Optional[Dict[str
     cur = await db.execute(
         """
         SELECT id, provider, provider_user_id, display_name, market,
-               product_tier, token_blob, scope, updated_at
+               product_tier, token_blob, scope, updated_at, link_version
         FROM provider_accounts WHERE user_id = ? AND provider = ?
         """,
         (user_id, provider),
@@ -343,15 +346,35 @@ async def list_provider_accounts(user_id: int) -> List[Dict[str, Any]]:
 
 
 async def update_account_token(
-    user_id: int, provider: str, token: Dict[str, Any]
-) -> None:
+    user_id: int,
+    provider: str,
+    token: Dict[str, Any],
+    *,
+    expect_provider_user_id: Optional[str] = None,
+    expect_link_version: Optional[int] = None,
+) -> bool:
+    """Store a (refreshed/rotated) token for one account link.
+
+    Sol-Review Runde 2: with ``expect_provider_user_id`` / ``expect_link_version``
+    the write is a compare-and-swap — it lands only while the link still
+    points at the account (and the link version) the token was read from.
+    Otherwise an OAuth relink to ANOTHER Spotify account that landed while
+    the refresh was in flight would be overwritten with the refreshed OLD
+    token.  Returns whether the row was written.
+    """
     db = get_db()
-    await db.execute(
-        "UPDATE provider_accounts SET token_blob = ?, updated_at = datetime('now') "
-        "WHERE user_id = ? AND provider = ?",
-        (get_vault().seal(token), user_id, provider),
-    )
+    sql = ("UPDATE provider_accounts SET token_blob = ?, updated_at = datetime('now') "
+           "WHERE user_id = ? AND provider = ?")
+    params: List[Any] = [get_vault().seal(token), user_id, provider]
+    if expect_provider_user_id is not None:
+        sql += " AND provider_user_id = ?"
+        params.append(expect_provider_user_id)
+    if expect_link_version is not None:
+        sql += " AND link_version = ?"
+        params.append(int(expect_link_version))
+    cur = await db.execute(sql, params)
     await db.commit()
+    return (cur.rowcount or 0) > 0
 
 
 async def delete_provider_account(user_id: int, provider: str) -> None:
@@ -385,8 +408,13 @@ async def create_run(
     name: str = "",
     config_id: Optional[int] = None,
     snapshot_id: Optional[int] = None,
+    provider_account_id: Optional[str] = None,
 ) -> int:
     """Create a run.
+
+    M014: the run is bound to a provider ACCOUNT (``provider_account_id``,
+    the Spotify user id) — the given one, else the one the identity is linked
+    to right now.  The binding never changes afterwards.
 
     v3 additions are backwards compatible: ``config_id=None`` binds the run
     to the user's behaviour-neutral legacy preset („Ohne Wiederholungen",
@@ -400,13 +428,17 @@ async def create_run(
             """
             INSERT INTO runs (user_id, provider, playlist_id, playlist_name, mode,
                               order_json, cursor, status, seed, copy_playlist_id,
-                              name, config_id, snapshot_id, selection_seq)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              name, config_id, snapshot_id, selection_seq,
+                              provider_account_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    COALESCE(?, (SELECT provider_user_id FROM provider_accounts
+                                 WHERE user_id = ? AND provider = ?)))
             """,
             (
                 user_id, provider, playlist_id, playlist_name, mode,
                 json.dumps(order), cursor, status, seed, copy_playlist_id,
                 name, config_id, snapshot_id, cursor,
+                provider_account_id, user_id, provider,
             ),
         )
     except aiosqlite.Error:
@@ -619,6 +651,13 @@ async def list_runs(
     return rows
 
 
+#: M014: one global, strictly increasing playback counter, assigned in the
+#: SAME statement that stamps ``last_played_at``.  SQLite runs one write
+#: statement at a time, so two plays in the same second still get distinct,
+#: ordered numbers — ``last_played_at`` alone has one-second resolution.
+_NEXT_PLAY_SEQ = "play_seq = (SELECT COALESCE(MAX(play_seq), 0) + 1 FROM runs)"
+
+
 async def update_run(
     run_id: int,
     *,
@@ -650,7 +689,8 @@ async def update_run(
     archive) does.  ``expect_gen`` turns the update into a compare-and-set:
     it only lands while the row is still at that generation, which is how a
     watcher observation from an older playback state is discarded.
-    ``mark_played`` stamps ``last_played_at`` (confirmed playback only).
+    ``mark_played`` stamps ``last_played_at`` and the next ``play_seq``
+    (confirmed playback only).
     Returns whether a row was written.
 
     WP3-D2 additions: ``cycle``/``plan_version`` (F2 reset), ``clear_device``
@@ -736,6 +776,7 @@ async def update_run(
         sets.append("playback_gen = playback_gen + 1")
     if mark_played:
         sets.append("last_played_at = datetime('now')")
+        sets.append(_NEXT_PLAY_SEQ)
     where = "id = ?"
     params.append(run_id)
     if expect_gen is not None:
@@ -785,6 +826,7 @@ async def record_observation(
             observed_duration_ms = ?,
             observed_at = datetime('now'),
             last_played_at = datetime('now'),
+            play_seq = (SELECT COALESCE(MAX(play_seq), 0) + 1 FROM runs),
             card_satisfied = CASE
                 WHEN observed_track_id = ? THEN MAX(card_satisfied, ?)
                 ELSE ? END
@@ -1703,19 +1745,101 @@ async def active_controller_run_for_account(
     user_id: int, provider: str, *, exclude_run_id: Optional[int] = None
 ) -> Optional[Dict[str, Any]]:
     """The active controller run of ANY identity sharing *user_id*'s account."""
-    ids = await account_user_ids(user_id, provider)
-    marks = ",".join("?" * len(ids))
-    sql = (
-        f"SELECT id, user_id, name, playlist_name FROM runs WHERE user_id IN ({marks}) "
-        "AND provider = ? AND status = 'active' AND mode = 'controller'"
+    account = await linked_account_id(user_id, provider)
+    return await blocking_run(provider, account, user_id=user_id,
+                              exclude_run_id=exclude_run_id)
+
+
+async def linked_account_id(user_id: int, provider: str) -> Optional[str]:
+    """The provider account id *user_id* is linked to right now (or None)."""
+    cur = await get_db().execute(
+        "SELECT provider_user_id FROM provider_accounts "
+        "WHERE user_id = ? AND provider = ?", (user_id, provider),
     )
-    params: List[Any] = [*ids, provider]
+    row = await cur.fetchone()
+    return str(row[0]) if row and row[0] is not None else None
+
+
+async def blocking_run(
+    provider: str,
+    account_id: Optional[str],
+    *,
+    user_id: int,
+    exclude_run_id: Optional[int] = None,
+) -> Optional[Dict[str, Any]]:
+    """THE controller run holding the playing slot of one provider account.
+
+    Sol-Review Runde 2: the slot belongs to the run's BOUND account
+    (``runs.provider_account_id``, M014), not to the identity's current link,
+    and an archived run never holds it.  Without a binding (no account was
+    ever linked) the identity itself is the account.
+    """
+    sql = ("SELECT id, user_id, name, playlist_name FROM runs "
+           "WHERE provider = ? AND status = 'active' AND mode = 'controller' "
+           "AND archived_at IS NULL")
+    params: List[Any] = [provider]
+    if account_id is not None:
+        sql += " AND provider_account_id = ?"
+        params.append(account_id)
+    else:
+        sql += " AND user_id = ? AND provider_account_id IS NULL"
+        params.append(user_id)
     if exclude_run_id is not None:
         sql += " AND id != ?"
         params.append(exclude_run_id)
     cur = await get_db().execute(sql + " ORDER BY id LIMIT 1", params)
     row = await cur.fetchone()
     return dict(row) if row else None
+
+
+async def run_binding(run_id: int) -> Optional[Dict[str, Any]]:
+    """``{user_id, provider, account_id}`` of a run — bound on first use.
+
+    A run created before its identity linked an account (or before M014)
+    has no binding yet; the first caller binds it to the CURRENT link,
+    once (``WHERE provider_account_id IS NULL``), so every later caller —
+    and the lock key derived from it — sees the same, stable account.
+    """
+    db = get_db()
+    cur = await db.execute(
+        "SELECT user_id, provider, provider_account_id FROM runs WHERE id = ?",
+        (run_id,),
+    )
+    row = await cur.fetchone()
+    if row is None:
+        return None
+    user_id, provider, account = int(row[0]), str(row[1]), row[2]
+    if account is None:
+        linked = await linked_account_id(user_id, provider)
+        if linked is not None:
+            await db.execute(
+                "UPDATE runs SET provider_account_id = ? "
+                "WHERE id = ? AND provider_account_id IS NULL",
+                (linked, run_id),
+            )
+            await db.commit()
+            cur = await db.execute(
+                "SELECT provider_account_id FROM runs WHERE id = ?", (run_id,))
+            again = await cur.fetchone()
+            account = again[0] if again else None
+    return {"user_id": user_id, "provider": provider,
+            "account_id": str(account) if account is not None else None}
+
+
+async def runs_elsewhere(user_id: int, provider: str) -> List[Dict[str, Any]]:
+    """Active controller runs of the same provider account that belong to
+    ANOTHER local identity (another browser session) — the dashboard says
+    so in words, otherwise a 409 on „Start" comes out of nowhere."""
+    account = await linked_account_id(user_id, provider)
+    if account is None:
+        return []
+    cur = await get_db().execute(
+        "SELECT name, playlist_name, provider FROM runs WHERE provider = ? "
+        "AND provider_account_id = ? AND user_id != ? AND status = 'active' "
+        "AND mode = 'controller' AND archived_at IS NULL ORDER BY id",
+        (provider, account, user_id),
+    )
+    return [dict(r) for r in await cur.fetchall()]
 
 
 # ---------------------------------------------------------------------------

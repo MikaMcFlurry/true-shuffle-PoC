@@ -161,9 +161,11 @@ async def test_fresh_database_lands_on_complete_v3(database):
     # Beide additiv und nicht-destruktiv; der Versions-Pin wächst exakt um
     # die erwarteten Nummern.
     # Teständerung 2026-12-03: M013 (Sol-Review — ``playback_gen`` und
-    # ``last_played_at``, additiv).
+    # ``last_played_at``, additiv).  Teständerung 2026-12-03 (Runde 2): M014
+    # (Kontobindung ``provider_account_id``, ``play_seq``, ``link_version``,
+    # additiv).
     assert versions == {2, 301, 302, 303, 304, 305, 306, 307, 308, 310, 311,
-                        312, 313}
+                        312, 313, 314}
     assert 309 not in versions
 
 
