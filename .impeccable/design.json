@@ -1,1371 +1,1312 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-09-27T10:08:23Z",
+  "generatedAt": "2026-11-28T14:01:43+00:00",
   "title": "Design System: true-shuffle",
   "extensions": {
+    "source": "src/client/styles/mixtape.css (unlayered, wins over @layer legacy in app.css, sender.css, mehr.css, profile.css); cassette drawing src/client/components/cassette.tsx; fonts imported in src/client/main.tsx.",
+    "illumination": {
+      "attribute": "data-illumination",
+      "values": [
+        "day",
+        "night"
+      ],
+      "auto": "attribute absent: prefers-color-scheme decides",
+      "nightSuffix": "-night tokens re-light the same custom properties"
+    },
     "colorMeta": {
-      "wall": {
+      "card-stock": {
         "role": "neutral",
-        "displayName": "Plaster Wall",
-        "canonical": "#dddecf",
+        "displayName": "Card Stock",
+        "purpose": "Page ground and the cassette bay (--ground).",
+        "canonical": "#efece4",
+        "oklch": "oklch(94.3% 0.011 89.7)",
         "tonalRamp": [
-          "#0b0c07",
-          "#24251e",
-          "#404137",
-          "#5e5f53",
-          "#7e7e71",
-          "#9fa093",
-          "#c4c5ba",
-          "#efefe6"
-        ]
-      },
-      "wall-2": {
-        "role": "neutral",
-        "displayName": "Plaster Wall Shade",
-        "canonical": "#cfd1c1",
-        "tonalRamp": [
-          "#0b0c07",
-          "#24251d",
-          "#404137",
-          "#5d5f53",
-          "#7d7f70",
-          "#9ea092",
-          "#c4c5b9",
-          "#eef0e5"
-        ]
-      },
-      "wall-ink": {
-        "role": "neutral",
-        "displayName": "Wall Ink",
-        "canonical": "#2f2b24",
-        "tonalRamp": [
-          "#0e0b05",
-          "#27231d",
-          "#433f38",
-          "#615d55",
-          "#817d74",
-          "#a39e95",
-          "#c9c3ba",
-          "#f3eee4"
-        ]
-      },
-      "walnut": {
-        "role": "neutral",
-        "displayName": "Lacquered Walnut",
-        "canonical": "#5e371d",
-        "tonalRamp": [
-          "#160701",
-          "#341e0f",
-          "#553826",
-          "#78543e",
-          "#9d7257",
-          "#bd957c",
-          "#e0bca6",
-          "#ffe8d5"
-        ]
-      },
-      "walnut-deep": {
-        "role": "neutral",
-        "displayName": "Deep Walnut",
-        "canonical": "#3d2312",
-        "tonalRamp": [
-          "#130803",
-          "#302016",
-          "#4f3b2e",
-          "#715748",
-          "#957663",
-          "#b59886",
-          "#d8beaf",
-          "#ffeadc"
-        ]
-      },
-      "brass-hi": {
-        "role": "secondary",
-        "displayName": "Brass Highlight",
-        "canonical": "#f5e2a6",
-        "tonalRamp": [
-          "#110a00",
-          "#2c2303",
-          "#4b3f17",
-          "#6b5d2d",
-          "#8e7c44",
-          "#ae9e6b",
-          "#d2c498",
-          "#faeeca"
-        ]
-      },
-      "brass": {
-        "role": "secondary",
-        "displayName": "Lacquered Brass",
-        "canonical": "#c89c48",
-        "tonalRamp": [
-          "#170700",
-          "#351f00",
-          "#563a00",
-          "#7a5700",
-          "#9f751b",
-          "#bf9850",
-          "#e1bf83",
-          "#ffebb9"
-        ]
-      },
-      "brass-lo": {
-        "role": "secondary",
-        "displayName": "Brass Shade",
-        "canonical": "#7c5719",
-        "tonalRamp": [
-          "#160700",
-          "#331f00",
-          "#543a10",
-          "#775726",
-          "#9c763c",
-          "#bb9865",
-          "#debf93",
-          "#ffeac6"
-        ]
-      },
-      "emblem-face-hi": {
-        "role": "secondary",
-        "displayName": "Cast Brass, light",
-        "canonical": "#dcb766",
-        "tonalRamp": [
-          "#1e0200",
-          "#3c1d00",
-          "#5c3b00",
-          "#7d5b00",
-          "#a07d27",
-          "#c4a04e",
-          "#e9c473",
-          "#ffea98"
-        ]
-      },
-      "emblem-face-lo": {
-        "role": "secondary",
-        "displayName": "Cast Brass",
-        "canonical": "#c8a150",
-        "tonalRamp": [
-          "#1f0100",
-          "#3d1c00",
-          "#5d3a00",
-          "#7f5a00",
-          "#a17c27",
-          "#c69f4e",
-          "#ebc372",
-          "#ffe997"
-        ]
-      },
-      "cloth": {
-        "role": "neutral",
-        "displayName": "Speaker Cloth Gold",
-        "canonical": "#b4965c",
-        "tonalRamp": [
-          "#140900",
-          "#302101",
-          "#503c13",
-          "#725a29",
-          "#957940",
-          "#b59b68",
-          "#d8c195",
-          "#ffecc8"
-        ]
-      },
-      "wood-ink": {
-        "role": "neutral",
-        "displayName": "Legend on Wood",
-        "canonical": "#f4e3b6",
-        "tonalRamp": [
-          "#100a00",
-          "#2b230c",
-          "#493f22",
-          "#695c3a",
-          "#8b7c53",
-          "#ac9d78",
-          "#d0c3a2",
-          "#f8eed2"
-        ]
-      },
-      "wood-ink-2": {
-        "role": "neutral",
-        "displayName": "Legend on Wood, quiet",
-        "canonical": "#ecd6a2",
-        "tonalRamp": [
-          "#120a00",
-          "#2d2207",
-          "#4c3e1c",
-          "#6c5c33",
-          "#8f7b4a",
-          "#af9d70",
-          "#d3c39c",
-          "#fbedce"
-        ]
-      },
-      "glass-hi": {
-        "role": "neutral",
-        "displayName": "Dial Lamp Centre",
-        "canonical": "#fbf3d9",
-        "tonalRamp": [
-          "#0e0b04",
-          "#282418",
-          "#444030",
-          "#635d4a",
-          "#847d66",
-          "#a59e89",
-          "#cac4b1",
-          "#f3eedf"
-        ]
-      },
-      "glass": {
-        "role": "neutral",
-        "displayName": "Backlit Dial Glass",
-        "canonical": "#f2e4be",
-        "tonalRamp": [
-          "#0f0b01",
-          "#2a2311",
-          "#483f27",
-          "#675d40",
-          "#897c5a",
-          "#a99e7e",
-          "#cec4a8",
-          "#f7eed7"
-        ]
-      },
-      "glass-lo": {
-        "role": "neutral",
-        "displayName": "Dial Glass Falloff",
-        "canonical": "#e4cf9e",
-        "tonalRamp": [
-          "#110a00",
-          "#2d2309",
-          "#4b3e1e",
-          "#6c5c35",
-          "#8e7b4d",
-          "#ae9d73",
-          "#d2c39e",
-          "#faedcf"
-        ]
-      },
-      "glass-edge": {
-        "role": "neutral",
-        "displayName": "Dial Glass Edge",
-        "canonical": "#e2c285",
-        "tonalRamp": [
-          "#140900",
-          "#312100",
-          "#503c11",
-          "#725927",
-          "#96783e",
-          "#b69a66",
-          "#d9c194",
-          "#ffecc7"
-        ]
-      },
-      "halo": {
-        "role": "neutral",
-        "displayName": "Print Halo",
-        "canonical": "#f4e7c4",
-        "tonalRamp": [
-          "#0f0b02",
-          "#2a2313",
-          "#473f2a",
-          "#675d42",
-          "#887c5d",
-          "#a99e81",
-          "#cdc4aa",
-          "#f6eed9"
-        ]
-      },
-      "print": {
-        "role": "neutral",
-        "displayName": "Dial Print",
-        "canonical": "#2b1d12",
-        "tonalRamp": [
-          "#100a06",
-          "#2b221b",
-          "#493d34",
-          "#695a50",
-          "#8b796c",
-          "#ab9b8f",
-          "#d0c1b6",
-          "#f8ece3"
-        ]
-      },
-      "print-2": {
-        "role": "neutral",
-        "displayName": "Dial Print, quiet",
-        "canonical": "#5a4230",
-        "tonalRamp": [
-          "#120903",
-          "#2e2117",
-          "#4d3c2f",
-          "#6e5949",
-          "#927764",
-          "#b29987",
-          "#d5bfb0",
-          "#fdebdd"
-        ]
-      },
-      "lit": {
-        "role": "primary",
-        "displayName": "Dial Signal Red",
-        "canonical": "#a8221a",
-        "tonalRamp": [
-          "#250000",
-          "#4b0000",
-          "#751812",
-          "#a13127",
-          "#ce4b3e",
-          "#ee7566",
-          "#ffa393",
-          "#ffd4c6"
-        ]
-      },
-      "lit-deep": {
-        "role": "primary",
-        "displayName": "Deep Signal Red",
-        "canonical": "#8c1a12",
-        "tonalRamp": [
-          "#230000",
-          "#470805",
-          "#6f2119",
-          "#9a3a2f",
-          "#c65446",
-          "#e57c6d",
-          "#ffa899",
-          "#ffd8cb"
-        ]
-      },
-      "eye": {
-        "role": "tertiary",
-        "displayName": "Magic Eye Green",
-        "canonical": "#40cf84",
-        "tonalRamp": [
-          "#001300",
-          "#00310b",
-          "#005121",
-          "#007339",
-          "#009852",
-          "#3fb877",
-          "#7ddca2",
-          "#b7ffd2"
-        ]
-      },
-      "eye-lo": {
-        "role": "tertiary",
-        "displayName": "Magic Eye Shadow",
-        "canonical": "#0d4a2b",
-        "tonalRamp": [
-          "#001005",
-          "#0b2b19",
-          "#224932",
-          "#3a694d",
-          "#548c69",
-          "#7aac8c",
-          "#a5d0b4",
-          "#d5f9e1"
-        ]
-      },
-      "ivory-hi": {
-        "role": "neutral",
-        "displayName": "Ivory Highlight",
-        "canonical": "#fdf8ea",
-        "tonalRamp": [
-          "#0e0b03",
-          "#272419",
-          "#443f34",
-          "#625d52",
-          "#817d71",
-          "#a39e91",
-          "#c9c4b6",
-          "#f3eee0"
-        ]
-      },
-      "ivory": {
-        "role": "neutral",
-        "displayName": "Ivory",
-        "canonical": "#f0e6cd",
-        "tonalRamp": [
-          "#0e0b04",
-          "#282418",
-          "#453f30",
-          "#645d4a",
-          "#867d66",
-          "#a69e89",
-          "#cbc4b1",
-          "#f4eedf"
-        ]
-      },
-      "ivory-lo": {
-        "role": "neutral",
-        "displayName": "Pressed Ivory",
-        "canonical": "#dccfae",
-        "tonalRamp": [
-          "#0f0b02",
-          "#2a2313",
-          "#473f2a",
-          "#675d43",
-          "#887c5e",
-          "#a99e82",
-          "#cdc3ab",
-          "#f6eed9"
-        ]
-      },
-      "ivory-front": {
-        "role": "neutral",
-        "displayName": "Ivory Front",
-        "canonical": "#b9a57f",
-        "tonalRamp": [
-          "#110a01",
-          "#2c220f",
-          "#4b3e25",
-          "#6b5b3d",
-          "#8e7b56",
-          "#ae9c7b",
-          "#d2c2a5",
-          "#faedd5"
-        ]
-      },
-      "ivory-lip": {
-        "role": "neutral",
-        "displayName": "Ivory Lip",
-        "canonical": "#a38e66",
-        "tonalRamp": [
-          "#110a00",
-          "#2d220d",
-          "#4b3e23",
-          "#6c5b3a",
-          "#8f7a53",
-          "#af9c78",
-          "#d3c2a3",
-          "#fbedd3"
-        ]
-      },
-      "engrave": {
-        "role": "neutral",
-        "displayName": "Engraved Legend",
-        "canonical": "#5a4934",
-        "tonalRamp": [
-          "#100a03",
-          "#2c2216",
-          "#4a3d2e",
-          "#6a5b48",
-          "#8c7a64",
-          "#ad9b87",
-          "#d1c1af",
-          "#f9ecdd"
-        ]
-      },
-      "slot": {
-        "role": "neutral",
-        "displayName": "Key Slot",
-        "canonical": "#1a110a",
-        "tonalRamp": [
-          "#0e0a07",
-          "#29231e",
-          "#463e38",
-          "#655b54",
-          "#877b72",
-          "#a79c94",
-          "#ccc2bb",
-          "#f5ede6"
-        ]
-      },
-      "bakelite-hi": {
-        "role": "neutral",
-        "displayName": "Bakelite, lit edge",
-        "canonical": "#5b3d29",
-        "tonalRamp": [
-          "#1b0400",
-          "#381d09",
-          "#583a26",
-          "#795944",
-          "#9c7a65",
-          "#c09d86",
-          "#e5c1a9",
-          "#ffe6ce"
-        ]
-      },
-      "bakelite": {
-        "role": "neutral",
-        "displayName": "Bakelite",
-        "canonical": "#2d1c12",
-        "tonalRamp": [
-          "#110906",
-          "#2c211b",
-          "#4b3c34",
-          "#6b594f",
-          "#8e786c",
-          "#ae9a8f",
-          "#d2c0b6",
-          "#faebe3"
-        ]
-      },
-      "bakelite-lo": {
-        "role": "neutral",
-        "displayName": "Bakelite, shade",
-        "canonical": "#170d07",
-        "tonalRamp": [
-          "#120904",
-          "#2e221b",
-          "#4b3f38",
-          "#6b5e56",
-          "#8d7f77",
-          "#b0a299",
-          "#d5c6bd",
-          "#fbebe2"
-        ]
-      },
-      "bakelite-ink": {
-        "role": "neutral",
-        "displayName": "Bakelite Legend Fill",
-        "canonical": "#f0e3c4",
-        "tonalRamp": [
-          "#130900",
-          "#2e2409",
-          "#4c4126",
-          "#6b6045",
-          "#8d8165",
-          "#b0a487",
-          "#d5c8aa",
-          "#fbeece"
-        ]
-      },
-      "key-brass": {
-        "role": "secondary",
-        "displayName": "Key Brass",
-        "canonical": "#cfa24c",
-        "tonalRamp": [
-          "#170700",
-          "#351f00",
-          "#573a00",
-          "#7a5600",
-          "#a07516",
-          "#bf984e",
-          "#e1bf81",
-          "#ffeab8"
-        ]
-      },
-      "key-brass-ink": {
-        "role": "secondary",
-        "displayName": "Key Brass Ink",
-        "canonical": "#22160a",
-        "tonalRamp": [
-          "#0f0a05",
-          "#2a221b",
-          "#483e34",
-          "#685b4f",
-          "#8a7a6c",
-          "#aa9c8e",
-          "#cec2b6",
-          "#f7ece2"
-        ]
-      },
-      "danger-key": {
-        "role": "primary",
-        "displayName": "Danger Legend",
-        "canonical": "#981e15",
-        "tonalRamp": [
-          "#240000",
-          "#490503",
-          "#721e16",
-          "#9c372b",
-          "#ca5142",
-          "#e97969",
-          "#ffa696",
-          "#ffd6c9"
-        ]
-      },
-      "card": {
-        "role": "neutral",
-        "displayName": "Program Card",
-        "canonical": "#f5efe1",
-        "tonalRamp": [
-          "#0f0b03",
-          "#282419",
-          "#443f34",
-          "#625d51",
-          "#827d70",
-          "#a49e91",
-          "#c9c4b6",
-          "#f4eee0"
-        ]
-      },
-      "window-paper": {
-        "role": "neutral",
-        "displayName": "Window Paper",
-        "canonical": "#f5efe1",
-        "tonalRamp": [
-          "#0f0b03",
-          "#29251a",
-          "#464236",
-          "#666155",
-          "#878275",
-          "#aaa597",
-          "#cec9bb",
-          "#f4eee0"
-        ]
-      },
-      "window-ink": {
-        "role": "neutral",
-        "displayName": "Window Ink",
-        "canonical": "#2a2119",
-        "tonalRamp": [
-          "#110904",
-          "#2c231b",
-          "#4a4037",
-          "#6a5f56",
-          "#8b8076",
-          "#aea398",
-          "#d3c7bc",
-          "#f9ece1"
+          "#0d0b06",
+          "#27251f",
+          "#44423b",
+          "#64615a",
+          "#85827b",
+          "#a8a59d",
+          "#ccc9c1",
+          "#f1eee6"
         ]
       },
       "paper": {
         "role": "neutral",
-        "displayName": "Programmheft Paper",
-        "canonical": "#f6eedb",
+        "displayName": "J-Card Paper",
+        "purpose": "J-card front, lists, panels, sheets, keys, tab bar (--paper).",
+        "canonical": "#fbfaf6",
+        "oklch": "oklch(98.5% 0.005 95.1)",
         "tonalRamp": [
-          "#0d0b05",
-          "#27241b",
-          "#443f34",
-          "#635d4f",
-          "#847d6c",
-          "#a49e8e",
-          "#c9c4b6",
-          "#f3eee2"
+          "#0c0b09",
+          "#262522",
+          "#43423f",
+          "#62615e",
+          "#83827f",
+          "#a6a5a1",
+          "#cac9c5",
+          "#efeeea"
         ]
       },
-      "paper-2": {
+      "sunk": {
         "role": "neutral",
-        "displayName": "Paper Shade",
-        "canonical": "#eee3c8",
+        "displayName": "Pressed Paper",
+        "purpose": "Hover and pressed fill (--sunk).",
+        "canonical": "#e3dfd4",
+        "oklch": "oklch(90.4% 0.015 90.2)",
         "tonalRamp": [
-          "#0e0b03",
-          "#292317",
-          "#463f2f",
-          "#655d49",
-          "#867c64",
-          "#a79e87",
-          "#ccc4b0",
-          "#f5eedd"
+          "#0e0b05",
+          "#28251d",
+          "#454239",
+          "#646157",
+          "#868278",
+          "#a9a59a",
+          "#cdc9be",
+          "#f2eee3"
         ]
       },
       "ink": {
         "role": "neutral",
-        "displayName": "Sheet Ink",
-        "canonical": "#2a2119",
+        "displayName": "Ink",
+        "purpose": "Text, J-card spine band, held keys, current tab (--ink).",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
         "tonalRamp": [
-          "#110904",
-          "#2b221a",
-          "#483e35",
-          "#665b52",
-          "#867b71",
-          "#a89c92",
-          "#cec2b7",
-          "#f9ece1"
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
         ]
       },
-      "ink-2": {
+      "ink-soft": {
         "role": "neutral",
-        "displayName": "Sheet Ink, quiet",
-        "canonical": "#564a3c",
+        "displayName": "Soft Ink",
+        "purpose": "Secondary text, artist line (--ink-2).",
+        "canonical": "#403e39",
+        "oklch": "oklch(36.4% 0.009 88.7)",
         "tonalRamp": [
-          "#0f0a05",
-          "#29231b",
-          "#473e34",
-          "#665c4f",
-          "#887b6c",
-          "#a89c8e",
-          "#cdc2b6",
-          "#f6ede3"
+          "#0d0b07",
+          "#272520",
+          "#44423d",
+          "#63615c",
+          "#84827c",
+          "#a7a59f",
+          "#cbc9c3",
+          "#f1eee8"
         ]
       },
-      "ink-3": {
+      "ink-quiet": {
         "role": "neutral",
-        "displayName": "Sheet Ink, faint",
-        "canonical": "#655648",
+        "displayName": "Quiet Ink",
+        "purpose": "Tertiary text, disabled key label (--ink-3).",
+        "canonical": "#59564f",
+        "oklch": "oklch(45.4% 0.012 87.5)",
         "tonalRamp": [
-          "#100a05",
-          "#2a221b",
-          "#483e34",
-          "#685b4f",
-          "#8a7a6b",
-          "#aa9b8e",
-          "#cfc2b5",
-          "#f7ece2"
+          "#0d0b06",
+          "#27251f",
+          "#45423b",
+          "#64615a",
+          "#85827a",
+          "#a8a59d",
+          "#ccc9c1",
+          "#f2eee6"
         ]
       },
       "rule": {
         "role": "neutral",
-        "displayName": "Hairline Rule",
-        "canonical": "rgba(88, 62, 34, 0.24)"
+        "displayName": "Hairline",
+        "purpose": "1px row dividers, panel borders (--rule).",
+        "canonical": "#d3cec2",
+        "oklch": "oklch(85.2% 0.017 88.0)",
+        "tonalRamp": [
+          "#0e0b04",
+          "#29251c",
+          "#464238",
+          "#656156",
+          "#878277",
+          "#a9a599",
+          "#cec9bd",
+          "#f3eee2"
+        ]
       },
       "rule-strong": {
         "role": "neutral",
         "displayName": "Strong Rule",
-        "canonical": "rgba(70, 48, 24, 0.6)"
-      },
-      "field": {
-        "role": "neutral",
-        "displayName": "Field Paper",
-        "canonical": "#fcf8ee",
+        "purpose": "Dashed folds, remaining track, tag outlines (--rule-strong).",
+        "canonical": "#76726a",
+        "oklch": "oklch(55.3% 0.013 84.6)",
         "tonalRamp": [
-          "#0e0b05",
-          "#27241c",
-          "#433f38",
-          "#615d55",
-          "#817d74",
-          "#a29e95",
-          "#c8c4ba",
-          "#f2eee4"
+          "#0e0b06",
+          "#28251e",
+          "#45423a",
+          "#656159",
+          "#86827a",
+          "#a9a59c",
+          "#cdc9c0",
+          "#f3eee5"
         ]
       },
-      "lit-ink": {
+      "contour": {
+        "role": "neutral",
+        "displayName": "Drawn Contour",
+        "purpose": "Every 2px drawn edge (--line).",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ember": {
         "role": "primary",
-        "displayName": "Red Ink",
-        "canonical": "#a3231a",
+        "displayName": "Ember",
+        "purpose": "The key that acts now, section squares, running lamp (--tape).",
+        "canonical": "#ff5b1f",
+        "oklch": "oklch(68.3% 0.210 38.0)",
         "tonalRamp": [
-          "#250000",
-          "#4a0201",
-          "#731b14",
-          "#9f3429",
-          "#cc4e40",
-          "#ec7767",
-          "#ffa495",
-          "#ffd5c7"
+          "#2e0000",
+          "#580000",
+          "#840000",
+          "#b32000",
+          "#e34000",
+          "#ff7244",
+          "#ff9f77",
+          "#ffcca7"
         ]
       },
-      "board": {
-        "role": "neutral",
-        "displayName": "Hardboard",
-        "canonical": "#7b5637",
-        "tonalRamp": [
-          "#150700",
-          "#331f0e",
-          "#533924",
-          "#76563c",
-          "#9b7455",
-          "#ba9679",
-          "#ddbda4",
-          "#ffe9d4"
-        ]
-      },
-      "board-2": {
-        "role": "neutral",
-        "displayName": "Hardboard Shade",
-        "canonical": "#6b492d",
-        "tonalRamp": [
-          "#150801",
-          "#321f10",
-          "#523a26",
-          "#75563e",
-          "#997558",
-          "#b9977c",
-          "#dcbea6",
-          "#ffe9d6"
-        ]
-      },
-      "board-ink": {
-        "role": "neutral",
-        "displayName": "Back Panel Print",
-        "canonical": "#f7ebcf",
-        "tonalRamp": [
-          "#0f0b03",
-          "#292316",
-          "#463f2e",
-          "#665d48",
-          "#877c63",
-          "#a89e86",
-          "#ccc3af",
-          "#f5eedd"
-        ]
-      },
-      "board-field": {
-        "role": "neutral",
-        "displayName": "Back Panel Field",
-        "canonical": "#5a3c24",
-        "tonalRamp": [
-          "#140802",
-          "#312012",
-          "#513a29",
-          "#735742",
-          "#97765c",
-          "#b79780",
-          "#dabea9",
-          "#ffead8"
-        ]
-      },
-      "board-lit": {
+      "ember-hover": {
         "role": "primary",
-        "displayName": "Red on Hardboard",
-        "canonical": "#ffd0c4",
+        "displayName": "Ember Hover",
+        "purpose": "Start key hover (--tape-hover).",
+        "canonical": "#ff7440",
+        "oklch": "oklch(71.8% 0.182 40.0)",
         "tonalRamp": [
-          "#150704",
-          "#331e18",
-          "#543831",
-          "#76544b",
-          "#9b7267",
-          "#bb948a",
-          "#debbb2",
-          "#ffe7df"
+          "#2a0000",
+          "#520000",
+          "#7c1400",
+          "#a93200",
+          "#d75015",
+          "#f87d50",
+          "#ffa780",
+          "#ffd2ae"
         ]
       },
-      "focus-on-light": {
-        "role": "neutral",
+      "ember-ink": {
+        "role": "primary",
+        "displayName": "Ink On Ember",
+        "purpose": "Label on ember (--tape-ink).",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ember-text": {
+        "role": "primary",
+        "displayName": "Ember Text",
+        "purpose": "Ember lines that must read on paper (--tape-text).",
+        "canonical": "#a8360b",
+        "oklch": "oklch(49.6% 0.157 37.7)",
+        "tonalRamp": [
+          "#270000",
+          "#4d0200",
+          "#762000",
+          "#a13c1b",
+          "#ce5a36",
+          "#ee8362",
+          "#ffac8e",
+          "#ffd6bb"
+        ]
+      },
+      "ember-soft": {
+        "role": "primary",
+        "displayName": "Ember Soft",
+        "purpose": "Start key face while a command is pending (--tape-soft).",
+        "canonical": "#ffe1d4",
+        "oklch": "oklch(93.1% 0.038 44.9)",
+        "tonalRamp": [
+          "#130804",
+          "#30211a",
+          "#503d35",
+          "#725b51",
+          "#967c70",
+          "#b89f94",
+          "#dbc4ba",
+          "#feeae1"
+        ]
+      },
+      "pen-blue": {
+        "role": "secondary",
+        "displayName": "Ballpoint Blue",
+        "purpose": "Song titles in lists (--pen).",
+        "canonical": "#1d3a9a",
+        "oklch": "oklch(39.3% 0.160 266.0)",
+        "tonalRamp": [
+          "#010232",
+          "#0b1d5a",
+          "#213b85",
+          "#3a5ab2",
+          "#557ce1",
+          "#7ba1fe",
+          "#a3c7ff",
+          "#ccedff"
+        ]
+      },
+      "confirmed-green": {
+        "role": "state",
+        "displayName": "Confirmed Green",
+        "purpose": "State square fill for confirmed playback only (--ok).",
+        "canonical": "#17663f",
+        "oklch": "oklch(45.3% 0.098 156.6)",
+        "tonalRamp": [
+          "#001202",
+          "#002e17",
+          "#144e30",
+          "#2f704c",
+          "#4b946a",
+          "#76b68f",
+          "#a0d9b5",
+          "#cbfddc"
+        ]
+      },
+      "wait-amber": {
+        "role": "state",
+        "displayName": "Wait Amber",
+        "purpose": "Dashed warning notice outline (--warn).",
+        "canonical": "#7a4e00",
+        "oklch": "oklch(46.2% 0.099 72.2)",
+        "tonalRamp": [
+          "#190500",
+          "#391e00",
+          "#5b3a03",
+          "#80581f",
+          "#a6783a",
+          "#c79c66",
+          "#e9c291",
+          "#ffe8bd"
+        ]
+      },
+      "wait-amber-soft": {
+        "role": "state",
+        "displayName": "Wait Amber Soft",
+        "purpose": "Warning notice fill (--warn-soft).",
+        "canonical": "#f6e8c8",
+        "oklch": "oklch(93.4% 0.045 87.2)",
+        "tonalRamp": [
+          "#100a01",
+          "#2c2413",
+          "#4a412c",
+          "#6b6047",
+          "#8e8164",
+          "#b0a489",
+          "#d3c8b0",
+          "#f7eed8"
+        ]
+      },
+      "error-red": {
+        "role": "state",
+        "displayName": "Error Red",
+        "purpose": "The '!' square, error notices, destructive keys (--err).",
+        "canonical": "#b0241b",
+        "oklch": "oklch(49.4% 0.177 29.0)",
+        "tonalRamp": [
+          "#2a0000",
+          "#520000",
+          "#7c110b",
+          "#a92f25",
+          "#d74d3f",
+          "#f87a69",
+          "#ffa494",
+          "#ffcfbf"
+        ]
+      },
+      "error-red-soft": {
+        "role": "state",
+        "displayName": "Error Red Soft",
+        "purpose": "Error notice fill (--err-soft).",
+        "canonical": "#f9dcd7",
+        "oklch": "oklch(91.7% 0.033 29.4)",
+        "tonalRamp": [
+          "#130807",
+          "#2f211f",
+          "#4f3d3a",
+          "#715b57",
+          "#957b77",
+          "#b79f9a",
+          "#dac3bf",
+          "#fde9e6"
+        ]
+      },
+      "focus-blue": {
+        "role": "state",
         "displayName": "Focus Blue",
-        "canonical": "#1b4fb3",
+        "purpose": "3px focus outline (--focus).",
+        "canonical": "#1d4ed8",
+        "oklch": "oklch(48.8% 0.217 264.4)",
         "tonalRamp": [
-          "#00052e",
-          "#041f56",
-          "#163b81",
-          "#2c59af",
-          "#4278df",
-          "#699cfb",
-          "#96c4ff",
-          "#c8efff"
+          "#020040",
+          "#01136d",
+          "#0f349c",
+          "#2554ce",
+          "#3e76ff",
+          "#669eff",
+          "#91c5ff",
+          "#bcedff"
         ]
       },
-      "focus-on-dark": {
+      "card-stock-night": {
         "role": "neutral",
-        "displayName": "Focus Gold",
-        "canonical": "#ffd978",
+        "displayName": "Card Stock (night)",
+        "purpose": "Page ground and the cassette bay (--ground).",
+        "canonical": "#0e0e10",
+        "oklch": "oklch(16.5% 0.004 285.9)",
         "tonalRamp": [
-          "#160800",
-          "#332000",
-          "#543c00",
-          "#765900",
-          "#9b7800",
-          "#ba9a46",
-          "#ddc17c",
-          "#ffedb4"
-        ]
-      },
-      "wall-night": {
-        "role": "neutral",
-        "displayName": "Plaster Wall (night)",
-        "canonical": "#16140f",
-        "tonalRamp": [
-          "#0d0b07",
-          "#26241e",
-          "#42403a",
-          "#605d57",
-          "#807d76",
-          "#a19e97",
-          "#c7c4bd",
-          "#f1eee7"
-        ]
-      },
-      "glass-night": {
-        "role": "neutral",
-        "displayName": "Backlit Dial Glass (night)",
-        "canonical": "#f6d796",
-        "tonalRamp": [
-          "#140900",
-          "#302100",
-          "#503d0e",
-          "#725a24",
-          "#95793a",
-          "#b59b64",
-          "#d8c192",
-          "#ffecc5"
-        ]
-      },
-      "lit-night": {
-        "role": "primary",
-        "displayName": "Dial Signal Red (night)",
-        "canonical": "#931a12",
-        "tonalRamp": [
-          "#240000",
-          "#490503",
-          "#711e17",
-          "#9c372c",
-          "#c95143",
-          "#e8796a",
-          "#ffa697",
-          "#ffd7c9"
-        ]
-      },
-      "eye-night": {
-        "role": "tertiary",
-        "displayName": "Magic Eye Green (night)",
-        "canonical": "#4cf596",
-        "tonalRamp": [
-          "#001400",
-          "#003202",
-          "#005316",
-          "#00762c",
-          "#009b43",
-          "#1bbc6b",
-          "#6fdf99",
-          "#aeffcb"
-        ]
-      },
-      "emblem-face-hi-night": {
-        "role": "secondary",
-        "displayName": "Cast Brass, light (night)",
-        "canonical": "#b8964f",
-        "tonalRamp": [
-          "#1d0200",
-          "#3b1e00",
-          "#5a3c00",
-          "#7b5b07",
-          "#9e7d35",
-          "#c2a059",
-          "#e7c47d",
-          "#ffeaa1"
-        ]
-      },
-      "emblem-face-lo-night": {
-        "role": "secondary",
-        "displayName": "Cast Brass (night)",
-        "canonical": "#a4843f",
-        "tonalRamp": [
-          "#1c0300",
-          "#3a1e00",
-          "#593c00",
-          "#7a5c0e",
-          "#9d7d38",
-          "#c1a05c",
-          "#e6c47f",
-          "#ffeaa3"
-        ]
-      },
-      "ivory-night": {
-        "role": "neutral",
-        "displayName": "Ivory (night)",
-        "canonical": "#ddd0b1",
-        "tonalRamp": [
-          "#0f0b02",
-          "#2a2314",
-          "#473f2c",
-          "#675d45",
-          "#887c60",
-          "#a99e83",
-          "#cdc3ac",
-          "#f6eedb"
+          "#0b0b0d",
+          "#252527",
+          "#424244",
+          "#616163",
+          "#828285",
+          "#a5a5a7",
+          "#c9c9cc",
+          "#eeeef1"
         ]
       },
       "paper-night": {
         "role": "neutral",
-        "displayName": "Programmheft Paper (night)",
-        "canonical": "#cdbb95",
+        "displayName": "J-Card Paper (night)",
+        "purpose": "J-card front, lists, panels, sheets, keys, tab bar (--paper).",
+        "canonical": "#18181b",
+        "oklch": "oklch(21.0% 0.006 285.9)",
         "tonalRamp": [
-          "#100a01",
-          "#2c230f",
-          "#4a3e26",
-          "#6a5c3e",
-          "#8c7b58",
-          "#ac9d7c",
-          "#d0c3a6",
-          "#f9edd5"
+          "#0b0b0e",
+          "#252528",
+          "#424245",
+          "#616164",
+          "#828286",
+          "#a4a4a9",
+          "#c9c9cd",
+          "#eeeef2"
+        ]
+      },
+      "sunk-night": {
+        "role": "neutral",
+        "displayName": "Pressed Paper (night)",
+        "purpose": "Hover and pressed fill (--sunk).",
+        "canonical": "#050506",
+        "oklch": "oklch(11.6% 0.003 285.9)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#424244",
+          "#616163",
+          "#828284",
+          "#a5a5a7",
+          "#c9c9cb",
+          "#eeeef0"
         ]
       },
       "ink-night": {
         "role": "neutral",
-        "displayName": "Sheet Ink (night)",
-        "canonical": "#231a10",
+        "displayName": "Ink (night)",
+        "purpose": "Text, J-card spine band, held keys, current tab (--ink).",
+        "canonical": "#f3f1ea",
+        "oklch": "oklch(95.8% 0.010 93.6)",
         "tonalRamp": [
-          "#0e0a06",
-          "#29231d",
-          "#463e36",
-          "#655c52",
-          "#867b6f",
-          "#a79c91",
-          "#ccc2b8",
-          "#f5ede5"
+          "#0c0b07",
+          "#272520",
+          "#44423c",
+          "#63615b",
+          "#84827c",
+          "#a7a59e",
+          "#cbc9c2",
+          "#f0eee7"
         ]
       },
-      "window-paper-night": {
+      "ink-soft-night": {
         "role": "neutral",
-        "displayName": "Window Paper (night, about L* 60)",
-        "canonical": "#a0906f",
+        "displayName": "Soft Ink (night)",
+        "purpose": "Secondary text, artist line (--ink-2).",
+        "canonical": "#cdc9be",
+        "oklch": "oklch(83.6% 0.016 90.3)",
         "tonalRamp": [
-          "#150800",
-          "#302303",
-          "#4e4021",
-          "#6e5f40",
-          "#908060",
-          "#b3a382",
-          "#d8c7a5",
-          "#feedc9"
+          "#0e0b05",
+          "#28251c",
+          "#454239",
+          "#656157",
+          "#868278",
+          "#a9a59a",
+          "#cdc9be",
+          "#f2eee3"
         ]
       },
-      "window-ink-2-night": {
+      "ink-quiet-night": {
         "role": "neutral",
-        "displayName": "Window Ink 2 (night)",
-        "canonical": "#2f2418",
+        "displayName": "Quiet Ink (night)",
+        "purpose": "Tertiary text, disabled key label (--ink-3).",
+        "canonical": "#a9a59b",
+        "oklch": "oklch(72.2% 0.015 88.7)",
         "tonalRamp": [
-          "#120902",
-          "#2e2317",
-          "#4c4033",
-          "#6c5f51",
-          "#8d8072",
-          "#b0a294",
-          "#d5c6b7",
-          "#fbecdc"
+          "#0e0b05",
+          "#28251d",
+          "#454239",
+          "#656158",
+          "#868278",
+          "#a9a59b",
+          "#cdc9be",
+          "#f2eee3"
         ]
       },
-      "window-lit-night": {
+      "rule-night": {
+        "role": "neutral",
+        "displayName": "Hairline (night)",
+        "purpose": "1px row dividers, panel borders (--rule).",
+        "canonical": "#2e2e33",
+        "oklch": "oklch(30.3% 0.009 285.9)",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#242429",
+          "#414147",
+          "#616166",
+          "#828288",
+          "#a4a4aa",
+          "#c8c8cf",
+          "#eeeef4"
+        ]
+      },
+      "rule-strong-night": {
+        "role": "neutral",
+        "displayName": "Strong Rule (night)",
+        "purpose": "Dashed folds, remaining track, tag outlines (--rule-strong).",
+        "canonical": "#77746d",
+        "oklch": "oklch(55.9% 0.011 87.5)",
+        "tonalRamp": [
+          "#0d0b06",
+          "#27251f",
+          "#44423b",
+          "#64615a",
+          "#85827b",
+          "#a8a59d",
+          "#ccc9c1",
+          "#f2eee6"
+        ]
+      },
+      "contour-night": {
+        "role": "neutral",
+        "displayName": "Drawn Contour (night)",
+        "purpose": "Every 2px drawn edge (--line).",
+        "canonical": "#d9d5ca",
+        "oklch": "oklch(87.3% 0.016 90.2)",
+        "tonalRamp": [
+          "#0e0b05",
+          "#28251d",
+          "#454239",
+          "#656157",
+          "#868278",
+          "#a9a59a",
+          "#cdc9be",
+          "#f2eee3"
+        ]
+      },
+      "ember-night": {
         "role": "primary",
-        "displayName": "Window Red Ink (night)",
-        "canonical": "#560d07",
+        "displayName": "Ember (night)",
+        "purpose": "The key that acts now, section squares, running lamp (--tape).",
+        "canonical": "#ff6a2b",
+        "oklch": "oklch(70.2% 0.196 40.7)",
         "tonalRamp": [
-          "#2a0000",
-          "#4c0200",
-          "#70261e",
-          "#94473c",
-          "#b9695c",
-          "#df8b7e",
-          "#ffafa1",
-          "#ffd4c5"
+          "#2c0000",
+          "#540000",
+          "#800a00",
+          "#ad2c00",
+          "#dc4a00",
+          "#fd7946",
+          "#ffa478",
+          "#ffcfa8"
         ]
       },
-      "board-night": {
-        "role": "neutral",
-        "displayName": "Hardboard (night)",
-        "canonical": "#3d2a1a",
+      "ember-hover-night": {
+        "role": "primary",
+        "displayName": "Ember Hover (night)",
+        "purpose": "Start key hover (--tape-hover).",
+        "canonical": "#ff8655",
+        "oklch": "oklch(74.6% 0.160 42.0)",
         "tonalRamp": [
-          "#110904",
-          "#2d2118",
-          "#4b3c30",
-          "#6c5a4b",
-          "#8f7866",
-          "#af9a89",
-          "#d3c0b1",
-          "#fbebdf"
+          "#270000",
+          "#4d0200",
+          "#762000",
+          "#a13c07",
+          "#ce5a27",
+          "#ee8459",
+          "#ffad87",
+          "#ffd6b4"
+        ]
+      },
+      "ember-text-night": {
+        "role": "primary",
+        "displayName": "Ember Text (night)",
+        "purpose": "Ember lines that must read on paper (--tape-text).",
+        "canonical": "#ff8a5c",
+        "oklch": "oklch(75.3% 0.155 41.6)",
+        "tonalRamp": [
+          "#260000",
+          "#4c0500",
+          "#752200",
+          "#9f3e11",
+          "#cc5c2e",
+          "#ec855d",
+          "#ffae8a",
+          "#ffd7b7"
+        ]
+      },
+      "ember-soft-night": {
+        "role": "primary",
+        "displayName": "Ember Soft (night)",
+        "purpose": "Start key face while a command is pending (--tape-soft).",
+        "canonical": "#3a1d12",
+        "oklch": "oklch(26.8% 0.050 41.2)",
+        "tonalRamp": [
+          "#150703",
+          "#341f18",
+          "#553b32",
+          "#78594e",
+          "#9d796c",
+          "#be9c90",
+          "#e1c1b6",
+          "#ffe8dd"
+        ]
+      },
+      "pen-blue-night": {
+        "role": "secondary",
+        "displayName": "Ballpoint Blue (night)",
+        "purpose": "Song titles in lists (--pen).",
+        "canonical": "#a9bdf5",
+        "oklch": "oklch(80.3% 0.083 269.2)",
+        "tonalRamp": [
+          "#040920",
+          "#1a2341",
+          "#344065",
+          "#505f8c",
+          "#6e80b4",
+          "#92a4d4",
+          "#b8c8f5",
+          "#dfeeff"
+        ]
+      },
+      "confirmed-green-night": {
+        "role": "state",
+        "displayName": "Confirmed Green (night)",
+        "purpose": "State square fill for confirmed playback only (--ok).",
+        "canonical": "#5cd08f",
+        "oklch": "oklch(77.4% 0.142 156.2)",
+        "tonalRamp": [
+          "#001400",
+          "#00320e",
+          "#005326",
+          "#007641",
+          "#179a5e",
+          "#59bc84",
+          "#8adfab",
+          "#b9ffd4"
+        ]
+      },
+      "wait-amber-night": {
+        "role": "state",
+        "displayName": "Wait Amber (night)",
+        "purpose": "Dashed warning notice outline (--warn).",
+        "canonical": "#e9b85c",
+        "oklch": "oklch(80.9% 0.123 81.2)",
+        "tonalRamp": [
+          "#1a0500",
+          "#391e00",
+          "#5c3a00",
+          "#815900",
+          "#a7790c",
+          "#c89e4e",
+          "#eac37e",
+          "#ffe9ae"
+        ]
+      },
+      "wait-amber-soft-night": {
+        "role": "state",
+        "displayName": "Wait Amber Soft (night)",
+        "purpose": "Warning notice fill (--warn-soft).",
+        "canonical": "#2d2410",
+        "oklch": "oklch(26.5% 0.035 85.7)",
+        "tonalRamp": [
+          "#0f0a03",
+          "#2a2417",
+          "#494131",
+          "#69604d",
+          "#8c816b",
+          "#aea48f",
+          "#d1c8b5",
+          "#f6eedd"
+        ]
+      },
+      "error-red-night": {
+        "role": "state",
+        "displayName": "Error Red (night)",
+        "purpose": "The '!' square, error notices, destructive keys (--err).",
+        "canonical": "#ff8a80",
+        "oklch": "oklch(75.9% 0.144 26.1)",
+        "tonalRamp": [
+          "#250000",
+          "#4b0507",
+          "#73221f",
+          "#9e3d38",
+          "#ca5b53",
+          "#ea837a",
+          "#ffaca2",
+          "#ffd5cc"
+        ]
+      },
+      "error-red-soft-night": {
+        "role": "state",
+        "displayName": "Error Red Soft (night)",
+        "purpose": "Error notice fill (--err-soft).",
+        "canonical": "#3a1714",
+        "oklch": "oklch(25.7% 0.056 26.7)",
+        "tonalRamp": [
+          "#170605",
+          "#361d1b",
+          "#583935",
+          "#7c5652",
+          "#a17670",
+          "#c39a94",
+          "#e5bfba",
+          "#ffe5e1"
+        ]
+      },
+      "focus-blue-night": {
+        "role": "state",
+        "displayName": "Focus Blue (night)",
+        "purpose": "3px focus outline (--focus).",
+        "canonical": "#8fb4ff",
+        "oklch": "oklch(77.2% 0.115 263.8)",
+        "tonalRamp": [
+          "#010727",
+          "#10224c",
+          "#284073",
+          "#425f9c",
+          "#5e80c7",
+          "#84a4e6",
+          "#abc9ff",
+          "#d4efff"
+        ]
+      },
+      "shell-smoke": {
+        "role": "object",
+        "displayName": "Smoked Shell",
+        "purpose": "Cassette shell (--shell).",
+        "canonical": "#2a2a2e",
+        "oklch": "oklch(28.7% 0.007 285.9)",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#252528",
+          "#414146",
+          "#616165",
+          "#828287",
+          "#a4a4a9",
+          "#c8c8ce",
+          "#eeeef3"
+        ]
+      },
+      "shell-rim": {
+        "role": "object",
+        "displayName": "Shell Rim",
+        "purpose": "Cassette inner rim and foot (--shell-rim).",
+        "canonical": "#3b3b41",
+        "oklch": "oklch(35.5% 0.010 285.9)",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#24242a",
+          "#414147",
+          "#606067",
+          "#818288",
+          "#a4a4ab",
+          "#c8c8d0",
+          "#eeeef5"
+        ]
+      },
+      "shell-edge": {
+        "role": "object",
+        "displayName": "Shell Edge",
+        "purpose": "Cassette outline (--shell-edge).",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "shell-rim-night": {
+        "role": "object",
+        "displayName": "Shell Rim (night)",
+        "purpose": "Cassette inner rim and foot (--shell-rim).",
+        "canonical": "#45454c",
+        "oklch": "oklch(39.3% 0.012 285.8)",
+        "tonalRamp": [
+          "#0b0a10",
+          "#24242b",
+          "#414148",
+          "#606068",
+          "#818189",
+          "#a4a4ac",
+          "#c8c8d1",
+          "#ededf6"
+        ]
+      },
+      "shell-edge-night": {
+        "role": "object",
+        "displayName": "Shell Edge (night)",
+        "purpose": "Cassette outline (--shell-edge).",
+        "canonical": "#5c5c63",
+        "oklch": "oklch(47.7% 0.011 286.0)",
+        "tonalRamp": [
+          "#0b0b10",
+          "#24242a",
+          "#414148",
+          "#606067",
+          "#818189",
+          "#a4a4ac",
+          "#c8c8d0",
+          "#edeef6"
+        ]
+      },
+      "label-paper": {
+        "role": "object",
+        "displayName": "Label Paper",
+        "purpose": "Cassette paper label (--label).",
+        "canonical": "#f6f0e0",
+        "oklch": "oklch(95.6% 0.022 89.8)",
+        "tonalRamp": [
+          "#0d0b05",
+          "#28251d",
+          "#464237",
+          "#666155",
+          "#878274",
+          "#aaa597",
+          "#cdc9bd",
+          "#f2eee3"
+        ]
+      },
+      "label-ink": {
+        "role": "object",
+        "displayName": "Marker Ink",
+        "purpose": "Hand-written label name and side letter (--label-ink).",
+        "canonical": "#18181a",
+        "oklch": "oklch(21.0% 0.004 286.1)",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252527",
+          "#424244",
+          "#616163",
+          "#828285",
+          "#a5a5a7",
+          "#c9c9cc",
+          "#eeeef1"
+        ]
+      },
+      "label-rule": {
+        "role": "object",
+        "displayName": "Label Rule",
+        "purpose": "Blank ruled lines on the label (--label-rule).",
+        "canonical": "#c9bfa6",
+        "oklch": "oklch(80.6% 0.036 88.8)",
+        "tonalRamp": [
+          "#0f0b03",
+          "#2a2517",
+          "#484130",
+          "#69614c",
+          "#8b826a",
+          "#ada48f",
+          "#d1c9b5",
+          "#f5eedc"
+        ]
+      },
+      "reel-brown": {
+        "role": "object",
+        "displayName": "Tape Brown",
+        "purpose": "Tape wound on the reels (--reel).",
+        "canonical": "#4a2e1e",
+        "oklch": "oklch(33.1% 0.049 50.2)",
+        "tonalRamp": [
+          "#150702",
+          "#332016",
+          "#533c2f",
+          "#765a4b",
+          "#9b7a68",
+          "#bc9e8d",
+          "#dfc3b3",
+          "#ffe9db"
+        ]
+      },
+      "hub-white": {
+        "role": "object",
+        "displayName": "Hub White",
+        "purpose": "Toothed reel hubs (--hub).",
+        "canonical": "#ecebe6",
+        "oklch": "oklch(93.9% 0.007 97.4)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#262521",
+          "#43423e",
+          "#62615d",
+          "#83827e",
+          "#a6a5a0",
+          "#cac9c4",
+          "#f0eee9"
+        ]
+      },
+      "band-red": {
+        "role": "band",
+        "displayName": "Red Band",
+        "purpose": "Station band.",
+        "canonical": "#e0412a",
+        "oklch": "oklch(60.6% 0.199 31.3)",
+        "tonalRamp": [
+          "#2d0000",
+          "#560000",
+          "#820000",
+          "#b1230e",
+          "#e0422b",
+          "#ff735b",
+          "#ff9f88",
+          "#ffcbb5"
+        ]
+      },
+      "band-blue": {
+        "role": "band",
+        "displayName": "Blue Band",
+        "purpose": "Station band.",
+        "canonical": "#2f6fd0",
+        "oklch": "oklch(55.3% 0.164 258.8)",
+        "tonalRamp": [
+          "#000333",
+          "#00205b",
+          "#0c3e86",
+          "#265eb3",
+          "#4080e2",
+          "#6ba5ff",
+          "#95cbff",
+          "#c1f1ff"
+        ]
+      },
+      "band-green": {
+        "role": "band",
+        "displayName": "Green Band",
+        "purpose": "Station band.",
+        "canonical": "#2f9a5a",
+        "oklch": "oklch(61.0% 0.137 152.9)",
+        "tonalRamp": [
+          "#001300",
+          "#00310b",
+          "#005223",
+          "#0b743d",
+          "#2f9959",
+          "#63bb80",
+          "#91dea8",
+          "#bfffd1"
+        ]
+      },
+      "band-orange": {
+        "role": "band",
+        "displayName": "Orange Band",
+        "purpose": "Station band.",
+        "canonical": "#ff8a1f",
+        "oklch": "oklch(74.8% 0.176 55.4)",
+        "tonalRamp": [
+          "#270000",
+          "#4d0400",
+          "#762200",
+          "#a13f00",
+          "#cd5e00",
+          "#ee8732",
+          "#ffb06c",
+          "#ffd99f"
+        ]
+      },
+      "band-teal": {
+        "role": "band",
+        "displayName": "Teal Band",
+        "purpose": "Station band.",
+        "canonical": "#12a3a0",
+        "oklch": "oklch(64.8% 0.108 192.4)",
+        "tonalRamp": [
+          "#001212",
+          "#002f2f",
+          "#00504e",
+          "#007270",
+          "#009693",
+          "#4fb8b5",
+          "#83dbd8",
+          "#b3fffc"
+        ]
+      },
+      "band-violet": {
+        "role": "band",
+        "displayName": "Violet Band",
+        "purpose": "Station band.",
+        "canonical": "#8a5ad8",
+        "oklch": "oklch(58.1% 0.186 297.9)",
+        "tonalRamp": [
+          "#140032",
+          "#2f085a",
+          "#4e2785",
+          "#6f44b2",
+          "#9263e0",
+          "#b28bfe",
+          "#d5b3ff",
+          "#f9dcff"
+        ]
+      },
+      "band-smoke": {
+        "role": "band",
+        "displayName": "Smoke Band",
+        "purpose": "Band for 'Alles'.",
+        "canonical": "#141414",
+        "oklch": "oklch(19.1% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
         ]
       }
     },
     "typographyMeta": {
-      "emblem": {
-        "displayName": "Emblem",
-        "purpose": "The maker's emblem on the cloth only: \"true-shuffle\" in lower case, cast brass Jost 560; clamp(40px, 3.9vw, 56px) from 980px."
-      },
-      "dial-title": {
-        "displayName": "Dial Title",
-        "purpose": "Words printed on the dial: sign-in, switching on, Suchlauf, faults. Uppercase."
-      },
-      "dial-station": {
-        "displayName": "Dial Station",
-        "purpose": "Station names printed on the glass. Uppercase; 600 when selected or lit."
-      },
-      "dial-station-dense": {
-        "displayName": "Dial station, dense",
-        "purpose": "Desktop dial past two rows: 13px names, the count 11px on its own line under the name, band legends 11px."
-      },
       "display": {
         "displayName": "Display",
-        "purpose": "Program-sheet masthead titles."
+        "purpose": "Page titles and masthead."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Run-in section heads set inline with their text."
+        "purpose": "Current song title on the J-card."
       },
       "title": {
-        "displayName": "Title",
-        "purpose": "Song title on the program card, two lines max."
-      },
-      "action-primary": {
-        "displayName": "Action, primary",
-        "purpose": "The main action printed on paper: bold ink, no underline."
-      },
-      "action": {
-        "displayName": "Action",
-        "purpose": "Secondary actions printed on paper: underlined like a reference; danger in red ink."
+        "displayName": "Start Key",
+        "purpose": "Label of the ember start key."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Running text on paper."
-      },
-      "lede": {
-        "displayName": "Lede",
-        "purpose": "Introductory paragraphs on sheets, max 62ch."
+        "purpose": "Running text and the state sentence."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Key legends on sheet keys, terminal legends. Uppercase."
+        "purpose": "Side-key, tab and tag labels."
       },
-      "label-small": {
-        "displayName": "Label Small",
-        "purpose": "Knob names, band legends, wave-band lamps, detents. Uppercase."
+      "caption-mono": {
+        "displayName": "Caption Mono",
+        "purpose": "Section headings and the state word, uppercase. Must never carry the brand name."
+      },
+      "data": {
+        "displayName": "Counter",
+        "purpose": "Spine counter."
+      },
+      "data-small": {
+        "displayName": "Data",
+        "purpose": "Times, counts, queue numbers, volume."
+      },
+      "handwriting": {
+        "displayName": "Marker",
+        "purpose": "Cassette labels, case spines, shelf names only."
       }
     },
+    "contours": [
+      {
+        "name": "drawn",
+        "value": "2px solid var(--line)",
+        "purpose": "Every card, list, key, sheet, case spine, tab-bar top."
+      },
+      {
+        "name": "selected",
+        "value": "3px solid var(--line)",
+        "purpose": "The case in the bay (outline, offset -1px)."
+      },
+      {
+        "name": "chip",
+        "value": "1.5px solid var(--rule-strong)",
+        "purpose": "Tags and the guest chip (dashed)."
+      },
+      {
+        "name": "hairline",
+        "value": "1px solid var(--rule)",
+        "purpose": "Between list rows."
+      },
+      {
+        "name": "fold",
+        "value": "2px dashed var(--rule-strong)",
+        "purpose": "J-card fold below the bay; dashed also = disabled, waiting, pending, warning."
+      },
+      {
+        "name": "estimate",
+        "value": "2px dotted var(--rule-strong)",
+        "purpose": "Estimate notices and state squares."
+      },
+      {
+        "name": "focus",
+        "value": "3px solid var(--focus), offset 3px",
+        "purpose": "Keyboard focus; ember on the ink spine."
+      }
+    ],
     "shadows": [
       {
-        "name": "lacquered-front",
-        "value": "inset 0 2px 1px rgba(255,238,208,.6), inset 0 14px 18px -12px rgba(255,230,190,.34), inset 0 -8px 12px rgba(0,0,0,.42), 0 2px 2px rgba(0,0,0,.35)",
-        "purpose": "The desktop front: lit shoulders, shaded foot. The phone face, being the screen, casts nothing."
+        "name": "key-edge",
+        "value": "0 3px 0 var(--line)",
+        "purpose": "Start key only; 0 when pressed or pending (key drops 3px)."
       },
       {
-        "name": "sideboard",
-        "value": "0 1px 0 rgba(0,0,0,.35), 0 20px 30px -18px var(--cast)",
-        "purpose": "The walnut sideboard the desktop radio stands on, cast onto the wall."
+        "name": "selected-ring",
+        "value": "0 0 0 2px var(--line)",
+        "purpose": "Inserted shelf case, selected tape pick."
       },
       {
-        "name": "foot",
-        "value": "inset 0 1px 1px rgba(0,0,0,.6), 0 3px 3px -1px rgba(0,0,0,.6)",
-        "purpose": "The bakelite feet, cast onto the sideboard's top face."
-      },
-      {
-        "name": "cast-emblem",
-        "value": "drop-shadow(0 -1px 0 var(--emblem-edge)) drop-shadow(0 1px 0 var(--emblem-side)) drop-shadow(1px 2.5px 1px var(--emblem-cast))",
-        "purpose": "filter on the emblem: lit top chamfer, dark side, crisp shadow on the weave; letters and trim bars alike."
-      },
-      {
-        "name": "brass-ring",
-        "value": "0 0 0 2px var(--brass), 0 0 0 3px rgba(30,16,4,.6)",
-        "purpose": "Brass rings round the cloth, the dial bezel and the eye's escutcheon."
-      },
-      {
-        "name": "slot",
-        "value": "inset 0 4px 8px rgba(0,0,0,.9)",
-        "purpose": "The dark slot the keys sit in."
-      },
-      {
-        "name": "key-pressed",
-        "value": "inset 0 5px 7px rgba(30,18,4,.55)",
-        "purpose": "An ivory key sunk into its slot, with a 7px translate; bakelite uses rgba(0,0,0,.7)."
-      },
-      {
-        "name": "window-paper",
-        "value": "0 0 0 2px rgba(40,24,4,.55), inset 0 4px 9px rgba(40,20,5,.42), inset 0 0 0 1px rgba(40,20,5,.3)",
-        "purpose": "The program card seen behind the brass window."
-      },
-      {
-        "name": "sheet",
-        "value": "0 1px 1px rgba(30,20,5,.2), 0 14px 30px -16px rgba(30,20,5,.55)",
-        "purpose": "A program sheet lying on a surface."
-      },
-      {
-        "name": "dial-spill",
-        "value": "0 0 38px var(--spill)",
-        "purpose": "Dial lamp light spilling onto the wood; transparent by day, warm by night."
-      },
-      {
-        "name": "eye-glow",
-        "value": "0 0 22px var(--eye-glow)",
-        "purpose": "Magic-eye glow."
-      },
-      {
-        "name": "pilot-lamp",
-        "value": "0 0 7px rgba(230,70,40,.6)",
-        "purpose": "Lit red pilot lamps and wave-band lamps."
+        "name": "floating",
+        "value": "0 20px 60px rgb(0 0 0 / 0.35)",
+        "purpose": "Sheets (dialogs) only."
       }
     ],
     "motion": [
       {
         "name": "ease",
         "value": "cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Default easing for every state change."
+        "purpose": "All state transitions (--ease)."
       },
       {
-        "name": "ease-string",
-        "value": "cubic-bezier(0.34, 1.26, 0.5, 1)",
-        "purpose": "Dial pointer glide only (1150ms), a slight string overshoot. The one sanctioned exception to the no-bounce rule, recorded in .impeccable/config.json detector.ignoreValues."
+        "name": "fill",
+        "value": "140ms",
+        "purpose": "Background and colour changes on keys, spines, tabs."
       },
       {
-        "name": "t-fast",
-        "value": "120ms",
-        "purpose": "Key press, hover brightness."
+        "name": "press",
+        "value": "90ms",
+        "purpose": "Key travel (1px side keys, 3px start key)."
       },
       {
-        "name": "t",
-        "value": "220ms",
-        "purpose": "Colour and lamp changes, status strip."
+        "name": "reel-running",
+        "value": "2.4s linear infinite",
+        "purpose": "Hubs turn while playing."
       },
       {
-        "name": "eye",
-        "value": "900ms",
-        "purpose": "Magic-eye fans opening and closing."
+        "name": "reel-waiting",
+        "value": "7s linear infinite",
+        "purpose": "Hubs creep while waiting."
       },
       {
-        "name": "sweep",
-        "value": "3.4s ease-in-out infinite alternate",
-        "purpose": "Suchlauf: the pointer searching the scale while switching on."
+        "name": "insert",
+        "value": "620ms (760ms after a swap)",
+        "purpose": "Tape drops into the bay once."
       },
       {
         "name": "reduced-motion",
-        "value": "1ms",
-        "purpose": "prefers-reduced-motion reduces every animation and transition to 1ms, one iteration."
+        "value": "none",
+        "purpose": "All transitions and reel/insert animations stop under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
       {
         "name": "narrow",
-        "value": "359px"
+        "value": "max-width: 359px",
+        "purpose": "Spine caption hidden, spines and keys tighten."
       },
       {
-        "name": "small",
-        "value": "379px"
+        "name": "short",
+        "value": "max-height: 720px and max-width: 959px",
+        "purpose": "Tape shrinks to 150px first; state and start key stay in view."
       },
       {
-        "name": "phone-wide",
-        "value": "420px"
-      },
-      {
-        "name": "page-centred",
-        "value": "560px"
-      },
-      {
-        "name": "slip",
-        "value": "720px"
+        "name": "shelf-2col",
+        "value": "640px"
       },
       {
         "name": "desktop",
-        "value": "980px",
-        "note": "Landscape table radio on a sideboard, max 940px; card and sheet stacked below at max 640px."
-      },
-      {
-        "name": "desktop-split",
-        "value": "1200px",
-        "note": "Side column beside the radio, 320px; the program card heads it."
-      },
-      {
-        "name": "desktop-wide",
-        "value": "1400px",
-        "note": "Side column 400px."
-      },
-      {
-        "name": "cabinet-row",
-        "value": "@container cabinet 710px",
-        "note": "Knobs flank the keyboard in one row."
+        "value": "960px",
+        "purpose": "232px left rail with bordered tab panel; sticky J-card column 340-460px."
       }
     ]
   },
   "components": [
     {
-      "name": "Maker's Emblem",
-      "kind": "custom",
-      "refersTo": "emblem",
-      "description": "\"true-shuffle\" in cast brass lower-case Jost 560 on the speaker cloth, between two trim bars of the same casting set level with the hyphen. No plate, no screws, no script.",
-      "html": "<div class=\"ds-cloth\"><h1 class=\"ds-emblem\">true-shuffle</h1></div>",
-      "css": ".ds-cloth{padding:28px 0;border-radius:10px;background:repeating-linear-gradient(90deg,rgba(255,226,150,.16) 0 1px,transparent 1px 7px),repeating-linear-gradient(0deg,rgba(90,60,20,.18) 0 1px,transparent 1px 3px),linear-gradient(180deg,#c3a567,#9c7e45);box-shadow:0 0 0 2px #c89c48,0 0 0 3px rgba(30,16,4,.55),inset 0 6px 12px rgba(30,16,2,.45);} .ds-emblem{--face:color-mix(in oklab,#dcb766 45%,#c8a150);display:flex;align-items:baseline;margin:0;font-family:'Jost Variable','Jost','Futura',sans-serif;font-size:40px;font-weight:560;line-height:1.2;letter-spacing:.05em;white-space:nowrap;color:var(--face);filter:drop-shadow(0 -1px 0 rgba(255,250,226,.85)) drop-shadow(0 1px 0 rgba(62,36,4,.95)) drop-shadow(1px 2.5px 1px rgba(22,10,0,.62));} .ds-emblem::before,.ds-emblem::after{content:'';flex:1 1 0;min-width:10px;height:.11em;border-radius:1px;background:var(--face);transform:translateY(-.18em);} .ds-emblem::before{margin-right:.45em;} .ds-emblem::after{margin-left:.4em;}"
-    },
-    {
-      "name": "Piano Keyboard",
-      "kind": "custom",
-      "refersTo": "piano-key",
-      "description": "One dark slot: shorter bakelite MENÜ and VERLAUF keys either side of four ivory play keys; a pressed key sinks 7px, a latched key stays down with a red legend.",
-      "html": "<div class=\"ds-kb\"><button class=\"ds-pk ds-pk--bk\">Menü</button><div class=\"ds-play\"><button class=\"ds-pk\">Nie wieder</button><button class=\"ds-pk ds-pk--down\" aria-pressed=\"true\">Pause</button><button class=\"ds-pk\">Weiter</button><button class=\"ds-pk\">Favorit</button></div><button class=\"ds-pk ds-pk--bk\">Verlauf</button></div>",
-      "css": ".ds-kb{display:grid;grid-template-columns:minmax(46px,.6fr) minmax(0,4fr) minmax(46px,.6fr);max-width:480px;padding:5px 5px 0;border-radius:8px 8px 3px 3px;overflow:hidden;background:linear-gradient(180deg,#050201,#1a110a 40%,#24160c);box-shadow:inset 0 4px 8px rgba(0,0,0,.9);} .ds-pk{display:flex;align-items:flex-end;justify-content:center;min-height:60px;padding:6px 2px 16px;border:0;border-radius:2px 2px 0 0;background:linear-gradient(180deg,#fdf8ea 0,#f0e6cd 14%,#dccfae calc(100% - 9px),rgba(255,252,240,.85) calc(100% - 9px),rgba(255,252,240,.85) calc(100% - 8px),#b9a57f calc(100% - 8px),#a38e66 100%);color:#5a4934;font-family:'Barlow Condensed','Jost',sans-serif;font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;text-shadow:0 1px 0 rgba(255,255,255,.85),0 -1px 0 rgba(50,32,10,.4);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 1px 0 0 rgba(255,255,255,.55),inset -1px 0 0 rgba(90,64,30,.5);cursor:pointer;transition:transform 120ms cubic-bezier(.16,1,.3,1);} .ds-pk:hover{filter:brightness(1.04);} .ds-pk:focus-visible{outline:3px solid #1b4fb3;outline-offset:-6px;} .ds-pk:active,.ds-pk--down{transform:translateY(7px);background:linear-gradient(180deg,#b9a882 0,#dccfae 22%,#cdbe9b calc(100% - 9px),#b9a57f calc(100% - 9px),#a38e66 100%);box-shadow:inset 0 5px 7px rgba(30,18,4,.55),inset 1px 0 0 rgba(255,255,255,.25),inset -1px 0 0 rgba(90,64,30,.5);} .ds-pk--down{color:#8c1a12;} .ds-play{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));} .ds-pk--bk{align-self:end;min-height:50px;padding-bottom:14px;background:linear-gradient(180deg,#5b3d29 0,#2d1c12 20%,#170d07 calc(100% - 9px),rgba(255,220,180,.26) calc(100% - 9px),rgba(255,220,180,.26) calc(100% - 8px),#1c110a calc(100% - 8px),#0b0604 100%);color:#f0e3c4;text-shadow:0 -1px 0 rgba(0,0,0,.75),0 1px 0 rgba(255,220,180,.16);box-shadow:inset 0 1px 0 rgba(255,220,180,.32),inset 1px 0 0 rgba(255,220,180,.16),inset -1px 0 0 rgba(0,0,0,.6);} .ds-pk--bk:focus-visible{outline-color:#ffd978;} .ds-pk--bk:active{background:linear-gradient(180deg,#120a05 0,#170d07 24%,#2d1c12 calc(100% - 9px),#1c110a calc(100% - 9px),#0b0604 100%);box-shadow:inset 0 5px 7px rgba(0,0,0,.7);}"
-    },
-    {
-      "name": "Dial with stations",
-      "kind": "custom",
-      "refersTo": "dial-glass",
-      "description": "The backlit glass dial in its brass bezel: every station printed, the playing one struck forward and lit red, the pointer on it.",
-      "html": "<div class=\"ds-dial\"><div class=\"ds-glass\"><button class=\"ds-st\"><span class=\"ds-no\">1</span><span class=\"ds-name\">Abendmusik</span><span class=\"ds-freq\">Runde 3</span></button><button class=\"ds-st ds-st--lit\"><span class=\"ds-no\">2</span><span class=\"ds-name\">Jazz am Sonntag</span><span class=\"ds-freq\">Runde 7</span></button><button class=\"ds-st\"><span class=\"ds-no\">3</span><span class=\"ds-name\">Hörspiel</span><span class=\"ds-freq\">Runde 1</span></button><span class=\"ds-needle\"></span></div></div>",
-      "css": ".ds-dial{max-width:380px;padding:6px;border-radius:14px;background:linear-gradient(180deg,#1c120a,#0c0703);box-shadow:inset 0 3px 5px rgba(0,0,0,.85),0 0 0 2px #c89c48,0 0 0 3px rgba(30,16,4,.6);} .ds-glass{position:relative;padding:4px 50px 4px 8px;border-radius:9px;color:#2b1d12;background:radial-gradient(95% 75% at 50% 46%,#fbf3d9 0%,#f2e4be 42%,#e4cf9e 82%,#e2c285 100%);box-shadow:inset 0 4px 10px rgba(60,30,5,.45),inset 0 0 44px rgba(120,62,10,.32);} .ds-st{display:grid;grid-template-columns:24px 1fr auto;align-items:baseline;column-gap:10px;width:100%;min-height:44px;padding:6px 4px 7px;border:0;border-radius:3px;background:transparent;color:inherit;text-align:left;cursor:pointer;font-family:'Barlow Condensed','Jost',sans-serif;} .ds-no{align-self:center;border:1px solid rgba(43,29,18,.5);border-radius:2px;font-size:12px;font-weight:600;text-align:center;color:#5a4230;} .ds-name{font-size:18px;font-weight:500;line-height:1.06;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 0 2px #f4e7c4,0 0 3px #f4e7c4;transform-origin:left center;transition:color 220ms cubic-bezier(.16,1,.3,1),transform 500ms cubic-bezier(.16,1,.3,1);} .ds-freq{font-size:13px;font-weight:500;letter-spacing:.06em;color:#5a4230;} .ds-st:hover .ds-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px;} .ds-st:focus-visible{outline:3px solid #1b4fb3;outline-offset:-2px;} .ds-st--lit .ds-name{color:#a8221a;font-weight:600;transform:scale(1.05);text-shadow:0 0 2px #f4e7c4,0 0 3px #f4e7c4,0 0 12px rgba(222,72,40,.28);} .ds-st--lit .ds-freq,.ds-st--lit .ds-no{color:#a8221a;border-color:#a8221a;} .ds-needle{position:absolute;right:10px;top:70px;width:44px;height:3px;border-radius:2px 1px 1px 2px;background:linear-gradient(180deg,#d0473a,#a8221a 55%,#7a120c);box-shadow:0 0 8px rgba(222,72,40,.28);transition:top 1150ms cubic-bezier(.34,1.26,.5,1);}"
-    },
-    {
-      "name": "Primary Printed Action",
+      "name": "Start Key",
       "kind": "button",
-      "refersTo": "action-primary",
-      "description": "The main action on paper: bold Jost in the sheet's black on a line of its own, ruled above and below. No key, no fill, no lamp.",
-      "html": "<div class=\"ds-paper\"><button class=\"ds-act-p\">Spielen</button></div>",
-      "css": ".ds-paper{padding:16px;background:linear-gradient(180deg,#f6eedb,#eee3c8);color:#2a2119;} .ds-act-p{display:flex;align-items:center;width:100%;min-height:52px;padding:0 2px;border:0;border-top:1px solid rgba(70,48,24,.6);border-bottom:1px solid rgba(70,48,24,.6);background:none;color:#2a2119;font-family:'Jost Variable','Jost',sans-serif;font-size:17.5px;font-weight:700;letter-spacing:-.005em;text-align:left;cursor:pointer;} .ds-act-p:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;} .ds-act-p:focus-visible{outline:3px solid #1b4fb3;outline-offset:2px;}"
+      "refersTo": "key-start",
+      "description": "The one ember key per state (Fortsetzen / Wiedergabe starten / Pausieren). Drops onto its drawn edge when pressed and stays down, dashed, while a command is pending.",
+      "html": "<button class=\"ds-key-start\"><svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" aria-hidden=\"true\"><path d=\"M7 4.5v15l12-7.5z\" fill=\"currentColor\"/></svg>Fortsetzen</button> <button class=\"ds-key-start ds-key-start--pending\">Fortsetzen</button>",
+      "css": ".ds-key-start{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:60px;min-width:280px;padding:0 20px;border:2px solid var(--line, #141414);border-radius:999px;background:var(--tape, #ff5b1f);color:var(--tape-ink, #141414);font-family:'Archivo Variable',Archivo,system-ui,sans-serif;font-variation-settings:'wdth' 115;font-size:1.1875rem;font-weight:800;line-height:1.1;box-shadow:0 3px 0 var(--line, #141414);cursor:pointer;transition:background 140ms cubic-bezier(0.16,1,0.3,1),transform 90ms cubic-bezier(0.16,1,0.3,1),box-shadow 90ms cubic-bezier(0.16,1,0.3,1)}.ds-key-start:hover{background:var(--tape-hover, #ff7440)}.ds-key-start:active,.ds-key-start--pending{transform:translateY(3px);box-shadow:0 0 0 var(--line, #141414)}.ds-key-start--pending{background:var(--tape-soft, #ffe1d4);border-style:dashed}.ds-key-start:focus-visible{outline:3px solid var(--focus, #1d4ed8);outline-offset:3px}"
     },
     {
-      "name": "Printed Action",
+      "name": "Key",
       "kind": "button",
-      "refersTo": "action",
-      "description": "A secondary action on paper, underlined like a reference; danger in red ink. Targets at least 44px.",
-      "html": "<div class=\"ds-paper\"><button class=\"ds-act\">In Spotify</button> <button class=\"ds-act ds-act--danger\">Sender löschen</button></div>",
-      "css": ".ds-paper{display:flex;gap:24px;padding:16px;background:linear-gradient(180deg,#f6eedb,#eee3c8);} .ds-act{display:inline-flex;align-items:center;min-width:44px;min-height:44px;padding:0 2px;border:0;border-radius:2px;background:none;color:#564a3c;font-family:'Jost Variable','Jost',sans-serif;font-size:15.5px;font-weight:500;text-decoration:underline;text-decoration-color:rgba(70,48,24,.6);text-decoration-thickness:1px;text-underline-offset:4px;cursor:pointer;} .ds-act:hover{color:#2a2119;text-decoration-color:currentColor;} .ds-act:focus-visible{outline:3px solid #1b4fb3;outline-offset:2px;} .ds-act--danger{color:#a3231a;text-decoration-color:currentColor;}"
+      "refersTo": "key",
+      "description": "Default pill key: paper face, 2px contour. Held = ink; disabled = dashed.",
+      "html": "<button class=\"ds-key\">Neue Kassette</button> <button class=\"ds-key\" aria-pressed=\"true\">6 Std.</button> <button class=\"ds-key\" disabled>Gesperrt</button>",
+      "css": ".ds-key{min-height:48px;padding:0 20px;border:2px solid var(--line, #141414);border-radius:999px;background:var(--paper, #fbfaf6);color:var(--ink, #141414);font-family:'Archivo Variable',Archivo,system-ui,sans-serif;font-size:1.0625rem;font-weight:700;cursor:pointer;transition:background 140ms cubic-bezier(0.16,1,0.3,1),transform 90ms cubic-bezier(0.16,1,0.3,1)}.ds-key:hover:not(:disabled){background:var(--sunk, #e3dfd4)}.ds-key:active:not(:disabled){transform:translateY(1px);background:var(--sunk, #e3dfd4)}.ds-key[aria-pressed=true]{background:var(--ink, #141414);color:var(--paper, #fbfaf6)}.ds-key:disabled{border-style:dashed;background:transparent;color:var(--ink-3, #59564f);cursor:not-allowed}.ds-key:focus-visible{outline:3px solid var(--focus, #1d4ed8);outline-offset:3px}"
     },
     {
-      "name": "Mix Scale",
+      "name": "Side Key Tile",
+      "kind": "button",
+      "refersTo": "key-tile",
+      "description": "Weiter / Favorit / Nie wieder: icon over label, 16px corners. Held on: ink tile, ember-filled icon.",
+      "html": "<div class=\"ds-tiles\"><button class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M6 5l10 7-10 7z\"/><path d=\"M19 5v14\"/></svg>Weiter</button><button class=\"ds-tile\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z\"/></svg>Favorit</button><button class=\"ds-tile\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M10 15H5l1.5-9H17v8l-4 6-1-1z\"/></svg>Nie wieder</button></div>",
+      "css": ".ds-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:340px}.ds-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:5px 4px;border:2px solid var(--line, #141414);border-radius:16px;background:var(--paper, #fbfaf6);color:var(--ink, #141414);font-family:'Archivo Variable',Archivo,system-ui,sans-serif;font-size:0.8125rem;font-weight:750;line-height:1.15;cursor:pointer}.ds-tile svg{fill:none}.ds-tile:hover{background:var(--sunk, #e3dfd4)}.ds-tile:active{transform:translateY(1px)}.ds-tile[aria-pressed=true]{background:var(--ink, #141414);color:var(--paper, #fbfaf6)}.ds-tile[aria-pressed=true] svg{color:var(--tape, #ff5b1f);fill:currentColor}.ds-tile:focus-visible{outline:3px solid var(--focus, #1d4ed8);outline-offset:3px}"
+    },
+    {
+      "name": "J-Card Spine",
       "kind": "custom",
-      "refersTo": "mix-scale",
-      "description": "Klang printed on the station sheet: a radiogroup of the knob's three detents on a strip of scale. A position is marked only when the mix stands exactly on it; between detents none is marked.",
-      "html": "<fieldset class=\"ds-mix\"><label class=\"ds-mix__o\"><input type=\"radio\" name=\"m\" checked><span class=\"ds-mix__l\">Entdecker</span><i></i></label><label class=\"ds-mix__o\"><input type=\"radio\" name=\"m\"><span class=\"ds-mix__l\">Ausgewogen</span><i></i></label><label class=\"ds-mix__o\"><input type=\"radio\" name=\"m\"><span class=\"ds-mix__l\">Vertraut</span><i></i></label></fieldset>",
-      "css": ".ds-mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;border:0;border-top:1px solid rgba(70,48,24,.6);background:#f6eedb repeating-linear-gradient(90deg,rgba(43,29,18,.5) 0 1px,transparent 1px 6px) left bottom/100% 3px no-repeat;} .ds-mix__o{position:relative;display:flex;align-items:center;justify-content:center;min-height:56px;padding:8px 2px 18px;cursor:pointer;} .ds-mix__o:hover{background:rgba(88,62,34,.06);} .ds-mix__o input{position:absolute;width:1px;height:1px;margin:0;opacity:0;} .ds-mix__o:has(input:focus-visible){outline:3px solid #1b4fb3;outline-offset:-3px;} .ds-mix__l{font-family:'Barlow Condensed','Jost',sans-serif;font-size:14.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:#564a3c;} .ds-mix__o i{position:absolute;bottom:0;left:50%;width:1px;height:8px;transform:translateX(-50%);background:#564a3c;} .ds-mix__o:has(input:checked) .ds-mix__l{font-weight:700;color:#2a2119;} .ds-mix__o:has(input:checked) i{width:3px;height:14px;border-radius:1px;background:#a3231a;}"
+      "refersTo": "jcard-spine",
+      "description": "The ink band atop the J-card: lamp square, mono counter and caption, and the 'Kassette wechseln' pill.",
+      "html": "<div class=\"ds-spine\"><span class=\"ds-lamp\"></span><span class=\"ds-count\"><b>017</b><small>VON 400 GEHÖRT</small></span><button class=\"ds-swap\">Kassette wechseln</button></div>",
+      "css": ".ds-spine{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;max-width:360px;padding:6px 6px 6px 14px;border:2px solid var(--line, #141414);border-radius:18px 18px 0 0;background:var(--ink, #141414);color:var(--paper, #fbfaf6)}.ds-lamp{width:12px;height:12px;border:2px solid var(--tape, #ff5b1f);border-radius:2px;background:var(--tape, #ff5b1f)}.ds-count{display:grid;gap:1px;font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums slashed-zero}.ds-count b{font-size:1.125rem;font-weight:800;letter-spacing:0.06em;line-height:1.1}.ds-count small{font-size:0.75rem;font-weight:600;letter-spacing:0.06em;opacity:0.78}.ds-swap{min-height:44px;padding:0 14px;border:2px solid var(--paper, #fbfaf6);border-radius:999px;background:none;color:inherit;font:750 0.9375rem 'Archivo Variable',Archivo,system-ui,sans-serif;white-space:nowrap;cursor:pointer;transition:background 140ms,color 140ms}.ds-swap:hover{background:var(--paper, #fbfaf6);color:var(--ink, #141414)}.ds-swap:focus-visible{outline:3px solid var(--tape, #ff5b1f);outline-offset:3px}"
     },
     {
-      "name": "Field",
-      "kind": "input",
-      "refersTo": "input",
-      "description": "A form field on the sheet: field paper, ruled border with a heavier ink underline.",
-      "html": "<div class=\"ds-wrap\"><label class=\"ds-lab\">Name des Senders<input class=\"ds-input\" value=\"Abendmusik\"></label></div>",
-      "css": ".ds-wrap{padding:16px;background:linear-gradient(180deg,#f6eedb,#eee3c8);color:#2a2119;} .ds-lab{display:grid;gap:7px;font-family:'Jost',sans-serif;font-size:13.5px;font-weight:600;} .ds-input{width:100%;min-height:48px;padding:0 12px;border:1.5px solid rgba(70,48,24,.6);border-bottom:2.5px solid #564a3c;border-radius:3px 3px 1px 1px;background:#fcf8ee;color:#2a2119;font:inherit;font-size:16px;font-weight:400;caret-color:#a3231a;} .ds-input:focus-visible{outline:3px solid #1b4fb3;outline-offset:2px;}"
+      "name": "Case Spine",
+      "kind": "custom",
+      "refersTo": "case-spine",
+      "description": "One cassette case seen from its spine in the 'Kassette wechseln' sheet: station band, marker name, mono count, action pill. The inserted case gets a 3px contour and an ink 'Im Fach'.",
+      "html": "<div class=\"ds-cases\"><button class=\"ds-case\" style=\"--band:#2f6fd0\"><span class=\"ds-case__name\">Indie &amp; Gitarren</span><span class=\"ds-case__meta\">17 von 400 gehört</span><span class=\"ds-case__state\">Einlegen</span></button><button class=\"ds-case ds-case--in\" style=\"--band:#2f9a5a\"><span class=\"ds-case__name\">Lange Autofahrt</span><span class=\"ds-case__meta\">0 von 212 gehört</span><span class=\"ds-case__state\">Im Fach</span></button></div>",
+      "css": ".ds-cases{display:grid;gap:8px;max-width:380px}.ds-case{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name state' 'meta state';align-items:center;column-gap:12px;min-height:68px;padding:8px 10px 8px 22px;border:2px solid var(--line, #141414);border-radius:10px;background:linear-gradient(var(--band),var(--band)) left/10px 100% no-repeat,var(--paper, #fbfaf6);color:var(--ink, #141414);text-align:left;cursor:pointer;transition:background-color 140ms,transform 90ms}.ds-case:hover{background-color:var(--sunk, #e3dfd4)}.ds-case:active{transform:translateY(1px)}.ds-case:focus-visible{outline:3px solid var(--focus, #1d4ed8);outline-offset:3px}.ds-case__name{grid-area:name;font-family:'Permanent Marker',cursive;font-size:1.25rem;line-height:1.2}.ds-case__meta{grid-area:meta;font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:0.75rem;font-weight:600;letter-spacing:0.04em;color:var(--ink-2, #403e39)}.ds-case__state{grid-area:state;padding:6px 12px;border:2px solid var(--line, #141414);border-radius:999px;font:750 0.875rem 'Archivo Variable',Archivo,sans-serif}.ds-case--in{outline:3px solid var(--line, #141414);outline-offset:-1px}.ds-case--in .ds-case__state{background:var(--ink, #141414);color:var(--paper, #fbfaf6)}"
     },
     {
-      "name": "Back Panel Terminal",
+      "name": "State Line",
+      "kind": "custom",
+      "refersTo": "jcard",
+      "description": "Square plus word plus sentence: filled = confirmed, hollow = held, dashed = waiting, dotted = estimate, '!' = failed.",
+      "html": "<div class=\"ds-states\"><p class=\"ds-state ds-state--ok\">Spielt</p><p class=\"ds-state\">Pausiert</p><p class=\"ds-state ds-state--wait\">Wartet auf Spotify</p><p class=\"ds-state ds-state--est\">Geschätzt</p><p class=\"ds-state ds-state--err\">Fehlgeschlagen</p></div>",
+      "css": ".ds-states{display:grid;gap:8px}.ds-state{display:flex;align-items:center;gap:10px;margin:0;color:var(--ink, #141414);font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:0.9375rem;font-weight:800;letter-spacing:0.1em;text-transform:uppercase}.ds-state::before{content:'';display:inline-grid;place-items:center;width:14px;height:14px;flex:none;border:2px solid var(--line, #141414);border-radius:2px;font-size:0.6875rem;line-height:1}.ds-state--ok::before{background:var(--ok, #17663f);border-color:var(--ok, #17663f)}.ds-state--wait::before{border-style:dashed}.ds-state--est::before{border-style:dotted}.ds-state--err::before{content:'!';width:18px;height:18px;border-color:var(--err, #b0241b);background:var(--err, #b0241b);color:var(--paper, #fbfaf6);font-weight:900}"
+    },
+    {
+      "name": "Section Heading",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Caption-mono capitals with a 12px ember square on a 2px ink rule.",
+      "html": "<div class=\"ds-section-head\"><h2>Wiedergabe</h2></div>",
+      "css": ".ds-section-head{padding-bottom:10px;border-bottom:2px solid var(--line, #141414)}.ds-section-head h2{display:flex;align-items:center;gap:10px;margin:0;color:var(--ink, #141414);font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-size:0.9375rem;font-weight:750;letter-spacing:0.04em}.ds-section-head h2::before{content:'';width:12px;height:12px;flex:none;background:var(--tape, #ff5b1f);outline:2px solid var(--line, #141414);outline-offset:-2px}"
+    },
+    {
+      "name": "Song Tags",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "Origin pills (outline; Empfehlung ink-filled; Favorit ember outline) followed by quiet record facts without outline.",
+      "html": "<ul class=\"ds-tags\"><li class=\"ds-tag\">Aus der Kassette</li><li class=\"ds-tag ds-tag--rec\">Empfehlung</li><li class=\"ds-tag ds-tag--fav\">Favorit</li><li class=\"ds-tag ds-tag--fact\">noch nicht gezählt</li></ul>",
+      "css": ".ds-tags{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.ds-tag{padding:2px 10px;border:1.5px solid var(--rule-strong, #76726a);border-radius:999px;color:var(--ink-2, #403e39);font:700 0.8125rem 'Archivo Variable',Archivo,system-ui,sans-serif}.ds-tag--rec{border-color:var(--line, #141414);background:var(--ink, #141414);color:var(--paper, #fbfaf6)}.ds-tag--fav{border-color:var(--tape, #ff5b1f);color:var(--ink, #141414)}.ds-tag--fact{border-color:transparent;padding-inline:0;color:var(--ink-3, #59564f);font-weight:600}"
+    },
+    {
+      "name": "Tab Bar",
       "kind": "nav",
-      "refersTo": "back-panel",
-      "description": "A menu entry on the radio back panel: brass screw head, condensed legend, sub-line, rule under it.",
-      "html": "<div class=\"ds-board\"><a class=\"ds-term\" href=\"#\"><i class=\"ds-scr\"></i><span class=\"ds-plate\"><b class=\"ds-leg\">Gerät</b><span class=\"ds-sub\">Wo true-shuffle startet</span></span></a><a class=\"ds-term\" href=\"#\"><i class=\"ds-scr\"></i><span class=\"ds-plate\"><b class=\"ds-leg\">Info</b><span class=\"ds-sub\">Wie true-shuffle arbeitet</span></span></a></div>",
-      "css": ".ds-board{padding:12px 18px;border-radius:5px;background:linear-gradient(180deg,#7b5637,#6b492d);color:#f7ebcf;border-top:1px solid rgba(247,235,207,.7);} .ds-term{display:flex;align-items:center;gap:12px;min-height:58px;padding:9px 4px;border-bottom:1px solid rgba(247,235,207,.24);color:inherit;text-decoration:none;} .ds-term:hover{background:rgba(255,240,210,.06);} .ds-term:focus-visible{outline:3px solid #ffd978;outline-offset:-3px;} .ds-scr{flex:none;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff2c6,#b08a3e 50%,#5b3f0f);box-shadow:0 0 0 2px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.5);} .ds-plate{display:grid;gap:1px;} .ds-leg{font-family:'Barlow Condensed','Jost',sans-serif;font-size:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;} .ds-sub{font-family:'Jost',sans-serif;font-size:13.5px;color:#f0e2c2;}"
+      "refersTo": "tabbar-current",
+      "description": "Four targets; the current icon sits in an ink-filled pill and its label goes 800.",
+      "html": "<nav class=\"ds-tabbar\"><a href=\"#\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 11l9-7 9 7v9H3z\"/></svg>Jetzt</a><a href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 6h12M4 12h12M4 18h8\"/><circle cx=\"18\" cy=\"17\" r=\"2\"/></svg>Kassetten</a><a href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/></svg>Verlauf</a><a href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>Mehr</a></nav>",
+      "css": ".ds-tabbar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:390px;padding:6px 0;background:var(--paper, #fbfaf6);border-top:2px solid var(--line, #141414)}.ds-tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;color:var(--ink-2, #403e39);font:650 0.8125rem 'Archivo Variable',Archivo,system-ui,sans-serif;text-decoration:none}.ds-tabbar a svg{box-sizing:content-box;padding:4px 18px;border:2px solid transparent;border-radius:999px}.ds-tabbar a:active svg{background:var(--sunk, #e3dfd4)}.ds-tabbar a[aria-current]{color:var(--ink, #141414);font-weight:800}.ds-tabbar a[aria-current] svg{background:var(--ink, #141414);border-color:var(--line, #141414);color:var(--paper, #fbfaf6)}.ds-tabbar a:focus-visible{outline:3px solid var(--focus, #1d4ed8);outline-offset:3px}"
+    },
+    {
+      "name": "List",
+      "kind": "card",
+      "refersTo": "list",
+      "description": "Paper list in a 2px contour, hairline rows, pen-blue song titles, mono numbers.",
+      "html": "<ol class=\"ds-list\"><li><span class=\"ds-num\">01</span><span><strong>Nie mehr Tanzfläche</strong><br>Klara Sturm</span><span class=\"ds-num\">3:40</span></li><li><span class=\"ds-num\">02</span><span><strong>Lange Autofahrt</strong><br>Die Spuren</span><span class=\"ds-num\">4:12</span></li></ol>",
+      "css": ".ds-list{max-width:380px;margin:0;padding:0;list-style:none;border:2px solid var(--line, #141414);border-radius:10px;background:var(--paper, #fbfaf6);overflow:hidden;font-family:'Archivo Variable',Archivo,system-ui,sans-serif;color:var(--ink-2, #403e39)}.ds-list li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--rule, #d3cec2)}.ds-list li:last-child{border-bottom:0}.ds-list strong{color:var(--pen, #1d3a9a)}.ds-num{font-family:'JetBrains Mono Variable','JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums slashed-zero;font-size:0.875rem;font-weight:700;color:var(--ink-3, #59564f)}"
     }
   ],
   "narrative": {
-    "northStar": "The Radio on the Sideboard",
-    "overview": "The screen is the front of a 1950s German tube radio. One walnut front under lacquer; a golden speaker cloth across the top carrying the maker's emblem, \"true-shuffle\" in cast brass letters between two brass trim bars; a cream glass dial lit from behind with every station printed on it and the green magic eye seated at its end; the program card behind a brass-framed window; two bakelite knobs; one slot of ivory piano keys flanked by two shorter bakelite keys. Everything the listener touches on the radio is a physical part of it. Pages that do not fit on the front are printed program sheets (Programmheft paper) or the radio's own back panel (hardboard with vent holes, screws and a riveted brass type plate); paper carries print, not keys.\n\nThe silhouette answers to the screen. On a phone the screen is the face in close-up: walnut to the screen's edges, no cabinet outline of its own, and the face ends in the plinth's moulding. From 980px the whole table radio stands on a walnut sideboard: landscape, softly rounded lit shoulders, straight sides, a darker plinth with two feet. Density is that of a real appliance: a glance of two or three seconds reads the lit station on the dial and the song on the card; a tap on a printed station name sends the red pointer gliding there. Every station stays printed on the glass, the playing one struck forward and lit, the others printed and quiet. The world has two illuminations, same token names, other values: **Day** (a pale plaster wall, the radio lit by the room) and **Night** (a dark room where wood, cloth and paper fall into shadow and only the dial lamp, the magic eye and the paper glow carry light). Night follows `prefers-color-scheme: dark` unless the user pins `data-illumination`.\n\nConfirmed rejections (owner, 2026-09-27): app cards, streaming-app chrome, a numbers cockpit, anything playful or cold; the previous car head-unit world (black VFD glass, machined keys, dot-matrix type); a script badge on a screwed plate; a radio silhouette that merely follows the viewport (a tall wooden phone case, a flat pinboard panel).",
+    "northStar": "The Hand-Written Mixtape",
+    "overview": "**Creative North Star: \"The Hand-Written Mixtape\"**\n\nEvery station is a home-recorded mixtape. Jetzt is that tape's unfolded J-card: the spine across the top says which tape and how far (lamp, counter, \"Kassette wechseln\"), the bay below holds the cassette seen through its clear case, and the front of the card carries the song, the saved place, the state and the keys that act on it. Other tapes are chosen by their spines, like cases on a shelf. Every other screen (Kassetten, Verlauf, Mehr) is drawn with the same pen: card stock, white paper panels, 2px ink contours, pill keys, mono data in tracked capitals.\n\nThe look is drawn, not modelled. Surfaces are flat paper; edges are ink lines; depth comes from contour weight and from a single drawn key edge, never from blur. One ember orange marks the thing to do now. The cassette is the only illustrated object and it is the same smoked shell with a paper label by day and night; only the room around it relights.\n\nThe metaphor carries facts and never decorates: the reels show the share of the round already heard (left reel heard, right reel still to come, area-proportional), the spine counter shows songs heard, the label carries the station name in hand-writing. Everything drawn is also printed as text nearby, and the cassette SVG is hidden from assistive tech for that reason. The visual source is a home-made mixtape as an object; the system never names the owner's reference film or uses its title, logo, marks or imagery. The 1.3 brass tape deck and the walkman of PR #42 (a device built around the cassette) are discarded anti-references.",
     "keyCharacteristics": [
-      "One object: the front is a single walnut body; dial, eye, window, knobs and keys are seated in it, never floating tiles.",
-      "A maker's emblem, not a sign: cast brass lower-case Jost letters on the cloth, the trim bars level with the hyphen.",
-      "Real material: walnut and cloth are sourced CC0 rasters; paper grain, brushed brass, plaster and hardboard are small inline SVG noise filters.",
-      "Print, not UI: dial lettering is condensed caps printed on glass; paper pages are set like a printed running order, and their actions are printed too.",
-      "One signal red for \"this is the one\": the pointer, the lit station, pilot lamps, the latched key's legend, the chosen mark on a printed scale.",
-      "One living light: the green magic eye."
+      "Card stock ground, paper panels, 2px ink contours around every card, list, key, sheet and case spine.",
+      "One ember (#ff5b1f day, #ff6a2b night) for the key that acts now and for section squares.",
+      "Pill = action, rounded rectangle = object, square = state.",
+      "Archivo wide and heavy for display and UI, JetBrains Mono for every number and caption, Permanent Marker only where a mixtape is hand-written.",
+      "State is always a shape plus a word (filled, hollow, dashed, dotted, \"!\"), never colour alone.",
+      "Hell, Dunkel or Automatisch only: one system re-lit, no design picker."
     ],
     "rules": [
       {
-        "name": "The One Signal Rule",
-        "body": "Red means \"the station that plays\", \"this key is down\" or \"this is the chosen position\"; it never decorates. Pilot lamps (a red radial bulb), the pointer, the lit station, the latched legend and a chosen scale tick are its homes, plus error and danger text.",
+        "name": "The Ember Means Act Now Rule",
+        "body": "Ember fills one key per state (the start or resume key) and marks the section squares and the running lamp. It is never a background for panels, never a second filled key on the same screen.",
         "section": "colors"
       },
       {
-        "name": "The Two Illuminations Rule",
-        "body": "Every colour exists for Day and Night under the same name. New surfaces use tokens, never literal hex, so that Night comes for free. Night darkens the wood (`wood-dim` 0.74) and cloth (`cloth-dim` 0.6), dims the window paper, and raises the dial glow (`spill`), the eye glow and a warm `paper-glow`.",
+        "name": "The Green Means Spotify Said So Rule",
+        "body": "Confirmed green fills the state square only for confirmed playback. Every other good state is ink.",
         "section": "colors"
       },
       {
-        "name": "The Card-in-the-Dark Rule",
-        "body": "Paper seen inside the cabinet at night is lit only by the room: it drops to about L* 60 and carries its own inks (`window-ink`, `window-ink-2`, `window-lit`), each at least 4.5:1 on it. Paper outside the cabinet keeps the sheet's inks.",
+        "name": "The One Illumination Rule",
+        "body": "Night is the same tokens re-lit through `data-illumination` (day / night) or the system preference under Automatisch. There is no second palette and no design picker.",
         "section": "colors"
       },
       {
-        "name": "The Name Rule",
-        "body": "The name is always \"true-shuffle\", lower case with a hyphen, never \"True Shuffle\" and never set in capitals. It must never sit inside an uppercase-transformed element (dial lettering, key legends, terminal legends, tags). On the cloth it is the cast Jost emblem; nowhere is it set in a script.",
+        "name": "The Numbers Are Data Rule",
+        "body": "Every count, time, step and volume is set in JetBrains Mono with tabular, slashed-zero numerals.",
         "section": "typography"
       },
       {
-        "name": "The Printed-Where-It-Lives Rule",
-        "body": "Condensed uppercase belongs to glass, ivory, bakelite, brass and printed legends; running text and actions on paper are Jost in sentence case. Don't set paragraphs or paper actions in Barlow Condensed, or legends in Jost.",
+        "name": "The Marker Is For Labels Rule",
+        "body": "Permanent Marker writes cassette labels, case spines and shelf names. Never body text, keys, headings or any number someone must read precisely.",
         "section": "typography"
       },
       {
-        "name": "The Lit-From-Above Rule",
-        "body": "Every raised part has a light top edge and a shaded foot; every recessed part has its shadow at the top. If a shadow does not name a material and a light source, it does not belong.",
+        "name": "The Lower-Case Name Rule",
+        "body": "The brand is always written \"true-shuffle\", lower case with a hyphen, in every heading, label and asset. No uppercase transform may ever reach it: a caption-mono heading or other uppercase caption that would contain the name must be reworded or set without the transform.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Key Edge Rule",
+        "body": "The start key is the only element with a drawn bottom edge, and the edge exists to show travel: up = ready, down = pressed or pending. Side keys, spines and tabs press 1px into a sunk fill instead.",
         "section": "elevation"
       },
       {
-        "name": "The Stands-On-Something Rule",
-        "body": "A cast shadow needs a surface to fall on: the emblem on the cloth, the feet on the sideboard, the sideboard on the wall, a sheet on the desk. The phone face, being the screen, casts nothing.",
+        "name": "The Contour Not Shadow Rule",
+        "body": "A resting card, list, panel or case is separated by its 2px contour on card stock, never by a soft shadow.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "**Do** build every control on the radio as a physical part of it: an ivory or bakelite key in the slot, a bakelite knob in a brass ring, a lever, a printed station on the glass, a screw terminal on the back panel.",
-      "**Do** print actions on paper in the sheet's type: the primary one bold, the others underlined, danger in red ink, each at least 44px.",
-      "**Do** keep every station printed on the dial at all times; mark the playing one by striking it forward and lighting it red, not by hiding the others.",
-      "**Do** let the silhouette answer the screen: the face edge to edge ending in its plinth on a phone; the landscape table radio with shoulders, plinth, feet and sideboard from 980px.",
-      "**Do** use tokens for every colour so Day and Night both work; set `--focus` for the surface's ground.",
-      "**Do** set lists and settings as a printed Programmheft: rules, run-in heads, condensed legends.",
-      "**Do** keep tap targets at least 44px.",
-      "**Do** keep `--ease-string` (`cubic-bezier(0.34, 1.26, 0.5, 1)`) on the dial pointer's glide: it is the one sanctioned exception to the no-bounce rule (recorded in `.impeccable/config.json` `detector.ignoreValues`), and reduced motion reduces it to 1ms.",
-      "**Do** give every shipping raster a provenance `.json` beside it (origin, licence, processing)."
+      "Do draw every card, list, key, sheet and case spine with a 2px contour (`--line`) on paper.",
+      "Do give each state exactly one ember key, and keep the song, the place and the state directly above it.",
+      "Do carry state as square plus word: filled, hollow, dashed, dotted or \"!\", with a sentence. The owner has protanomaly; colour is never the only carrier.",
+      "Do make the metaphor carry facts: reels = heard share of the round, counter = songs heard, label = station name, and print each fact as text nearby.",
+      "Do set every number in JetBrains Mono with tabular, slashed-zero numerals.",
+      "Do write \"true-shuffle\" in lower case with a hyphen everywhere, and keep the interface German.",
+      "Do keep pills for actions, rounded rectangles for objects and squares for state.",
+      "Do keep the tape shrinking first on short screens so state and start key stay in the first viewport."
     ],
     "donts": [
-      "**Don't** write the name as \"True Shuffle\" or set it in capitals, or place it inside an uppercase-transformed element.",
-      "**Don't** mount the emblem on a plate, fix it with screws or set it in a script face; it is cast Jost letters on the cloth.",
-      "**Don't** put keys, key slots or dotted leaders on paper, or mark a paper action with a pilot lamp.",
-      "**Don't** use overshoot or bounce easing anywhere except the dial pointer; everything else moves on `--ease` (`cubic-bezier(0.16, 1, 0.3, 1)`) at 120ms or 220ms, the eye at 900ms.",
-      "**Don't** bring back the car head-unit world: black VFD glass, machined silver keys, dot-matrix display type.",
-      "**Don't** use app cards, floating tiles, streaming-app chrome or a numbers cockpit; progress is a small printed scale with a red mark.",
-      "**Don't** introduce a second accent hue; red is the signal, green is only the magic eye, brass is metal.",
-      "**Don't** use flat brass panels; brass is a lit gradient or ring, and the emblem's one cast face is carried by its chamfer and shadow.",
-      "**Don't** add emoji, Unicode glyphs as icons, or generic drop shadows that name no material."
+      "Don't name the reference film or use its title, logo, marks or imagery.",
+      "Don't build a device around the cassette (the 1.3 brass deck, the PR #42 walkman); the cassette sits in its J-card.",
+      "Don't offer a design picker or alternate looks; illumination is Hell, Dunkel or Automatisch only.",
+      "Don't use confirmed green for anything other than confirmed playback.",
+      "Don't put a second ember-filled key on a screen or use ember as a panel background.",
+      "Don't give resting cards, lists or panels soft drop shadows, or any element other than the start key a drawn bottom edge.",
+      "Don't set body text, keys, headings or precise numbers in Permanent Marker.",
+      "Don't let an uppercase transform reach the brand name, and don't capitalise \"true-shuffle\" anywhere.",
+      "Don't let a song tag claim more than was recorded."
     ]
   }
 }

@@ -1,0 +1,576 @@
+{
+ "profile": "WebKit, iPhone 15 (touch, DPR 3), 390x844, de-DE, reduced motion",
+ "builds": {
+  "live": {
+   "1-pausiert": {
+    "sichtbareHoehe": 767,
+    "songtitel": {
+     "top": 528,
+     "bottom": 554,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 700,
+     "bottom": 719,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 737,
+     "bottom": 763,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 765,
+     "bottom": 790,
+     "state": "angeschnitten"
+    },
+    "haupttaste": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Fortsetzen",
+     "w": 102,
+     "h": 86
+    },
+    "seitenhoehe": 3068,
+    "querUeberlauf": 0
+   },
+   "4-eingelegt": {
+    "sichtbareHoehe": 767,
+    "songtitel": {
+     "top": 581,
+     "bottom": 607,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 753,
+     "bottom": 772,
+     "state": "angeschnitten"
+    },
+    "status": {
+     "top": 790,
+     "bottom": 816,
+     "state": "darunter"
+    },
+    "statussatz": {
+     "top": 818,
+     "bottom": 843,
+     "state": "darunter"
+    },
+    "haupttaste": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Wiedergabe starten",
+     "w": 102,
+     "h": 86
+    },
+    "seitenhoehe": 3121,
+    "querUeberlauf": 0
+   },
+   "wechsel": {
+    "schritte": [
+     {
+      "aktion": "scrollen",
+      "was": "bis Andere Kassette einlegen",
+      "scrollPx": 2260
+     },
+     {
+      "aktion": "tippen",
+      "was": "Lange Autofahrt",
+      "scrollPx": 0
+     },
+     {
+      "aktion": "scrollen",
+      "was": "zurück zur Starttaste",
+      "scrollPx": 2277
+     },
+     {
+      "aktion": "tippen",
+      "was": "Starttaste „Wiedergabe starten“",
+      "scrollPx": 0
+     }
+    ],
+    "taps": 2,
+    "scrollwege": 2,
+    "scrollPx": 4537,
+    "fokusNachWahl": "",
+    "starttasteImBlickOhneScrollen": false,
+    "starttaste": "Wiedergabe starten"
+   },
+   "5-pausiert-nacht": {
+    "sichtbareHoehe": 767,
+    "songtitel": {
+     "top": 528,
+     "bottom": 554,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 700,
+     "bottom": 719,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 737,
+     "bottom": 763,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 765,
+     "bottom": 790,
+     "state": "angeschnitten"
+    },
+    "haupttaste": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Fortsetzen",
+     "w": 102,
+     "h": 86
+    },
+    "seitenhoehe": 3068,
+    "querUeberlauf": 0
+   },
+   "2-spielt": {
+    "sichtbareHoehe": 767,
+    "songtitel": {
+     "top": 528,
+     "bottom": 554,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 700,
+     "bottom": 719,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 737,
+     "bottom": 763,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 765,
+     "bottom": 790,
+     "state": "angeschnitten"
+    },
+    "haupttaste": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 348,
+     "bottom": 434,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Pause",
+     "w": 102,
+     "h": 86
+    },
+    "seitenhoehe": 3068,
+    "querUeberlauf": 0
+   }
+  },
+  "pr42": {
+   "1-pausiert": {
+    "sichtbareHoehe": 776,
+    "songtitel": {
+     "top": 327,
+     "bottom": 350,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 481,
+     "bottom": 499,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 509,
+     "bottom": 528,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 532,
+     "bottom": 553,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 577,
+     "bottom": 645,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 655,
+     "bottom": 715,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 60
+    },
+    "seitenhoehe": 3078,
+    "querUeberlauf": 0
+   },
+   "4-eingelegt": {
+    "sichtbareHoehe": 776,
+    "songtitel": {
+     "top": 327,
+     "bottom": 350,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 481,
+     "bottom": 499,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 509,
+     "bottom": 528,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 532,
+     "bottom": 553,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 577,
+     "bottom": 645,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 655,
+     "bottom": 715,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 60
+    },
+    "seitenhoehe": 3146,
+    "querUeberlauf": 0
+   },
+   "wechsel": {
+    "schritte": [
+     {
+      "aktion": "tippen",
+      "was": "Kassette wechseln",
+      "scrollPx": 0
+     },
+     {
+      "aktion": "tippen",
+      "was": "Lange Autofahrt",
+      "scrollPx": 0
+     },
+     {
+      "aktion": "tippen",
+      "was": "Starttaste „Wiedergabe starten“",
+      "scrollPx": 0
+     }
+    ],
+    "taps": 3,
+    "scrollwege": 0,
+    "scrollPx": 0,
+    "fokusNachWahl": "transport-main",
+    "starttasteImBlickOhneScrollen": true,
+    "starttaste": "Wiedergabe starten"
+   },
+   "5-pausiert-nacht": {
+    "sichtbareHoehe": 776,
+    "songtitel": {
+     "top": 327,
+     "bottom": 350,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 481,
+     "bottom": 499,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 509,
+     "bottom": 528,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 532,
+     "bottom": 553,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 577,
+     "bottom": 645,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 655,
+     "bottom": 715,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 60
+    },
+    "seitenhoehe": 3078,
+    "querUeberlauf": 0
+   },
+   "2-spielt": {
+    "sichtbareHoehe": 776,
+    "songtitel": {
+     "top": 327,
+     "bottom": 350,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 481,
+     "bottom": 499,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 509,
+     "bottom": 528,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 532,
+     "bottom": 553,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 577,
+     "bottom": 645,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 655,
+     "bottom": 715,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 60
+    },
+    "seitenhoehe": 3078,
+    "querUeberlauf": 0
+   }
+  },
+  "mixtape": {
+   "1-pausiert": {
+    "sichtbareHoehe": 773,
+    "songtitel": {
+     "top": 317,
+     "bottom": 340,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 462,
+     "bottom": 481,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 493,
+     "bottom": 516,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 520,
+     "bottom": 564,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 576,
+     "bottom": 636,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 646,
+     "bottom": 702,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 56
+    },
+    "seitenhoehe": 3018,
+    "querUeberlauf": 0
+   },
+   "4-eingelegt": {
+    "sichtbareHoehe": 773,
+    "songtitel": {
+     "top": 399,
+     "bottom": 422,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 544,
+     "bottom": 563,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 575,
+     "bottom": 598,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 602,
+     "bottom": 646,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 658,
+     "bottom": 718,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 728,
+     "bottom": 784,
+     "state": "angeschnitten"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 56
+    },
+    "seitenhoehe": 3100,
+    "querUeberlauf": 0
+   },
+   "wechsel": {
+    "schritte": [
+     {
+      "aktion": "tippen",
+      "was": "Kassette wechseln",
+      "scrollPx": 0
+     },
+     {
+      "aktion": "tippen",
+      "was": "Lange Autofahrt",
+      "scrollPx": 0
+     },
+     {
+      "aktion": "tippen",
+      "was": "Starttaste „Wiedergabe starten“",
+      "scrollPx": 0
+     }
+    ],
+    "taps": 3,
+    "scrollwege": 0,
+    "scrollPx": 0,
+    "fokusNachWahl": "transport-main",
+    "starttasteImBlickOhneScrollen": true,
+    "starttaste": "Wiedergabe starten"
+   },
+   "5-pausiert-nacht": {
+    "sichtbareHoehe": 773,
+    "songtitel": {
+     "top": 317,
+     "bottom": 340,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 462,
+     "bottom": 481,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 493,
+     "bottom": 516,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 520,
+     "bottom": 564,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 576,
+     "bottom": 636,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 646,
+     "bottom": 702,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 56
+    },
+    "seitenhoehe": 3018,
+    "querUeberlauf": 0
+   },
+   "2-spielt": {
+    "sichtbareHoehe": 773,
+    "songtitel": {
+     "top": 317,
+     "bottom": 340,
+     "state": "ganz"
+    },
+    "stelle": {
+     "top": 462,
+     "bottom": 481,
+     "state": "ganz"
+    },
+    "status": {
+     "top": 493,
+     "bottom": 516,
+     "state": "ganz"
+    },
+    "statussatz": {
+     "top": 520,
+     "bottom": 542,
+     "state": "ganz"
+    },
+    "haupttaste": {
+     "top": 554,
+     "bottom": 614,
+     "state": "ganz"
+    },
+    "weitereTasten": {
+     "top": 624,
+     "bottom": 680,
+     "state": "ganz"
+    },
+    "kleinsteTaste": {
+     "name": "Weiter: Nächster Song",
+     "w": 102,
+     "h": 56
+    },
+    "seitenhoehe": 2995,
+    "querUeberlauf": 0
+   }
+  }
+ },
+ "start": "2026-11-28T14:33:52.133Z",
+ "fremdanfragen": [
+  "http://127.0.0.1:18488/accounts/authorize?client_id=vergleich-client&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A18487%2Fauth%2Fcallback&state=0du_qFB4P8v27KJHrKYDUA&scope=user-read-private+playlist-read-private+playlist-read-collaborative+playlist-modify-private+playlist-modify-public+user-library-read+user-top-read+user-read-recently-played+user-read-playback-state+user-read-currently-playing+user-modify-playback-state&code_challenge_method=S256&code_challenge=F-BMTc-LMcTwfUnmOl4ue7Ta1v7HeAmjy9egDISoJWM"
+ ],
+ "ende": "2026-11-28T14:34:59.847Z"
+}

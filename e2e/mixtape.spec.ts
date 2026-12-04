@@ -1,0 +1,242 @@
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+
+/**
+ * 1.4 "Mixtape": Jetzt as the cassette's J-card and the swap through the
+ * cases' spines, on touch phones and by keyboard. Real Worker, Spotify fake,
+ * synthetic data only.
+ */
+
+const FAKE = `http://127.0.0.1:${process.env.FAKE_PORT ?? 8788}/__control`;
+
+function acknowledgeRelease(context: BrowserContext): void {
+	const handle = (p: Page) =>
+		void p.addLocatorHandler(p.getByRole("dialog", { name: /^Neu in Version / }), (d) =>
+			d.getByRole("button", { name: "Verstanden" }).click(),
+		);
+	for (const p of context.pages()) handle(p);
+	context.on("page", handle);
+}
+test.beforeEach(({ context }) => acknowledgeRelease(context));
+
+async function fake(action: string): Promise<{ playing: boolean; context: string | null }> {
+	return (await fetch(`${FAKE}/${action}`)).json();
+}
+
+/** Signed in, two cassettes, Indie & Gitarren paused at 1:37 (the same start as capture.spec). */
+async function pausedAt137(page: Page): Promise<void> {
+	await page.goto("/");
+	await page.getByRole("link", { name: "Mit Spotify anmelden" }).click();
+	await page.waitForURL((u) => !u.pathname.startsWith("/auth"));
+	const initial = await (await page.request.get("/api/state")).json();
+	if (!initial.onboarded) {
+		await page.getByRole("checkbox", { name: /Indie & Gitarren/ }).check();
+		await page.getByRole("checkbox", { name: /Lange Autofahrt/ }).check();
+		await page.getByRole("button", { name: "2 Kassetten anlegen" }).click();
+	}
+	const state = await (await page.request.get("/api/state")).json();
+	const indie = state.stations.find((s: { name: string }) => s.name === "Indie & Gitarren");
+	if (state.session?.stationId !== indie.id || state.session?.status !== "paused") {
+		await page.goto(`/?sender=${indie.id}`);
+		await expect(page.locator(".transport-main")).toBeEnabled({ timeout: 60000 });
+		if ((await page.locator(".transport-main").getAttribute("aria-label")) !== "Pause")
+			await page.locator(".transport-main").click();
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+		await expect.poll(async () => (await fake("status")).playing).toBe(true);
+	}
+	await fake("position?ms=97000&paused=1");
+	await expect
+		.poll(async () => {
+			await page.request.post("/api/sync", { headers: { "x-ts": "1" } });
+			return (await (await page.request.get("/api/state")).json()).session?.progressMs;
+		})
+		.toBe(97000);
+	await page.goto("/");
+	await expect(page.getByText("1:37 gespeichert")).toBeVisible();
+}
+
+/** Where an element sits against the visible area above the tab bar. */
+async function inFirstScreen(page: Page, selector: string): Promise<boolean> {
+	return page.evaluate((sel) => {
+		const bar = document.querySelector(".tabbar")?.getBoundingClientRect().top ?? innerHeight;
+		const r = document.querySelector(sel)?.getBoundingClientRect();
+		return !!r && r.top >= 0 && r.bottom <= bar;
+	}, selector);
+}
+
+test.describe("mixtape on a touch phone", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+	test("paused state reads at a glance; the swap takes three taps and sends nothing", async ({
+		page,
+	}) => {
+		await pausedAt137(page);
+		for (const sel of [
+			".now-copy h2",
+			".progress-labels",
+			".session-status",
+			".transport-main",
+			".transport-keys",
+		])
+			expect(await inFirstScreen(page, sel), `${sel} in the first screen`).toBe(true);
+		await expect(page.locator(".session-status")).toHaveText("Pausiert");
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+		const before = await (await page.request.get("/api/state")).json();
+		const mark = ((await (await fetch(`${FAKE}/status`)).json()) as { calls: number }).calls;
+
+		await page.getByRole("button", { name: "Kassette wechseln" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Kassette wechseln" });
+		await expect(sheet).toBeVisible();
+		await expect(sheet.getByRole("button", { name: /^Indie & Gitarren/ })).toHaveAttribute(
+			"aria-current",
+			"true",
+		);
+		await sheet.getByRole("button", { name: /^Lange Autofahrt/ }).tap();
+		await expect(sheet).toBeHidden();
+
+		// Visibly inserted, not started: the words, the key, and the focus on that key.
+		await expect(page.getByText("Eingelegt · noch nicht gestartet")).toBeVisible();
+		const key = page.locator(".transport-main");
+		await expect(key).toHaveAccessibleName("Wiedergabe starten");
+		await expect(key).toBeFocused();
+		expect(await inFirstScreen(page, ".transport-main")).toBe(true);
+		// The spine counts the inserted tape; the song card says whose song and place it is.
+		await expect(page.locator(".jcard__spine .counter .sr-only")).toHaveText(
+			/^Lange Autofahrt: 0 von 600 Songs gehört$/,
+		);
+		await expect(page.locator(".jcard__from p")).toHaveText("Deine Stelle in Indie & Gitarren");
+		await expect(page.locator(".player-state__line")).toHaveText(
+			"„Wiedergabe starten“ spielt Lange Autofahrt. Die Stelle oben bleibt gespeichert.",
+		);
+
+		// Choosing is local: the saved place and Spotify are untouched until the start key.
+		const after = await (await page.request.get("/api/state")).json();
+		expect(after.session.stationId).toBe(before.session.stationId);
+		expect(after.session.entryId).toBe(before.session.entryId);
+		const sent = ((await (await fetch(`${FAKE}/calls?since=${mark}`)).json()) as { log: string[] })
+			.log;
+		expect(sent.filter((c) => /^(PUT|POST) \/v1\/me\/player\/(play|pause|next)/.test(c))).toEqual(
+			[],
+		);
+	});
+
+	test("every control on Jetzt and in the cases is a real touch target", async ({ page }) => {
+		await pausedAt137(page);
+		const small = async () =>
+			page.evaluate(() =>
+				[
+					...document.querySelectorAll<HTMLElement>(
+						".jcard button, .jcard select, dialog[open] button, .tabbar a",
+					),
+				]
+					.filter((e) => e.offsetParent !== null || getComputedStyle(e).position === "fixed")
+					.map((e) => ({
+						name: e.getAttribute("aria-label") ?? e.textContent?.trim(),
+						r: e.getBoundingClientRect(),
+					}))
+					.filter(({ r }) => r.width > 0 && (r.height < 44 || r.width < 44))
+					.map(({ name, r }) => `${name}: ${Math.round(r.width)}x${Math.round(r.height)}`),
+			);
+		expect(await small()).toEqual([]);
+		await page.getByRole("button", { name: "Kassette wechseln" }).tap();
+		await expect(page.getByRole("dialog", { name: "Kassette wechseln" })).toBeVisible();
+		expect(await small()).toEqual([]);
+	});
+});
+
+test.describe("mixtape from the cassette page", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+	test("another tape is inserted on Jetzt first, never started from its page", async ({ page }) => {
+		await pausedAt137(page);
+		const state = await (await page.request.get("/api/state")).json();
+		const long = state.stations.find((s: { name: string }) => s.name === "Lange Autofahrt");
+		const mark = ((await (await fetch(`${FAKE}/status`)).json()) as { calls: number }).calls;
+		await page.goto(`/sender/${long.id}`);
+		await expect(page.getByRole("button", { name: "Abspielen" })).toHaveCount(0);
+		await page.getByRole("button", { name: "Einlegen", exact: true }).tap();
+		await page.waitForURL((u) => u.pathname === "/");
+		await expect(page.getByText("Eingelegt · noch nicht gestartet")).toBeVisible();
+		await expect(page.locator(".transport-main")).toHaveAccessibleName("Wiedergabe starten");
+		const sent = ((await (await fetch(`${FAKE}/calls?since=${mark}`)).json()) as { log: string[] })
+			.log;
+		expect(sent.filter((c) => /^(PUT|POST) \/v1\/me\/player\/play/.test(c))).toEqual([]);
+	});
+});
+
+test.describe("mixtape on a small phone", () => {
+	test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+	test("the state and the key that acts on it stay above the tab bar", async ({ page }) => {
+		await pausedAt137(page);
+		expect(await inFirstScreen(page, ".session-status")).toBe(true);
+		expect(await inFirstScreen(page, ".transport-main")).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+		await page.getByRole("button", { name: "Kassette wechseln" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Kassette wechseln" });
+		// The heading keeps its words whole; every case and "Neue Kassette" can be reached.
+		const lines = await sheet
+			.getByRole("heading", { name: "Kassette wechseln" })
+			.evaluate((h) =>
+				Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)),
+			);
+		expect(lines).toBe(1);
+		await sheet.getByRole("link", { name: "Neue Kassette" }).scrollIntoViewIfNeeded();
+		await expect(sheet.getByRole("link", { name: "Neue Kassette" })).toBeInViewport();
+	});
+});
+
+test.describe("mixtape by keyboard", () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test("open, close, pick and start without a pointer", async ({ page }) => {
+		await pausedAt137(page);
+		const swap = page.getByRole("button", { name: "Kassette wechseln" });
+		await swap.focus();
+		await page.keyboard.press("Enter");
+		const sheet = page.getByRole("dialog", { name: "Kassette wechseln" });
+		await expect(sheet).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(sheet).toBeHidden();
+		await expect(swap).toBeFocused();
+		// Nothing was chosen: the paused tape is still the one in the bay.
+		await expect(page.locator(".transport-main")).toHaveAccessibleName("Fortsetzen");
+
+		await page.keyboard.press("Enter");
+		await expect(sheet).toBeVisible();
+		const pick = sheet.getByRole("button", { name: /^Lange Autofahrt/ });
+		for (let i = 0; i < 8 && !(await pick.evaluate((e) => e === document.activeElement)); i++)
+			await page.keyboard.press("Tab");
+		await expect(pick).toBeFocused();
+		await page.keyboard.press("Enter");
+		const key = page.locator(".transport-main");
+		await expect(key).toBeFocused();
+		await expect(key).toHaveAccessibleName("Wiedergabe starten");
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled({
+			timeout: 30000,
+		});
+		await expect.poll(async () => (await fake("status")).playing).toBe(true);
+		const now = await (await page.request.get("/api/state")).json();
+		const long = now.stations.find((s: { name: string }) => s.name === "Lange Autofahrt");
+		expect(now.session.stationId).toBe(long.id);
+
+		// Another tape inserted while this one plays: said plainly, the lamp still runs, one tap back to Pause.
+		await page.getByRole("button", { name: "Kassette wechseln" }).click();
+		await page
+			.getByRole("dialog", { name: "Kassette wechseln" })
+			.getByRole("button", { name: /^Indie & Gitarren/ })
+			.click();
+		await expect(page.locator(".jcard__from p")).toHaveText("Läuft noch: Lange Autofahrt");
+		await expect(page.locator(".jcard__spine .led")).toHaveClass(/led--running/);
+		await expect(page.locator(".player-state__line")).toContainText(
+			"„Wiedergabe starten“ wechselt zu Indie & Gitarren",
+		);
+		await page.getByRole("button", { name: "Zurück zu Lange Autofahrt, Pause zeigen" }).focus();
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+		await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeFocused();
+		await expect(page.locator(".jcard__from")).toHaveCount(0);
+		await fake("pause");
+	});
+});

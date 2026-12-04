@@ -26,6 +26,9 @@
 		"SPOTIFY_API_BASE": "http://127.0.0.1:8788/v1",
 		"LASTFM_API_BASE": "http://127.0.0.1:8788/lastfm",
 		"LASTFM_API_KEY": "e2e-lastfm",
-		"DEEZER_API_BASE": "http://127.0.0.1:8788/deezer"
+		"DEEZER_API_BASE": "http://127.0.0.1:8788/deezer",
+		// Home Assistant „letzte Kassette fortsetzen“ (e2e/ha-resume.spec.ts), bound to its own listener.
+		"HA_RESUME_KEY": "e2e-ha-key-e2e-ha-key-e2e-ha-key-0001",
+		"HA_RESUME_ACCOUNT": "ha-hoerer"
 	}
 }

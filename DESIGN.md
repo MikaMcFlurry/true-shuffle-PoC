@@ -1,448 +1,396 @@
 ---
 name: true-shuffle
-description: The front of a 1950s German tube radio, in two illuminations. Stations are printed on its lit glass dial.
+description: Deine Playlists als Kassetten. Every station is a home-recorded mixtape; Jetzt is its unfolded J-card, and the whole app is drawn in 2px ink on card stock with one ember key.
 colors:
-  # Day illumination (default): the radio on a sideboard by a light wall
-  wall: "#dddecf"
-  wall-2: "#cfd1c1"
-  wall-ink: "#2f2b24"
-  walnut: "#5e371d"
-  walnut-deep: "#3d2312"
-  brass-hi: "#f5e2a6"
-  brass: "#c89c48"
-  brass-lo: "#7c5719"
-  emblem-face-hi: "#dcb766"
-  emblem-face-lo: "#c8a150"
-  cloth: "#b4965c"
-  wood-ink: "#f4e3b6"
-  wood-ink-2: "#ecd6a2"
-  glass-hi: "#fbf3d9"
-  glass: "#f2e4be"
-  glass-lo: "#e4cf9e"
-  glass-edge: "#e2c285"
-  halo: "#f4e7c4"
-  print: "#2b1d12"
-  print-2: "#5a4230"
-  lit: "#a8221a"
-  lit-deep: "#8c1a12"
-  eye: "#40cf84"
-  eye-lo: "#0d4a2b"
-  ivory-hi: "#fdf8ea"
-  ivory: "#f0e6cd"
-  ivory-lo: "#dccfae"
-  ivory-front: "#b9a57f"
-  ivory-lip: "#a38e66"
-  engrave: "#5a4934"
-  slot: "#1a110a"
-  bakelite-hi: "#5b3d29"
-  bakelite: "#2d1c12"
-  bakelite-lo: "#170d07"
-  bakelite-ink: "#f0e3c4"
-  key-brass: "#cfa24c"
-  key-brass-ink: "#22160a"
-  danger-key: "#981e15"
-  card: "#f5efe1"
-  window-paper: "#f5efe1"
-  window-ink: "#2a2119"
-  paper: "#f6eedb"
-  paper-2: "#eee3c8"
-  ink: "#2a2119"
-  ink-2: "#564a3c"
-  ink-3: "#655648"
-  rule: "rgba(88, 62, 34, 0.24)"
-  rule-strong: "rgba(70, 48, 24, 0.6)"
-  field: "#fcf8ee"
-  lit-ink: "#a3231a"
-  board: "#7b5637"
-  board-2: "#6b492d"
-  board-ink: "#f7ebcf"
-  board-field: "#5a3c24"
-  board-lit: "#ffd0c4"
-  focus-on-light: "#1b4fb3"
-  focus-on-dark: "#ffd978"
-  # Night illumination: a dark room, dial and magic eye glow (same names, other values)
-  wall-night: "#16140f"
-  glass-night: "#f6d796"
-  lit-night: "#931a12"
-  eye-night: "#4cf596"
-  emblem-face-hi-night: "#b8964f"
-  emblem-face-lo-night: "#a4843f"
-  ivory-night: "#ddd0b1"
-  paper-night: "#cdbb95"
-  ink-night: "#231a10"
-  window-paper-night: "#a0906f"
-  window-ink-2-night: "#2f2418"
-  window-lit-night: "#560d07"
-  board-night: "#3d2a1a"
+  # Day (default; data-illumination="day" or system light)
+  card-stock: "#efece4"
+  paper: "#fbfaf6"
+  sunk: "#e3dfd4"
+  ink: "#141414"
+  ink-soft: "#403e39"
+  ink-quiet: "#59564f"
+  rule: "#d3cec2"
+  rule-strong: "#76726a"
+  contour: "#141414"
+  ember: "#ff5b1f"
+  ember-hover: "#ff7440"
+  ember-ink: "#141414"
+  ember-text: "#a8360b"
+  ember-soft: "#ffe1d4"
+  pen-blue: "#1d3a9a"
+  confirmed-green: "#17663f"
+  wait-amber: "#7a4e00"
+  wait-amber-soft: "#f6e8c8"
+  error-red: "#b0241b"
+  error-red-soft: "#f9dcd7"
+  focus-blue: "#1d4ed8"
+  # Night (data-illumination="night" or system dark under Automatisch)
+  card-stock-night: "#0e0e10"
+  paper-night: "#18181b"
+  sunk-night: "#050506"
+  ink-night: "#f3f1ea"
+  ink-soft-night: "#cdc9be"
+  ink-quiet-night: "#a9a59b"
+  rule-night: "#2e2e33"
+  rule-strong-night: "#77746d"
+  contour-night: "#d9d5ca"
+  ember-night: "#ff6a2b"
+  ember-hover-night: "#ff8655"
+  ember-text-night: "#ff8a5c"
+  ember-soft-night: "#3a1d12"
+  pen-blue-night: "#a9bdf5"
+  confirmed-green-night: "#5cd08f"
+  wait-amber-night: "#e9b85c"
+  wait-amber-soft-night: "#2d2410"
+  error-red-night: "#ff8a80"
+  error-red-soft-night: "#3a1714"
+  focus-blue-night: "#8fb4ff"
+  # The mixtape object (same by day and night, except rim and edge)
+  shell-smoke: "#2a2a2e"
+  shell-rim: "#3b3b41"
+  shell-edge: "#141414"
+  shell-rim-night: "#45454c"
+  shell-edge-night: "#5c5c63"
+  label-paper: "#f6f0e0"
+  label-ink: "#18181a"
+  label-rule: "#c9bfa6"
+  reel-brown: "#4a2e1e"
+  hub-white: "#ecebe6"
+  # Station bands (label stripe and case spine), one per station
+  band-red: "#e0412a"
+  band-blue: "#2f6fd0"
+  band-green: "#2f9a5a"
+  band-orange: "#ff8a1f"
+  band-teal: "#12a3a0"
+  band-violet: "#8a5ad8"
+  band-smoke: "#141414"
 typography:
-  emblem:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "clamp(28px, 8.8vw, 40px)"
-    fontWeight: 560
-    lineHeight: 1.2
-    letterSpacing: "0.05em"
-  dial-title:
-    fontFamily: "Barlow Condensed, Jost Variable, Jost, sans-serif"
-    fontSize: "25px"
-    fontWeight: 600
-    lineHeight: 1.1
-    letterSpacing: "0.05em"
-  dial-station:
-    fontFamily: "Barlow Condensed, Jost Variable, Jost, sans-serif"
-    fontSize: "18px"
-    fontWeight: 500
-    lineHeight: 1.06
-    letterSpacing: "0.05em"
-  dial-station-dense:
-    fontFamily: "Barlow Condensed, Jost Variable, Jost, sans-serif"
-    fontSize: "13px"
-    fontWeight: 500
-    lineHeight: 1.05
-    letterSpacing: "0.01em"
   display:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "clamp(28px, 8.4vw, 36px)"
-    fontWeight: 600
-    lineHeight: 1.06
-    letterSpacing: "-0.01em"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "clamp(2rem, 9vw, 3rem)"
+    fontWeight: 800
+    lineHeight: 1.02
+    letterSpacing: "-0.018em"
+    fontVariation: "'wdth' 112"
   headline:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "18px"
-    fontWeight: 650
-    lineHeight: 1.3
-    letterSpacing: "-0.005em"
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "clamp(1.25rem, 5.4vw, 1.625rem)"
+    fontWeight: 800
+    lineHeight: 1.08
+    letterSpacing: "-0.02em"
+    fontVariation: "'wdth' 110"
   title:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "17.5px"
-    fontWeight: 600
-    lineHeight: 1.2
-  action-primary:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "17.5px"
-    fontWeight: 700
-    lineHeight: 1.3
-    letterSpacing: "-0.005em"
-  action:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "15.5px"
-    fontWeight: 500
-    lineHeight: 1.3
-  body:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "16px"
-    fontWeight: 400
-    lineHeight: 1.45
-  lede:
-    fontFamily: "Jost Variable, Jost, Futura, Century Gothic, system-ui, sans-serif"
-    fontSize: "15.5px"
-    fontWeight: 400
-    lineHeight: 1.6
-  label:
-    fontFamily: "Barlow Condensed, Jost Variable, Jost, sans-serif"
-    fontSize: "14.5px"
-    fontWeight: 600
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "1.1875rem"
+    fontWeight: 800
     lineHeight: 1.1
-    letterSpacing: "0.08em"
-  label-small:
-    fontFamily: "Barlow Condensed, Jost Variable, Jost, sans-serif"
-    fontSize: "12px"
+    fontVariation: "'wdth' 115"
+  body:
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 400
+    lineHeight: 1.5
+    letterSpacing: "-0.003em"
+    fontVariation: "'wdth' 100"
+  label:
+    fontFamily: "Archivo Variable, Archivo, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 750
+    lineHeight: 1.15
+  caption-mono:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontSize: "0.9375rem"
+    fontWeight: 750
+    letterSpacing: "0.04em"
+    fontFeature: "'tnum', 'zero'"
+  data:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontSize: "1.125rem"
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: "0.06em"
+    fontFeature: "'tnum', 'zero'"
+  data-small:
+    fontFamily: "JetBrains Mono Variable, JetBrains Mono, ui-monospace, monospace"
+    fontSize: "0.8125rem"
     fontWeight: 600
+    letterSpacing: "0.02em"
+    fontFeature: "'tnum', 'zero'"
+  handwriting:
+    fontFamily: "Permanent Marker, Archivo Variable, cursive"
+    fontSize: "1.25rem"
+    fontWeight: 400
     lineHeight: 1.2
-    letterSpacing: "0.18em"
 rounded:
-  hairline: "1px"
-  sheet: "2px"
-  paper: "3px"
-  window: "8px"
-  glass: "9px"
-  cloth: "10px"
-  escutcheon: "12px"
-  bezel: "14px"
-  cabinet: "76px 76px 14px 14px / 60px 60px 12px 12px"
-  cloth-desktop: "56px 56px 6px 6px / 42px 42px 6px 6px"
-  round: "50%"
+  state: "2px"
+  cover: "8px"
+  card: "10px"
+  case: "12px"
+  key-tile: "16px"
+  jcard: "18px"
+  pill: "999px"
 spacing:
-  xs: "6px"
-  sm: "10px"
-  md: "12px"
-  lg: "20px"
-  xl: "26px"
-  page: "18px"
+  hair: "4px"
+  tight: "8px"
+  group: "10px"
+  stack: "12px"
+  gutter: "16px"
+  section: "32px"
 components:
-  piano-key:
-    backgroundColor: "{colors.ivory}"
-    textColor: "{colors.engrave}"
-    rounded: "2px 2px 0 0"
-    padding: "6px 2px 16px"
+  key-start:
+    backgroundColor: "{colors.ember}"
+    textColor: "{colors.ember-ink}"
+    typography: "{typography.title}"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
     height: "60px"
-  piano-key-latched:
-    backgroundColor: "{colors.ivory-lo}"
-    textColor: "{colors.lit-deep}"
-  bakelite-key:
-    backgroundColor: "{colors.bakelite}"
-    textColor: "{colors.bakelite-ink}"
-    rounded: "2px 2px 0 0"
-    padding: "6px 2px 14px"
-    height: "50px"
-  action-primary:
+  key-start-hover:
+    backgroundColor: "{colors.ember-hover}"
+  key-start-pending:
+    backgroundColor: "{colors.ember-soft}"
     textColor: "{colors.ink}"
-    typography: "{typography.action-primary}"
-    rounded: "{rounded.sheet}"
-    padding: "0 2px"
-    height: "44px"
-  action:
-    textColor: "{colors.ink-2}"
-    typography: "{typography.action}"
-    rounded: "{rounded.sheet}"
-    padding: "0 2px"
-    height: "44px"
-  action-danger:
-    textColor: "{colors.lit-ink}"
-    typography: "{typography.action}"
-  dial-glass:
-    backgroundColor: "{colors.glass}"
-    textColor: "{colors.print}"
-    rounded: "{rounded.glass}"
-  station-lit:
-    textColor: "{colors.lit}"
-    typography: "{typography.dial-station}"
-  emblem:
-    textColor: "{colors.emblem-face-lo}"
-    typography: "{typography.emblem}"
-  program-card:
-    backgroundColor: "{colors.window-paper}"
-    textColor: "{colors.window-ink}"
-    rounded: "{rounded.paper}"
-    padding: "10px 12px 4px"
-  program-sheet:
+  key:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.sheet}"
-    padding: "18px 18px 30px"
-  mix-scale:
-    textColor: "{colors.ink-2}"
-    typography: "{typography.label}"
-    height: "56px"
-  back-panel:
-    backgroundColor: "{colors.board}"
-    textColor: "{colors.board-ink}"
-    rounded: "5px"
-    padding: "58px 18px 30px"
-  input:
-    backgroundColor: "{colors.field}"
-    textColor: "{colors.ink}"
-    rounded: "3px 3px 1px 1px"
-    padding: "0 12px"
+    rounded: "{rounded.pill}"
+    padding: "0 20px"
     height: "48px"
-  status-strip:
-    backgroundColor: "{colors.glass}"
-    textColor: "{colors.print}"
-    rounded: "10px"
-    padding: "11px 16px 12px"
+  key-hover:
+    backgroundColor: "{colors.sunk}"
+  key-held:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+  key-danger:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.error-red}"
+    rounded: "{rounded.pill}"
+  key-tile:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.key-tile}"
+    padding: "5px 4px"
+    height: "56px"
+  spine-swap:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "0 14px"
+    height: "44px"
+  jcard:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.jcard}"
+  jcard-spine:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    padding: "6px 6px 6px 14px"
+  jcard-bay:
+    backgroundColor: "{colors.card-stock}"
+    padding: "10px 16px 8px"
+  case-spine:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    typography: "{typography.handwriting}"
+    rounded: "{rounded.card}"
+    padding: "8px 10px 8px 22px"
+    height: "68px"
+  list:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.card}"
+  sheet:
+    backgroundColor: "{colors.paper}"
+    rounded: "{rounded.jcard}"
+  tag:
+    textColor: "{colors.ink-soft}"
+    typography: "{typography.label}"
+    rounded: "{rounded.pill}"
+  tabbar-current:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.pill}"
+    padding: "4px 18px"
 ---
 
 # Design System: true-shuffle
 
 ## Overview
 
-**Creative North Star: "The Radio on the Sideboard"**
+**Creative North Star: "The Hand-Written Mixtape"**
 
-The screen is the front of a 1950s German tube radio. One walnut front under lacquer; a golden speaker cloth across the top carrying the maker's emblem, "true-shuffle" in cast brass letters between two brass trim bars; a cream glass dial lit from behind with every station printed on it and the green magic eye seated at its end; the program card behind a brass-framed window; two bakelite knobs; one slot of ivory piano keys flanked by two shorter bakelite keys. Everything the listener touches on the radio is a physical part of it. Pages that do not fit on the front are printed program sheets (Programmheft paper) or the radio's own back panel (hardboard with vent holes, screws and a riveted brass type plate); paper carries print, not keys.
+Every station is a home-recorded mixtape. Jetzt is that tape's unfolded J-card: the spine across the top says which tape and how far (lamp, counter, "Kassette wechseln"), the bay below holds the cassette seen through its clear case, and the front of the card carries the song, the saved place, the state and the keys that act on it. Other tapes are chosen by their spines, like cases on a shelf. Every other screen (Kassetten, Verlauf, Mehr) is drawn with the same pen: card stock, white paper panels, 2px ink contours, pill keys, mono data in tracked capitals.
 
-The silhouette answers to the screen. On a phone the screen is the face in close-up: walnut to the screen's edges, no cabinet outline of its own, and the face ends in the plinth's moulding. From 980px the whole table radio stands on a walnut sideboard: landscape, softly rounded lit shoulders, straight sides, a darker plinth with two feet. Density is that of a real appliance: a glance of two or three seconds reads the lit station on the dial and the song on the card; a tap on a printed station name sends the red pointer gliding there. Every station stays printed on the glass, the playing one struck forward and lit, the others printed and quiet. The world has two illuminations, same token names, other values: **Day** (a pale plaster wall, the radio lit by the room) and **Night** (a dark room where wood, cloth and paper fall into shadow and only the dial lamp, the magic eye and the paper glow carry light). Night follows `prefers-color-scheme: dark` unless the user pins `data-illumination`.
+The look is drawn, not modelled. Surfaces are flat paper; edges are ink lines; depth comes from contour weight and from a single drawn key edge, never from blur. One ember orange marks the thing to do now. The cassette is the only illustrated object and it is the same smoked shell with a paper label by day and night; only the room around it relights.
 
-Confirmed rejections (owner, 2026-09-27): app cards, streaming-app chrome, a numbers cockpit, anything playful or cold; the previous car head-unit world (black VFD glass, machined keys, dot-matrix type); a script badge on a screwed plate; a radio silhouette that merely follows the viewport (a tall wooden phone case, a flat pinboard panel).
+The metaphor carries facts and never decorates: the reels show the share of the round already heard (left reel heard, right reel still to come, area-proportional), the spine counter shows songs heard, the label carries the station name in hand-writing. Everything drawn is also printed as text nearby, and the cassette SVG is hidden from assistive tech for that reason. The visual source is a home-made mixtape as an object; the system never names the owner's reference film or uses its title, logo, marks or imagery. The 1.3 brass tape deck and the walkman of PR #42 (a device built around the cassette) are discarded anti-references.
 
 **Key Characteristics:**
-- One object: the front is a single walnut body; dial, eye, window, knobs and keys are seated in it, never floating tiles.
-- A maker's emblem, not a sign: cast brass lower-case Jost letters on the cloth, the trim bars level with the hyphen.
-- Real material: walnut and cloth are sourced CC0 rasters; paper grain, brushed brass, plaster and hardboard are small inline SVG noise filters.
-- Print, not UI: dial lettering is condensed caps printed on glass; paper pages are set like a printed running order, and their actions are printed too.
-- One signal red for "this is the one": the pointer, the lit station, pilot lamps, the latched key's legend, the chosen mark on a printed scale.
-- One living light: the green magic eye.
+- Card stock ground, paper panels, 2px ink contours around every card, list, key, sheet and case spine.
+- One ember (#ff5b1f day, #ff6a2b night) for the key that acts now and for section squares.
+- Pill = action, rounded rectangle = object, square = state.
+- Archivo wide and heavy for display and UI, JetBrains Mono for every number and caption, Permanent Marker only where a mixtape is hand-written.
+- State is always a shape plus a word (filled, hollow, dashed, dotted, "!"), never colour alone.
+- Hell, Dunkel or Automatisch only: one system re-lit, no design picker.
 
 ## Colors
 
-A warm, lamp-lit palette of walnut, brass, cream glass, ivory, bakelite and paper, with a single signal red and a single phosphor green.
+A warm off-white paper world in black ink, with one hot ember and a small set of state hues that never stand alone.
 
 ### Primary
-- **Dial Signal Red** (`lit`): the pointer needle, the lit and held station name, its number box and frequency, the station's scale mark, the round mark on the card's scale. Reserved for "the one that plays".
-- **Deep Signal Red** (`lit-deep`, `lit-ink`): red set as ink: the latched piano key's legend, lit wave-band lamps' text, the chosen tick on the printed mix scale, danger actions and error notes on paper. On the back panel it becomes `board-lit` (a pale coral) to hold contrast on hardboard.
+- **Ember** (`--tape`, ember / ember-night): the key that acts now ("Fortsetzen", "Wiedergabe starten"), the filled square before each section heading, the running lamp in the spine, text selection, the caret, the underline of text actions and the filled icon of a held key. Ink sits on ember (ember-ink), never white. Ember-hover lightens the key on hover; ember-soft fills the start key while a command is pending.
+- **Ember Text** (`--tape-text`): ember dark enough for paper (4.5:1 and up); used for the dashed "Eingelegt · noch nicht gestartet" tag outline and any ember line that must read on paper.
 
 ### Secondary
-- **Lacquered Brass** (`brass-hi`, `brass`, `brass-lo`): the trim line inlaid round the desktop front, the rings round the cloth, dial bezel, eye escutcheon and window, knob rings, the magic-eye bezel, the brass borders of the status strip and the rating slip. Always a gradient of the three stops or a ring over a dark ground, never a flat panel.
-- **Cast Brass** (`emblem-face-hi`, `emblem-face-lo`): the emblem only. Its face is one even casting, `color-mix(in oklab, emblem-face-hi 45%, emblem-face-lo)`, shared by the letters and both trim bars; the chamfer and the shadow carry the metal, not a gradient.
-- **Key Brass** (`key-brass`, `key-brass-ink`): the back panel's riveted type plate and the toggle lever's nut.
-
-### Tertiary
-- **Magic Eye Green** (`eye`, `eye-lo`, `eye-hi`): only the EM-tube fan. It is the radio's one living light; it opens when playing, closes while tuning, dims when off.
+- **Pen Blue** (`--pen`): ballpoint blue for song titles in lists (Als Nächstes, Verlauf). It marks "this is a song", nothing else.
 
 ### Neutral
-- **Plaster Wall** (`wall`, `wall-2`, `wall-ink`): the room behind the radio; the page background under a plaster-noise texture.
-- **Walnut** (`walnut`, `walnut-deep`): the front and the sideboard under the walnut raster; `walnut-deep` is the plinth. `wood-ink` and `wood-ink-2` are the pale legends printed on wood (knob names, detents).
-- **Speaker Cloth Gold** (`cloth`): the base under the cloth raster, a veil and a sparse gold thread.
-- **Backlit Dial Glass** (`glass-hi` → `glass` → `glass-lo` → `glass-edge`): a radial lamp falloff, brightest at the centre; `halo` is the soft glow behind printed dial letters and the clear patch under each count. `print` and `print-2` are the brown-black dial inks.
-- **Ivory** (`ivory-hi`, `ivory`, `ivory-lo`, `ivory-front`, `ivory-lip`): the four play keys' faces, front lips and pressed faces; `engrave` is the cut legend.
-- **Bakelite** (`bakelite-hi`, `bakelite`, `bakelite-lo`, `bakelite-ink`): knob caps, the desktop feet, and the MENÜ and VERLAUF keys with pale filled legends. **Key Slot** (`slot`): the dark slot all keys sit in.
-- **Programmheft Paper** (`paper`, `paper-2`, `card`, `field`): program sheets, slips, form fields. Inks `ink`, `ink-2`, `ink-3`; hairlines `rule`, `rule-strong`.
-- **Window Paper** (`window-paper`, `window-ink`, `window-ink-2`, `window-lit`): the program card seen through the cabinet's window. By day it equals `card`; by night it falls into the room's dark (about L* 60) and its inks are raised to hold AA contrast on it.
-- **Hardboard** (`board`, `board-2`, `board-ink`, `board-field`): the back panel (menu). A page switches to it by re-pointing the paper ink and rule tokens, so every sheet component works on it unchanged.
-- **Focus** (`focus-on-light` blue, `focus-on-dark` pale gold): the only non-period colours, used solely for the 3px focus outline. Each surface sets `--focus` for its own ground (dial, ivory keys and paper: blue; cabinet, bakelite keys and back panel: gold).
+- **Card Stock** (`--ground`): the page ground and the cassette bay behind the tape.
+- **Paper** (`--paper`): J-card front, lists, panels, sheets, keys, tab bar.
+- **Sunk** (`--sunk`): hover and pressed fill of keys, spines and tab icons; selected shelf case.
+- **Ink** (`--ink`): text, the J-card spine band, held keys, the current tab pill. **Ink Soft** and **Ink Quiet** (`--ink-2`, `--ink-3`): secondary text and the disabled-key label.
+- **Contour** (`--line`): every 2px drawn edge. Equal to ink by day, a slightly softer light line (contour-night) by night.
+- **Rule** and **Rule Strong** (`--rule`, `--rule-strong`): 1px row hairlines and panel borders; dashed fold lines, the remaining-time track and estimate outlines.
+
+### State
+- **Confirmed Green** (`--ok`): fills the state square only when Spotify confirmed playback.
+- **Wait Amber** with **Wait Amber Soft** (`--warn`, `--warn-soft`): dashed warning notices.
+- **Error Red** with **Error Red Soft** (`--err`, `--err-soft`): the "!" square, error notices, destructive keys.
+- **Focus Blue** (`--focus`): the 3px focus outline everywhere except on the ink spine, where the outline turns ember.
+
+### The Mixtape Object
+- **Shell Smoke**, **Shell Rim**, **Shell Edge**: the smoked plastic cassette. Rim and edge brighten at night so the shell keeps its silhouette on the dark ground.
+- **Label Paper**, **Label Ink**, **Label Rule**: the paper label, the marker writing and the blank ruled lines.
+- **Reel Brown** and **Hub White**: the tape wound on each reel and the toothed hubs.
+- **Station Bands** (band-red, band-blue, band-green, band-orange, band-teal, band-violet; band-smoke for "Alles"): the stripe across the label top and the 10px colour strip on the case spine. Assigned per station by id; they tell tapes apart at a glance and always sit next to the hand-written name.
 
 ### Named Rules
-**The One Signal Rule.** Red means "the station that plays", "this key is down" or "this is the chosen position"; it never decorates. Pilot lamps (a red radial bulb), the pointer, the lit station, the latched legend and a chosen scale tick are its homes, plus error and danger text.
+**The Ember Means Act Now Rule.** Ember fills one key per state (the start or resume key) and marks the section squares and the running lamp. It is never a background for panels, never a second filled key on the same screen.
 
-**The Two Illuminations Rule.** Every colour exists for Day and Night under the same name. New surfaces use tokens, never literal hex, so that Night comes for free. Night darkens the wood (`wood-dim` 0.74) and cloth (`cloth-dim` 0.6), dims the window paper, and raises the dial glow (`spill`), the eye glow and a warm `paper-glow`.
+**The Green Means Spotify Said So Rule.** Confirmed green fills the state square only for confirmed playback. Every other good state is ink.
 
-**The Card-in-the-Dark Rule.** Paper seen inside the cabinet at night is lit only by the room: it drops to about L* 60 and carries its own inks (`window-ink`, `window-ink-2`, `window-lit`), each at least 4.5:1 on it. Paper outside the cabinet keeps the sheet's inks.
+**The One Illumination Rule.** Night is the same tokens re-lit through `data-illumination` (day / night) or the system preference under Automatisch. There is no second palette and no design picker.
 
 ## Typography
 
-**Body and Emblem Font:** Jost Variable (with Jost, Futura, Century Gothic, system-ui)
-**Dial / Label Font:** Barlow Condensed 500 and 600 (with Jost)
+**Display Font:** Archivo Variable (with Archivo, system-ui)
+**Body Font:** Archivo Variable at width 100
+**Label/Mono Font:** JetBrains Mono Variable (with ui-monospace)
+**Hand-writing:** Permanent Marker (with Archivo Variable, cursive)
 
-Both are self-hosted through @fontsource (`@fontsource-variable/jost` wght, `@fontsource/barlow-condensed` latin 500/600). There is no third face.
-
-**Character:** A period geometric sans for the maker's emblem and everything printed on paper, a narrow condensed face for everything printed on glass, ivory, bakelite or brass. It reads like a 1950s radio and its program booklet.
+**Character:** A wide, heavy grotesque (width axis 110-118 for display) that reads like a printed J-card, paired with a mono that makes every number and caption read as data. Marker hand-writing appears only where a person would have written on the tape.
 
 ### Hierarchy
-- **Emblem** (Jost 560, clamp(28px, 8.8vw, 40px) on a phone, clamp(40px, 3.9vw, 56px) from 980px, 1.2, 0.05em): only the maker's emblem on the cloth, "true-shuffle" in lower case, cast brass.
-- **Dial title** (Barlow Condensed 600, 25px, 1.1, 0.05em, uppercase): words on the dial (sign-in, switching on, Suchlauf, faults).
-- **Dial station** (Barlow Condensed 500, 18px, 1.06, 0.05em, uppercase; 17px 0.025em on the desktop band; 16px under 360px): station names printed on the glass; lit and selected go to 600. Frequency-style count 13px, number box 12px.
-- **Dial station, dense** (Barlow Condensed 500, 13px, 1.05, 0.01em, uppercase): the desktop dial past two rows; the count 11px on its own line under the name; band legends 11px.
-- **Display** (Jost 600, clamp(28px, 8.4vw, 36px), 1.06, -0.01em): program-sheet masthead titles. On the back panel's plate: 26px, 0.02em.
-- **Headline** (Jost 650, 18px, 1.3): run-in section heads, set inline with their text followed by ". ".
-- **Title** (Jost 600, 17.5px, 1.2): song title on the program card, two lines max.
-- **Action, primary** (Jost 700, 17.5px, -0.005em): the main action printed on paper. **Action** (Jost 500, 15.5px, underlined): every other printed action; back and small 14.5px.
-- **Body** (Jost 400, 16px, 1.45); **Lede** (15.5px, 1.6, max 62ch); **Hint** (13.5px, 1.5).
-- **Label** (Barlow Condensed 600, 14.5px, 0.08em, uppercase): printed legends on paper; the mix scale's positions (500, 0.06em). Piano and bakelite key legends 11.5px, 0.04em (13px, 0.08em from 980px; 10.5px under 380px); terminal legends 16px.
-- **Label small** (Barlow Condensed 600, 12px, 0.18em, uppercase): knob names (KLANG, SENDERWAHL), band legends, wave-band lamps, detents.
+- **Display** (800, clamp(2rem, 9vw, 3rem), 1.02, width 112): page titles ("Deine Kassetten", "Mehr") and the welcome masthead.
+- **Headline** (800, clamp(1.25rem, 5.4vw, 1.625rem), 1.08, width 110): the current song title on the J-card. Sheet titles use the same weight at clamp(1.25rem, 6vw, 1.5rem).
+- **Title** (800, 1.1875rem, 1.1, width 115): the label of the ember start key.
+- **Body** (400, 1.0625rem, 1.5): running text, the state sentence (1rem / 1.4), artist line (1.0625rem, ink soft).
+- **Label** (650-750, 0.8125rem): side-key labels, tab labels (650, 800 when current), tags (700). Keys at 48px use 700 at body size.
+- **Caption Mono** (750, 0.9375rem, +0.04em, sentence case): section headings on their drawn rule, so the brand name inside a heading stays lower case. The state word is the one uppercase caption ("PAUSIERT", 800, +0.1em).
+- **Data** (JetBrains Mono, tabular and slashed-zero numerals): spine counter (800, 1.125rem, +0.06em), spine caption (600, 0.75rem, uppercase), progress times (600, 0.8125rem), queue numbers, volume value, case-spine counts.
+- **Hand-writing** (Permanent Marker 400, 1.25rem on case spines, 1.0625rem on shelf picks): cassette labels, case spines, cassette names on the shelf.
 
 ### Named Rules
-**The Name Rule.** The name is always "true-shuffle", lower case with a hyphen, never "True Shuffle" and never set in capitals. It must never sit inside an uppercase-transformed element (dial lettering, key legends, terminal legends, tags). On the cloth it is the cast Jost emblem; nowhere is it set in a script.
+**The Numbers Are Data Rule.** Every count, time, step and volume is set in JetBrains Mono with tabular, slashed-zero numerals.
 
-**The Printed-Where-It-Lives Rule.** Condensed uppercase belongs to glass, ivory, bakelite, brass and printed legends; running text and actions on paper are Jost in sentence case. Don't set paragraphs or paper actions in Barlow Condensed, or legends in Jost.
+**The Marker Is For Labels Rule.** Permanent Marker writes cassette labels, case spines and shelf names. Never body text, keys, headings or any number someone must read precisely.
+
+**The Lower-Case Name Rule.** The brand is always written "true-shuffle", lower case with a hyphen, in every heading, label and asset. No uppercase transform may ever reach it: a caption-mono heading or other uppercase caption that would contain the name must be reworded or set without the transform.
 
 ## Layout
 
-**Phone (to 979px): the face in close-up.** A screen that holds the radio drops the shell's padding: the walnut runs to the screen's edges, safe-area aware, with no outline, radius or wall beside it. The face is a column: cloth, dial, window (program card), extra, keyboard with the knobs at its lower corners, then the plinth (24px plus the safe-area inset). Body padding 14px 12px 18px, gap 12px; every part except the cloth is centred at a maximum of 680px, the cloth runs full width. A face that fills the screen (`cabinet--fill`, 100svh) gives its spare height to the cloth, up to 46svh. The phone dial is a vertical scale down the right edge with the string and pointer on it; the magic eye looks out through the glass at the head of that scale, and the first station begins below it; station rows are at least 44px tall. Pages after the face keep their own margins (10px, max 528px, centred from 560px). Other pages use the `shell`: max 560px, 10px side padding (16px from 420px), gap 20px.
+Phone first, one column, 16px gutter both on the page and inside the J-card. A fixed four-target tab bar (Jetzt, Kassetten, Verlauf, Mehr) sits at the bottom with a 2px top contour and safe-area padding. Rhythm: 8-10px inside key groups, 12-14px between song, place, state and keys on the J-card, 32px between sections.
 
-**Desktop (from 980px): the table radio on a sideboard.** The front is landscape (aspect 1.62 when it fills), padding 26px 20px 22px, gap 16px, a container for its own queries. Cloth across the full width with the emblem centred; one dial strip under it with the eye's escutcheon (72px) at its end cap, the row reaching 8px into the margins; along the bottom the Klang knob, the keyboard (max 600px, 540px when flanked) and the Senderwahl knob, in one row from a 710px front, knobs under the keyboard's corners below that. A narrow front (up to 700px) lets the cloth shrink to 88px; a dense dial takes it to 76px. Under the plinth two feet stand on the sideboard, a 38px walnut piece running from the browser's left edge to the sheet column (or across the whole window when the sheet lies below).
-- **980–1199px:** the radio at most 940px wide, centred; the program card and the sheet stacked below it at max 640px, gap 36px.
-- **From 1200px:** a grid of `minmax(0, 940px)` and a side column of 320px (400px from 1400px); the radio is sticky at 24px while the side column scrolls. The program card leaves the cabinet and heads the side column above the sheet.
-- Sign-in, switching on and faults show the radio alone at max 860px.
+The first phone viewport on Jetzt (390x844 and 320x640) holds the spine, the tape, the song, the saved place, the state and the start key above the tab bar; at 390 the three side keys also fit. On short screens (max-height 720px below 960px wide) the tape shrinks first (to 150px wide), then covers drop to 40px and spacing tightens, so state and key stay in view. Below 360px wide the spine caption is hidden and case spines and keys tighten.
 
-**The desktop dial.** Stations in bands under printed band legends (40px), as many columns as the glass holds (min column 100px, up to 8, bands evened out so twelve read as two of six). Past two rows it prints dense: min column 84px, up to 8 columns on a glass of 760px or more (6 below), rows about 34px, 44px on a touch screen (`pointer: coarse`).
-
-**Program sheets:** padding 18px 18px 30px, sections 26px apart, section inner gap 10px, stacks 12px. Rows are 56px minimum; terminals 58px; action lines 52–58px; every tap target is at least 44px.
+From 960px the shell becomes two columns: a 232px left rail holding the brand and the tab bar (now a bordered paper panel with pill items), and the main area. On Jetzt the J-card is a sticky left column (340-460px, top 24px) and Als Nächstes, the promise and the shelf flow on the right. The cassette grows to 340px in the bay.
 
 ## Elevation & Depth
 
-Depth is physical and lit from above: highlights on top edges (inset white or cream 1px lines), shade under lips and in slots (inset dark shadows), and cast shadows only where a thing stands on something. On the phone the face is the screen and casts nothing; on the desktop the radio stands on the sideboard, the feet cast onto its top face and the sideboard casts onto the wall. Nothing floats on a neutral drop shadow; every shadow belongs to a material (lacquer, cast brass, brass edge, key lip, slot, paper lying on a surface). Night deepens `cast` and dims wood via `wood-dim`.
+Flat by default. Depth is drawn: 2px ink contours separate surfaces, a 3px contour (or a 2px outer ring) marks the selected case, and dashed lines mark folds. There are no gradients, no glow and no blur lift on resting surfaces.
 
 ### Shadow Vocabulary
-- **Lacquered front** (`inset 0 2px 1px rgba(255,238,208,.6), inset 0 14px 18px -12px rgba(255,230,190,.34), inset 0 -8px 12px rgba(0,0,0,.42), 0 2px 2px rgba(0,0,0,.35)`): the desktop front; a 1px brass trim line at 60% opacity is inlaid 7px inside it.
-- **Sideboard** (`0 1px 0 rgba(0,0,0,.35), 0 20px 30px -18px var(--cast)`): the furniture the radio stands on; the feet cast `0 3px 3px -1px rgba(0,0,0,.6)` onto it.
-- **Cast emblem** (`drop-shadow(0 -1px 0 var(--emblem-edge)) drop-shadow(0 1px 0 var(--emblem-side)) drop-shadow(1px 2.5px 1px var(--emblem-cast))`): a lit top chamfer, a dark side and a crisp shadow on the weave, on letters and trim bars alike.
-- **Brass ring** (`0 0 0 2px var(--brass), 0 0 0 3px rgba(30,16,4,.55–.6)`): cloth, dial bezel and the eye's escutcheon.
-- **Slot** (`inset 0 4px 8px rgba(0,0,0,.9)` over a `#050201 → slot → #24160c` gradient): the keyboard, with a 10px shade from its upper lip.
-- **Key joint** (inset 1px lit left edge, shaded right edge); **key pressed** (`inset 0 5px 7px rgba(30,18,4,.55)` plus a 7px sink; bakelite `rgba(0,0,0,.7)`).
-- **Window paper** (`inset 0 4px 9px rgba(40,20,5,.42)`): the card seen through the brass window.
-- **Sheet on a surface** (`0 1px 1px rgba(30,20,5,.2), 0 14px 30px -16px rgba(30,20,5,.55)`); the desktop side sheet adds a second page edge.
-- **Glow** (`0 0 38px var(--spill)` dial, `0 0 22px var(--eye-glow)` eye, `0 0 7px rgba(230,70,40,.6)` pilot lamp): light, not elevation; zero or faint by day, visible by night.
+- **Key edge** (`box-shadow: 0 3px 0 var(--line)`): only under the ember start key, as the drawn bottom edge it travels onto. Pressed, and held while a command is pending, the key drops 3px and the edge goes to 0.
+- **Selected ring** (`box-shadow: 0 0 0 2px var(--line)`): the inserted case on the shelf and the selected tape pick; a contour, not a shadow.
+- **Floating layer** (`box-shadow: 0 20px 60px rgb(0 0 0 / 0.35)`): sheets (dialogs) only, because they float over the page.
 
 ### Named Rules
-**The Lit-From-Above Rule.** Every raised part has a light top edge and a shaded foot; every recessed part has its shadow at the top. If a shadow does not name a material and a light source, it does not belong.
+**The One Key Edge Rule.** The start key is the only element with a drawn bottom edge, and the edge exists to show travel: up = ready, down = pressed or pending. Side keys, spines and tabs press 1px into a sunk fill instead.
 
-**The Stands-On-Something Rule.** A cast shadow needs a surface to fall on: the emblem on the cloth, the feet on the sideboard, the sideboard on the wall, a sheet on the desk. The phone face, being the screen, casts nothing.
+**The Contour Not Shadow Rule.** A resting card, list, panel or case is separated by its 2px contour on card stock, never by a soft shadow.
 
 ## Shapes
 
-Soft period forms. The desktop front has broad rounded shoulders and a nearly square foot (76px 76px 14px 14px / 60px 60px 12px 12px); the cloth follows it (56px 56px 6px 6px / 42px 42px 6px 6px), a plain 10px on the phone. The dial bezel is 14px with 9px glass; the eye's escutcheon is a 12px square; the brass window 8px with 3px paper. The plinth is a straight moulding (rounded 6px/5px at its foot on the desktop), the feet 58 × 15px with rounded toes. Paper is nearly square (2px), keys are 2px with square feet where they meet the slot (2px 2px 0 0). The emblem's trim bars are as thick as the hyphen's stroke (0.11em, 1px radius), set on its line. Everything round is truly round: knobs, eye, screws, pilot lamps, detent dots (50%). Screws are small radial-gradient brass heads with a rotated slot, each at a different angle; they hold the window and the back panel, never the emblem.
+Shape carries role. Pills (999px) are actions: keys, the spine's "Kassette wechseln", tags, segmented choices, device and volume controls, tab icons. Rounded rectangles are objects: the J-card and sheets (18px), side-key tiles (16px), shelf cases and the empty bay (12px), lists, panels, notices and case spines (10px), covers (8px). Squares (2px corners) are state: the spine lamp, the state square, section squares.
+
+Line form is vocabulary. Solid 2px = drawn edge. Dashed = the J-card fold below the bay, a disabled key, a waiting state, a pending start key, a warning notice, the remaining part of the progress track (6px dash, 5px gap). Dotted = estimate (state square and notice outline; estimated progress fills in 2px strokes). 1px hairlines divide list rows; 1.5px outlines tags and the guest chip.
+
+The cassette is an SVG drawing (320x200 viewBox): smoked shell with 12px corners, rim, four screws, a paper label with a station-band stripe, ruled lines and a boxed side "A", a window with two reels and toothed hubs, a trapezoid foot with two holes and a pad. Its label name is fitted to the label width.
 
 ## Components
 
-### Maker's emblem (signature)
-"true-shuffle" in cast brass on the cloth: Jost 560 lower case, one even face (`color-mix(in oklab, emblem-face-hi 45%, emblem-face-lo)`), the cast-emblem chamfer and shadow. Two brass trim bars of the same casting cross the cloth either side, flexing to fill it, level with the hyphen so the hyphen reads as a piece of the bar, with a 0.4em gap at the letters (0.42em on desktop). No plate, no screws, no gradient text. Its focus ring carries a 4px dark band inside it so it reads on the weave.
+### Buttons (keys)
+Drawn pill keys with a heavy label.
+- **Shape:** pill (999px), 2px contour, 48px minimum height, 0 20px padding.
+- **Default:** paper face, ink label 700. Hover and press fill sunk; press moves 1px down.
+- **Start key:** ember face, ink label in Title type, 60px high (56px on short screens), play or pause icon 26px, the one key edge. While a command runs it stays down, dashed, on ember-soft.
+- **Held (aria-pressed):** ink face, paper label.
+- **Danger:** paper face, error-red label and contour.
+- **Disabled:** dashed contour, transparent face, ink-quiet label; opacity stays 1 so the label stays readable.
+- **Text action:** ink text with a 2px ember underline.
+- **Focus:** 3px focus-blue outline, 3px offset.
 
-### Piano keys and bakelite keys (the cabinet keyboard)
-One continuous dark slot: MENÜ and VERLAUF either side (`minmax(46px, .6fr)` each), the four play keys between (`4fr`).
-- **Ivory play keys:** 2px 2px 0 0, min height 60px, legend cut just above an 8px front lip; ivory gradient face, `ivory-front`/`ivory-lip` lip, `engrave` legend with a shaded top edge and a lit lower edge.
-- **Bakelite keys** (MENÜ, VERLAUF): shorter (50px) dark bakelite, aligned to the slot's foot, pale `bakelite-ink` legends cut the same way; gold focus.
-- **Hover / Focus:** brightness 1.04; focus outline inset -6px.
-- **Pressed / Latched:** sinks 7px, lip disappears below the slot edge, the slot's shadow falls on its face; a latched key (pause) stays down and its legend turns red (`lit-key`). The pause key is a latching toggle named by its engraving.
-- **Power key:** larger (64px) with a red pilot lamp beside a 16px legend.
+### Side keys (Weiter, Favorit, Nie wieder)
+Three equal tiles in a row (8px gap), 56px high, 16px corners, 2px contour, icon 22px above a 0.8125rem label. Held on (Favorit, Nie wieder): the tile turns ink and the icon fills ember.
 
-### Printed actions (paper)
-Paper carries no keys; keys belong to the cabinet. On program sheets, the side card, the back panel and the rating slip every action is printed in the sheet's own type:
-- **Primary:** Jost 700 17.5px in `ink`, no underline (a 2px underline on hover). Full width on a line of its own, ruled above and below in `rule-strong`, 52px.
-- **Secondary:** Jost 500 15.5px in `ink-2`, underlined in `rule-strong` 4px below; hover inks it and the underline.
-- **Danger:** `lit-ink`, underline in the same red.
-- **Chosen** (rating slip): bold `lit-ink` after a 16px printed tick.
-- **Station line** (`acts`): the primary action on the left, a secondary reference on the right, on one 58px line ruled above and below. **Lone line** (`act`): Jost 600 16px across the sheet between rules, `row-hover` on hover.
-- Every target at least 44 × 44px; no leaders, no fills, no pilot lamp beside an action (lamps on paper belong only to detent selectors, marking a set position).
+### J-card (signature)
+The Jetzt surface. Paper card, 2px contour, 18px corners, clipped. Top to bottom:
+- **Spine:** an ink band (light band at night, because it is drawn in ink) with the lamp square, the mono counter "000" and caption "VON 400 GEHÖRT", and the "Kassette wechseln" pill in a paper contour on the right (focus outline turns ember here). A dashed paper chip marks guest mode.
+- **Bay:** card-stock well holding the cassette (250px; 340px on desktop; 150px on short screens), closed by a 2px dashed fold line. Empty: a dashed 12px frame "Leg eine Kassette ein". Inserted but not started: a dashed ember-text pill in mono capitals "Eingelegt · noch nicht gestartet".
+- **Front:** 48px cover in a 2px contour, song title (Headline), artist, tags; the progress track; the state square and word with one sentence; the start key; the three side keys; volume and device.
 
-### The dial (signature)
-A brass-ringed dark bezel holding the backlit glass with a bright top edge and a diagonal reflection band; one strip. Stations are rows of number box (phone only), condensed uppercase name and a small frequency-style count. States: waiting (`print-2`), selected with the knob (600), lit (red, scale 1.05, red glow), held in pause (red, not glowing). Hover underlines the name. Along the foot of the glass a row of wave-band lamps (7px dots, lit red when on).
-- **Phone:** a vertical scale down the right with the string; each station printed over its own short line of scale.
-- **Desktop:** bands under printed legends, each station centred over a 2px scale mark (red for the lit one), its count on a clear patch of `halo` glass so the pointer never runs through it. **Dense** past two rows: 13px names, the count on its own line under the name, up to 8 columns.
-- **Pointer:** a red needle with a dark rider on a thin string, gliding to the lit station over 1150ms with `--ease-string` (`cubic-bezier(0.34, 1.26, 0.5, 1)`), a slight string overshoot. On the desktop it is a fine line behind the print, strong only where it meets the lit station's scale. While switching on (Suchlauf) it sweeps the scale, 3.4s ease-in-out alternate.
+### Cassette (signature)
+Decorative SVG, `aria-hidden`. Reels are area-proportional to the heard share (radius 15-33). Motion: hubs turn every 2.4s while playing and every 7s while waiting; on insert the tape drops into the bay once (620ms, 760ms after a swap) with the shared ease-out. All motion stops under reduced motion.
 
-### Magic eye
-A 52px brass-ringed lens with two green half-disc fans. States: open (playing), weak, tuned, tuning (closes and reopens during a pointer glide), off. Transitions 900ms `--ease`. Seated in the dial: on the phone at 0.7 scale in a round window through the glass at the head of the scale, ringed dark then brass; on the desktop full size in its own square escutcheon at the dial's end cap, dark bezel ringed in the same brass line.
+### Case spines (Kassette wechseln)
+A sheet of cases, one per row, seen from the spine: 68px high, 10px corners, 2px contour, a 10px station-band strip on the left, the station name in marker, the mono count "x von y gehört", and a pill on the right ("Einlegen" or "Im Fach"). The case in the bay gets a 3px contour and an ink-filled "Im Fach" pill. Choosing closes the sheet, the tape drops into the bay and the start key gets focus.
 
-### Knobs and detents
-Bakelite caps (66px, 60px under 380px) in a brass conic ring with an inlaid ivory pointer line and printed ticks round them; names in label small, `wood-ink` on wood, `ink` on paper. Klang has three detents printed round it (Entdecker, Ausgewogen, Vertraut), each a 44px target with a dot that lights red when chosen. Knobs turn by drag.
+### State line and progress
+- **State:** a 14px square plus the state word in caption-mono capitals and a plain sentence. Filled green = confirmed; hollow = held/paused; dashed = waiting; dotted = estimate; red square with "!" (18px) = failed. The spine lamp follows the same grammar in ember (filled = running, hollow = held, dashed = waiting).
+- **Progress:** an 8px track; the heard part is solid ink, the rest a dashed rule-strong line; mono times below ("1:37 gespeichert", "3:40").
 
-### Mix scale (paper)
-Where no knob belongs, the station sheet prints Klang as the knob's three detents: a radiogroup of three equal positions on a strip of printed scale under a `rule-strong` line, each 56px tall, labels in condensed uppercase `ink-2`. The chosen one is bold `ink` with a 3 × 14px red tick; the others carry a 1 × 8px hairline. A position is marked only when the mix stands exactly on that detent; a mix turned between detents on the radio marks none, and the Mischung readout above prints the true mix. Choosing a position snaps the mix to that detent's value.
+### Chips (tags)
+Pills with a 1.5px rule-strong outline and ink-soft 700 label at 0.8125rem: song origin ("Aus der Kassette"). Recommendation is ink-filled; favourite takes an ember outline. Record facts ("noch nicht gezählt, kein Verlauf importiert") are plain quiet text without an outline.
 
-### Program card
-Behind the brass window (8px padding, four screws) on the phone: paper texture on `window-paper`, cover art 64px (2px radius, fades in 420ms), song in title style, artist, reason, and the round as a printed tick scale with a red 3px mark. On the desktop it leaves the cabinet and heads the side column: the window's brass and screws drop away, it is printed on the sheet's own paper and inks, closed by a 3px double rule onto the sheet below (a free card of its own above the back panel).
+### Section headings
+Caption-mono capitals with a 12px ember square in a 2px contour before the text, on a 2px ink rule.
 
-### Program sheets and back panel
-- **Sheet:** paper gradient with grain and a double-rule masthead (3px double `rule-strong`), title in display style.
-- **Back panel:** hardboard texture, a row of vent holes, four corner screws, and a riveted key-brass type plate as the masthead. It re-points ink and rule tokens so every sheet component renders on it.
-- **Lists:** a printed running order: rows ruled with `rule`, framed by `rule-strong`, numbers in a ruled column; reasons as small condensed uppercase marks with a ring bullet, favourites and discoveries in `lit-ink`. Tables (`ledger`) follow the same ruling. A disclosure (`Erweitert`) is a ruled line with a drawn triangle.
-- **Terminals (menu entries):** a 16px brass screw head, a condensed uppercase legend, a Jost sub-line, a line under it.
+### Lists and panels
+Lists: paper, 2px ink contour, 10px corners, 1px hairlines between rows, song titles in pen blue, mono queue numbers. Panels and notices: paper, 2px rule-colour contour, 10px corners; warning = dashed amber on amber-soft; error = solid red on red-soft; estimate = dotted rule-strong.
 
-### Inputs and switches
-- **Field:** `field` fill, 1.5px `rule-strong` border with a 2.5px `ink-2` underline, 3px 3px 1px 1px, min height 48px, 16px text; caret in `lit-ink`.
-- **Checks and radios:** a printed box on the sheet, ticked in ink with an SVG tick mask.
-- **Toggle lever:** a bakelite bat on a brass nut thrown from -34deg (Aus) to 34deg (An), legends either side, the active one bold.
-- **Selectors:** positions with a pilot lamp over each; the chosen lamp lit red.
+### Navigation
+Bottom tab bar on paper with a 2px top contour; each target is a 22px icon in a pill and a 0.8125rem label. Current: the icon pill fills ink with a paper icon and the label goes 800 (shape plus weight, not colour). From 960px the bar is a 2px-contoured paper panel with 18px corners in the left rail; items become full pills and the current one fills ink.
 
-### Status strip and rating slip
-- **Strip:** a fixed message at the foot in dial glass with a 3px brass gradient border, 10px radius; slides up 12px and fades in over 220ms. Hidden on the desktop split.
-- **Slip:** a paper dialog (max 440px) with a 3px brass border (7px radius), dimmed backdrop `rgba(20,12,4,.55)`, its choices as printed actions.
-
-### Icons and rasters
-- **Icons:** Lucide line icons via `lucide-preact` (ThumbsUp/ThumbsDown, Disc3, Music2, Speaker, Minus, Plus), 20px at 1.9 stroke by default; small marks (ticks, scale, holes, disclosure triangle) are inline SVG data URIs, masks or CSS borders. No emoji or Unicode glyphs as icons.
-- **Rasters:** each carries its origin, licence and processing in a `.json` beside it (`src/client/public/tex/*.webp.json`).
-  - `/tex/walnut.webp`: Poly Haven "Smoked Walnut Veneer" (polyhaven.com/a/smoked_walnut_veneer), diffuse 2k JPG, CC0 1.0. Scaled 2048 to 1600px, graded as lacquered walnut in Chromium canvas (contrast 1.15, sepia 0.2, brightness 0.85, multiply #94552b), WebP q0.80.
-  - `/tex/cloth.webp`: Poly Haven "Hessian 380" (polyhaven.com/a/hessian_380), diffuse 2k JPG, CC0 1.0. 900 × 900px crop from (1100, 1100), graded golden in Chromium canvas (brightness 1.3, saturate 0.9, contrast 1.18, hue-rotate 5deg, multiply #ecd596), WebP q0.80.
-  - Any new shipping raster must carry the same provenance file.
+### Inputs and choices
+Device select and volume keys are 2px-contoured pills on paper; focus-within draws the 3px focus outline. Segmented choices are a contoured pill row; the chosen option is an ink-filled pill at 800. Caret is ember; native accents are ink.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** build every control on the radio as a physical part of it: an ivory or bakelite key in the slot, a bakelite knob in a brass ring, a lever, a printed station on the glass, a screw terminal on the back panel.
-- **Do** print actions on paper in the sheet's type: the primary one bold, the others underlined, danger in red ink, each at least 44px.
-- **Do** keep every station printed on the dial at all times; mark the playing one by striking it forward and lighting it red, not by hiding the others.
-- **Do** let the silhouette answer the screen: the face edge to edge ending in its plinth on a phone; the landscape table radio with shoulders, plinth, feet and sideboard from 980px.
-- **Do** use tokens for every colour so Day and Night both work; set `--focus` for the surface's ground.
-- **Do** set lists and settings as a printed Programmheft: rules, run-in heads, condensed legends.
-- **Do** keep tap targets at least 44px.
-- **Do** keep `--ease-string` (`cubic-bezier(0.34, 1.26, 0.5, 1)`) on the dial pointer's glide: it is the one sanctioned exception to the no-bounce rule (recorded in `.impeccable/config.json` `detector.ignoreValues`), and reduced motion reduces it to 1ms.
-- **Do** give every shipping raster a provenance `.json` beside it (origin, licence, processing).
+- **Do** draw every card, list, key, sheet and case spine with a 2px contour (`--line`) on paper.
+- **Do** give each state exactly one ember key, and keep the song, the place and the state directly above it.
+- **Do** carry state as square plus word: filled, hollow, dashed, dotted or "!", with a sentence. The owner has protanomaly; colour is never the only carrier.
+- **Do** make the metaphor carry facts: reels = heard share of the round, counter = songs heard, label = station name, and print each fact as text nearby.
+- **Do** set every number in JetBrains Mono with tabular, slashed-zero numerals.
+- **Do** write "true-shuffle" in lower case with a hyphen everywhere, and keep the interface German.
+- **Do** keep pills for actions, rounded rectangles for objects and squares for state.
+- **Do** keep the tape shrinking first on short screens so state and start key stay in the first viewport.
 
 ### Don't:
-- **Don't** write the name as "True Shuffle" or set it in capitals, or place it inside an uppercase-transformed element.
-- **Don't** mount the emblem on a plate, fix it with screws or set it in a script face; it is cast Jost letters on the cloth.
-- **Don't** put keys, key slots or dotted leaders on paper, or mark a paper action with a pilot lamp.
-- **Don't** use overshoot or bounce easing anywhere except the dial pointer; everything else moves on `--ease` (`cubic-bezier(0.16, 1, 0.3, 1)`) at 120ms or 220ms, the eye at 900ms.
-- **Don't** bring back the car head-unit world: black VFD glass, machined silver keys, dot-matrix display type.
-- **Don't** use app cards, floating tiles, streaming-app chrome or a numbers cockpit; progress is a small printed scale with a red mark.
-- **Don't** introduce a second accent hue; red is the signal, green is only the magic eye, brass is metal.
-- **Don't** use flat brass panels; brass is a lit gradient or ring, and the emblem's one cast face is carried by its chamfer and shadow.
-- **Don't** add emoji, Unicode glyphs as icons, or generic drop shadows that name no material.
+- **Don't** name the reference film or use its title, logo, marks or imagery.
+- **Don't** build a device around the cassette (the 1.3 brass deck, the PR #42 walkman); the cassette sits in its J-card.
+- **Don't** offer a design picker or alternate looks; illumination is Hell, Dunkel or Automatisch only.
+- **Don't** use confirmed green for anything other than confirmed playback.
+- **Don't** put a second ember-filled key on a screen or use ember as a panel background.
+- **Don't** give resting cards, lists or panels soft drop shadows, or any element other than the start key a drawn bottom edge.
+- **Don't** set body text, keys, headings or precise numbers in Permanent Marker.
+- **Don't** let an uppercase transform reach the brand name, and don't capitalise "true-shuffle" anywhere.
+- **Don't** let a song tag claim more than was recorded.
