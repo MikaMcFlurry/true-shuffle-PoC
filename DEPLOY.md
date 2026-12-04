@@ -293,17 +293,20 @@ fortlaufenden Ereignis-ID. Ein frisch gemischter, nie gespielter Lauf hat nur
 Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
 „Ton bestätigt"; dieselbe Bedeutung wie im Verlauf der App.
 
-**Ablehnung durch die bestehende Logik:** Ist für dieselbe Browser-Identität
-schon ein anderer Lauf `active` (z. B. ein gerade neu gemischter), lehnt
-`runs.resume_run`/`runs.start` ab — genau wie beim Klick im Dashboard. Antwort
-`409 run_conflict`. Status und Gerät des Laufs bleiben bzw. werden wieder so,
-wie sie vorher waren. **Aber:** `runs.start` (unverändert wie auf `main`)
-verbucht vor der Prüfung eine Karte, die laut gespeicherter Beobachtung schon
-ausgespielt war (`_settle_satisfied_card`). Bei einem **pausierten** Lauf
-mit so einer Karte kann der Cursor deshalb auch bei `run_conflict` schon um
-diese eine, tatsächlich gehörte Karte weitergerückt sein (samt Eintrag im
-Verlauf). Bei einem gestoppten Lauf lehnt schon „Fortsetzen" ab, dort ändert
-sich nichts.
+**Vorbedingungen — geprüft, bevor irgendetwas geschrieben wird:** Schlüssel
+und Kontobindung, Laufauswahl, Geräteliste; dann unter der Lauf-Sperre
+(`runs.advance_lock`) der aktuelle Stand des Laufs:
+
+* `run_completed` — keine Karte mehr übrig, oder die letzte Karte ist laut
+  gespeicherter Beobachtung schon ausgespielt (dann würde `runs.start` den
+  Lauf beenden);
+* `run_conflict` — ein anderer Lauf derselben Browser-Identität belegt den
+  einen Wiedergabeplatz (`active`);
+* Gerät — `device_not_found`, `device_ambiguous` oder `no_active_device`
+  (siehe „Anfrage").
+
+Scheitert eine davon, bleibt der Lauf **unverändert** (Zeile, Verlauf,
+Cursor), und es geht kein Befehl an Spotify außer dem Lesen der Geräteliste.
 
 **Nicht behandelt (bewusst):** Seltene Randfälle mit **mehreren Sitzungen**
 derselben Person (mehrere Browser-Identitäten mit demselben Spotify-Konto,
@@ -327,8 +330,11 @@ Body (alles optional):
 
 `device_name` wird über `GET /me/player/devices` aufgelöst: erst exakt (ohne
 Groß/Klein), sonst ein **eindeutiger** Teiltreffer. Ohne Gerät gilt wie im
-Player das gespeicherte Gerät des Laufs (ein gestoppter Lauf hat keins mehr —
-dann spielt Spotify auf dem gerade aktiven Gerät).
+Player das gespeicherte Gerät des Laufs; ist es gerade nicht in der
+Geräteliste, kommt `404 device_not_found` (mit `available_devices`). Ein
+gestoppter Lauf hat kein Gerät mehr — dann wird das gerade **aktive**
+Spotify-Gerät genommen; ist keins aktiv, kommt `409 no_active_device`. Die
+Geräteliste wird deshalb bei jedem Aufruf einmal gelesen.
 
 ### Antworten
 
@@ -360,31 +366,50 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Sat
 | 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
 | 402 | `spotify_premium_required` | kein Premium |
 | 429 | `spotify_rate_limited` | Spotify bremst / Kontingent erschöpft |
-| 503 | `spotify_busy` | Zeitbudget überschritten; `maybe_sent: false` = es wurde nichts gestartet, `maybe_sent: true` = der Startbefehl könnte Spotify schon erreicht haben |
-| 502 | `spotify_error` | sonstiger Spotify-Fehler (ggf. `maybe_sent: true`) |
+| 503 | `spotify_busy` | Zeitbudget überschritten |
+| 502 | `spotify_error` | sonstiger Spotify-Fehler |
+
+Scheitert der Aufruf **nachdem** die Zustandsänderung begonnen hat (siehe
+unten), enthält die Fehlerantwort zusätzlich:
+
+```json
+{"maybe_sent": true,
+ "run_state": {"status": "active", "device_id": "…", "cursor": 41},
+ "hint": "Der Lauf steht jetzt auf aktiv. In der App pausieren oder erneut starten."}
+```
 
 **Zeitbudget:** Token-Erneuerung, Geräteliste, Warten auf die Lauf-Sperre und
 der Start teilen sich `HA_RESUME_BUDGET_SECONDS` (Standard 15 s). Das Anwerfen
 des Watchers wartet höchstens bis zum Ende des Budgets und läuft danach im
 Hintergrund weiter.
 
-**Fehlgeschlagener Start:** Vor dem Ablauf merkt sich der Endpunkt Status und
-Gerät des Laufs. Scheitert der Start sicher (Spotify lehnt ab, z. B.
-`no_active_device`; oder Zeitüberschreitung **vor** dem eigentlichen
-Play-Befehl, etwa beim Ausschalten von Spotifys eigener Zufallswiedergabe
-oder beim Schreiben von `resumed`), setzt er unter der Lauf-Sperre Status und
-Gerät auf diesen Stand zurück — der Lauf bleibt also nicht `active` hängen.
-`maybe_sent: true` gibt es nur, wenn der Play-Befehl selbst schon unterwegs
-war und das Ergebnis unklar ist (Zeitüberschreitung, Netz- oder 5xx-Fehler).
-Dann fragt der Endpunkt **einmal** `GET /me/player`: Läuft der erwartete Titel
-auf dem Zielgerät, bleibt der Lauf aktiv (`maybe_sent: true`); sonst wird
-ebenfalls zurückgenommen (`maybe_sent: false`). Ist der Abgleich selbst nicht
-möglich, bleibt es bei `maybe_sent: true`. Zurückgesetzt wird nur die
-Lauf-Zeile (Status, Gerät); eine schon verbuchte, gehörte Karte bleibt
-verbucht, und der Verlauf behält ein eventuelles `resumed`. Abgleich und
-Rücknahme dürfen zusammen bis zu 4 s über das Budget hinaus dauern. Der
-`timeout` des `rest_command` muss **größer** sein als Budget + 4 s + 3 s
-Titelauskunft: `25` s.
+**Fehlgeschlagener Start — keine Rücknahme:** Sind alle Vorbedingungen
+erfüllt, führt der Endpunkt unter derselben Lauf-Sperre „Fortsetzen"
+(`runs.resume_run`, nur bei gestoppten Läufen) und „Start" (`runs.start`) aus.
+Scheitert es ab hier (Spotify lehnt den Play-Befehl ab, Zeitüberschreitung,
+Netzfehler), wird **nichts zurückgesetzt** und kein `GET /me/player`-Abgleich
+gemacht. Das ist bewusst dasselbe Verhalten wie bei den Klicks im Dashboard auf
+`main`: Ein Fehlschlag kann den Lauf `active` (mit dem neuen Gerät) stehen
+lassen, obwohl keine Musik läuft — der Watcher wird dann nicht angeworfen. Die
+Antwort sagt das ehrlich: `run_state` (Status, Gerät, Cursor nach dem Versuch)
+und der feste `hint` „Der Lauf steht jetzt auf <Status>. In der App pausieren
+oder erneut starten." Eine schon verbuchte, gehörte Karte bleibt verbucht.
+
+`maybe_sent` ist nur ein Hinweis: `true`, sobald der Play-Request auf der
+Leitung zu schreiben begonnen wurde (httpcore-Ereignis
+`send_request_headers`), sonst `false` — ein Fehlschlag beim
+TCP-/TLS-Verbindungsaufbau oder ein Connect-Timeout zählt **nicht** als
+gesendet. `true` heißt nicht, dass Spotify den Befehl angenommen hat.
+
+„Pause", „Abbrechen", „Stopp" und „Fortsetzen" im Browser schreiben den Status
+ohne die Lauf-Sperre (unverändert wie auf `main`). Landet so ein Klick mitten
+in einem HA-Versuch, wird er vom Endpunkt nicht überschrieben, weil der nach
+einem Fehlschlag nichts mehr schreibt. „Start", „Weiter", Gerätewechsel und
+der Watcher warten dagegen auf die Sperre.
+
+Das Lesen von `run_state` nach einem Fehlschlag darf bis zu 2 s über das
+Budget hinaus dauern. Der `timeout` des `rest_command` muss **größer** sein als
+Budget + 2 s + 3 s Titelauskunft: `25` s.
 
 ### Beispiel `rest_command` (Home Assistant)
 

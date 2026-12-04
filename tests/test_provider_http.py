@@ -7,6 +7,7 @@ in this layer is invisible to the API tests, which never reach it.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List
 
 import pytest
@@ -779,12 +780,17 @@ async def test_youtube_asks_for_the_snippet_so_category_is_available(stub):
 
 
 async def test_wire_log_and_error_body():
-    """``watch_wire`` records what left on the HTTP level; the complete body
-    travels parsed on the error (``error_body``), not only the snippet."""
+    """``watch_wire`` records a request only once the transport starts writing
+    it; the complete body travels parsed on the error (``error_body``)."""
     import httpx
 
     def answer(status, body=None):
-        return httpx.MockTransport(lambda request: httpx.Response(status, json=body))
+        async def handler(request):
+            # What httpcore reports once the connection is up and the request
+            # is being written (a MockTransport has no connection of its own).
+            await request.extensions["trace"]("http11.send_request_headers.started", {})
+            return httpx.Response(status, json=body)
+        return httpx.MockTransport(handler)
 
     async def send(transport):
         async with httpx.AsyncClient(transport=transport) as c:
@@ -792,18 +798,91 @@ async def test_wire_log_and_error_body():
                                                provider="spotify", client=c,
                                                expect_json=False)
 
-    outside = provider_http.WireLog()
-    await send(answer(204))                       # not watched → not recorded
-    assert outside == provider_http.WireLog()
+    unwatched = []
+
+    async def no_trace(request):
+        unwatched.append("trace" in request.extensions)
+        return httpx.Response(204)
+
+    await send(httpx.MockTransport(no_trace))     # not watched → no trace hook
+    assert unwatched == [False]
 
     with provider_http.watch_wire(provider_http.WireLog()) as ok:
         await send(answer(204))
-    assert (ok.sent, ok.unclear, ok.accepted) == (True, False, True)
+    assert ok.sent is True
 
     long_body = {"error": "invalid_client", "error_description": "x" * 600}
     with provider_http.watch_wire(provider_http.WireLog()) as refused, \
             pytest.raises(ProviderError) as caught:
         await send(answer(400, long_body))
-    assert (refused.sent, refused.unclear, refused.accepted) == (True, False, False)
+    assert refused.sent is True                   # written, then refused
     assert caught.value.error_body == long_body
     assert len(str(caught.value)) < 400           # the message stays a snippet
+
+
+async def test_wire_log_on_a_real_connection(monkeypatch):
+    """The trace event names are httpcore's real ones: a real local server
+    sets ``sent``; a refused TCP connect does not."""
+    import socket
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        with provider_http.watch_wire(provider_http.WireLog()) as log:
+            await provider_http.request("PUT", f"http://127.0.0.1:{port}/play",
+                                        provider="spotify", expect_json=False)
+        assert log.sent is True
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    monkeypatch.setattr(provider_http, "MAX_RETRIES", 1)
+    with socket.socket() as probe:                # a port nobody listens on
+        probe.bind(("127.0.0.1", 0))
+        closed = probe.getsockname()[1]
+    with provider_http.watch_wire(provider_http.WireLog()) as log, \
+            pytest.raises(ProviderError):
+        await provider_http.request("PUT", f"http://127.0.0.1:{closed}/play",
+                                    provider="spotify", expect_json=False)
+    assert log.sent is False
+
+
+async def test_a_connect_timeout_is_never_sent(monkeypatch):
+    import httpx
+
+    async def handler(request):
+        await request.extensions["trace"]("connection.connect_tcp.started", {})
+        raise httpx.ConnectTimeout("connect timed out", request=request)
+
+    monkeypatch.setattr(provider_http, "MAX_RETRIES", 1)
+    with provider_http.watch_wire(provider_http.WireLog()) as log, \
+            pytest.raises(ProviderError):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            await provider_http.request("PUT", "https://x.test/play",
+                                        provider="spotify", client=c,
+                                        expect_json=False)
+    assert log.sent is False
+
+
+@pytest.mark.parametrize("status", [400, 403, 404, 429])
+async def test_deeply_nested_error_body_is_still_a_provider_error(monkeypatch, status):
+    """``json.loads`` raises RecursionError on very deep nesting; the error
+    path must still end in a ProviderError, not a RecursionError."""
+    import httpx
+
+    deep = "[" * 100_000 + "]" * 100_000
+
+    monkeypatch.setattr(provider_http, "MAX_RETRIES", 1)
+    transport = httpx.MockTransport(lambda request: httpx.Response(status, text=deep))
+    with pytest.raises(ProviderError) as caught:
+        async with httpx.AsyncClient(transport=transport) as c:
+            await provider_http.request("PUT", "https://x.test/play",
+                                        provider="spotify", client=c,
+                                        expect_json=False)
+    assert caught.value.error_body is None or status == 429

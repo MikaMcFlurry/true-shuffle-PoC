@@ -109,12 +109,22 @@ def two_devices(spotify, monkeypatch):
     monkeypatch.setattr(spotify, "list_devices", devices)
 
 
+async def written(request):
+    """What httpcore reports when it starts writing a request — the event
+    ``providers.http`` counts as "sent".  A MockTransport has no connection,
+    so a handler that stands for "the request went out" calls this first; a
+    handler that stands for a connect failure does not."""
+    trace = request.extensions.get("trace")
+    if trace is not None:
+        await trace("http11.send_request_headers.started", {"request": request})
+
+
 def wire_play(spotify, monkeypatch, handler, *, delay_before_http: float = 0):
     """Send the fake connector's play calls through the REAL
     ``providers.http.request`` (MockTransport *handler*) before the fake books
     them — so the endpoint sees "sent" exactly where production does: on the
-    HTTP level.  *delay_before_http* stands for connector work before the
-    request (e.g. the per-account player lock)."""
+    HTTP level (see :func:`written`).  *delay_before_http* stands for
+    connector work before the request (e.g. the per-account player lock)."""
     from providers import http as provider_http
 
     def wired(real):
@@ -434,6 +444,7 @@ def test_conflict_from_the_existing_slot_rule_leaves_everything_as_it_was(
     assert r.status_code == 409
     assert r.json()["error"] == "run_conflict"
     assert "Hörvorgang" in r.json()["message"]
+    assert "run_state" not in r.json()          # refused before anything was written
     assert status_of(client, played) == "stopped"
     assert status_of(client, fresh) == "active"
     assert len(spotify.played) == plays
@@ -488,16 +499,14 @@ def test_budget_exceeded_before_any_command_says_nothing_was_sent(
 
 def test_budget_exceeded_after_the_play_landed_admits_it_may_have_been_sent(
         client, spotify, ha_on, monkeypatch):
-    """The play request went out and Spotify took it, the answer is late:
-    unclear → nothing is taken back, ``maybe_sent: true``.
-
-    Round 3: the play now goes through the real ``providers.http.request``
-    (MockTransport), because "sent" is recorded on the HTTP level."""
+    """The play request went out, the answer is late: ``maybe_sent: true``,
+    the run stays as runs.start left it (round 4: never taken back)."""
     _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
     run_id = played_and_stopped(client)
     landed = []
 
     async def late_answer(request):
+        await written(request)
         landed.append(request.url.path)          # Spotify took it …
         await asyncio.sleep(5)                   # … but the answer is late
         return httpx.Response(204)
@@ -511,108 +520,176 @@ def test_budget_exceeded_after_the_play_landed_admits_it_may_have_been_sent(
     assert body["error"] == "spotify_busy"
     assert body["maybe_sent"] is True
     assert landed == ["/v1/me/player/play"]
+    assert body["run_state"]["status"] == "active"
     assert status_of(client, run_id) == "active"
 
 
-# -- Sol review: failed attempts are taken back ------------------------------------------------
+# -- Round 4: preconditions first — if one fails, nothing is written -----------------------
 
 def _run_row(client, run_id):
     return client.get(f"/api/runs/{run_id}").json()
 
 
-def test_no_active_device_takes_status_and_device_back(client, spotify, ha_on, monkeypatch):
-    from providers.base import ProviderNoActiveDevice
+def _everything(client, spotify, run_id):
+    """Run row, its ledger and the plays sent — to prove "nothing written"."""
+    return (_run_row(client, run_id),
+            client.get(f"/api/runs/{run_id}/events").json()["events"],
+            len(spotify.played))
 
+
+def _sql(client, statement, *args):
+    from app import db
+
+    async def run():
+        await db.get_db().execute(statement, args)
+        await db.get_db().commit()
+
+    client.portal.call(run)
+
+
+def test_last_card_already_played_out_is_run_completed_and_unchanged(
+        client, spotify, ha_on):
+    """runs.start would finish the deck (and pause the device) — the
+    endpoint refuses BEFORE that, nothing is written."""
+    connect(client, "spotify")
+    run_id = deal(client)
+    assert client.post(f"/api/runs/{run_id}/start",
+                       json={"device_id": "dev1"}).status_code == 200
+    total = _run_row(client, run_id)["total"]
+    for _ in range(total - 1):
+        client.post(f"/api/runs/{run_id}/advance", json={"reason": "user_skip"})
+    row = _run_row(client, run_id)
+    assert row["cursor"] == total - 1 and row["status"] == "active"
+    assert client.post(f"/api/runs/{run_id}/stop").json()["status"] == "stopped"
+    _sql(client, "UPDATE runs SET observed_track_id = ?, card_satisfied = 1 "
+                 "WHERE id = ?", row["current"]["id"], run_id)
+    before = _everything(client, spotify, run_id)
+    paused = []
+
+    async def pause(*args, **kwargs):
+        paused.append(True)
+
+    spotify.pause = pause
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 409
+    assert r.json()["error"] == "run_completed"
+    assert "run_state" not in r.json()
+    assert _everything(client, spotify, run_id) == before
+    assert paused == []
+
+
+def test_stopped_run_without_an_active_device_is_refused_unchanged(
+        client, spotify, ha_on, monkeypatch):
+    """A stopped run has no device any more; with none given and none active
+    Spotify would refuse the play — so the endpoint refuses first."""
     run_id = played_and_stopped(client)
-    two_devices(spotify, monkeypatch)
-
-    async def refuse(*args, **kwargs):
-        raise ProviderNoActiveDevice("spotify: no active device")
-
-    monkeypatch.setattr(spotify, "play", refuse)
-    monkeypatch.setattr(spotify, "play_context", refuse)
-    r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
+    two_devices(spotify, monkeypatch)           # neither is active
+    before = _everything(client, spotify, run_id)
+    r = client.post(URL, json={}, headers=AUTH)
     assert r.status_code == 409
     assert r.json()["error"] == "no_active_device"
-    row = _run_row(client, run_id)
-    assert row["status"] == "stopped"
-    assert row["device_id"] is None
+    assert _everything(client, spotify, run_id) == before
 
 
-def test_no_active_device_on_a_paused_run_restores_paused_and_its_device(
+def test_paused_run_whose_device_is_gone_is_refused_unchanged(
         client, spotify, ha_on, monkeypatch):
-    from providers.base import ProviderNoActiveDevice
-
     connect(client, "spotify")
     run_id = deal(client)
     assert client.post(f"/api/runs/{run_id}/start",
                        json={"device_id": "dev1"}).status_code == 200
     assert client.post(f"/api/runs/{run_id}/pause").status_code == 200
-    assert _run_row(client, run_id)["status"] == "paused"
+    two_devices(spotify, monkeypatch)           # dev1 is not among them
+    before = _everything(client, spotify, run_id)
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 404
+    assert r.json()["error"] == "device_not_found"
+    assert r.json()["available_devices"] == ["Küche", "Wohnzimmer Echo"]
+    assert _everything(client, spotify, run_id) == before
+
+
+def test_no_device_given_uses_the_active_one(client, spotify, ha_on):
+    run_id = played_and_stopped(client)         # device cleared by „Stopp"
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json()["device"] == {"id": "dev1", "name": "Fake Speaker"}
+    assert _run_row(client, run_id)["device_id"] == "dev1"
+
+
+# -- Round 4: a failure after the change began is NOT taken back -----------------------------
+
+HINT_ACTIVE = "Der Lauf steht jetzt auf aktiv. In der App pausieren oder erneut starten."
+
+
+def test_a_refused_play_is_not_taken_back_and_the_answer_says_where_the_run_stands(
+        client, spotify, ha_on, monkeypatch):
+    """404 NO_ACTIVE_DEVICE through the real HTTP helper: like a dashboard
+    click on main, the run stays as resume_run/runs.start left it."""
+    run_id = played_and_stopped(client)
     two_devices(spotify, monkeypatch)
+    cursor = _run_row(client, run_id)["cursor"]
 
-    async def refuse(*args, **kwargs):
-        raise ProviderNoActiveDevice("spotify: no active device")
+    async def no_device(request):
+        await written(request)
+        return httpx.Response(404, json={"error": {
+            "status": 404, "message": "x", "reason": "NO_ACTIVE_DEVICE"}})
 
-    monkeypatch.setattr(spotify, "play", refuse)
-    monkeypatch.setattr(spotify, "play_context", refuse)
+    wire_play(spotify, monkeypatch, no_device)
     r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
     assert r.status_code == 409
+    body = r.json()
+    assert body["error"] == "no_active_device"
+    assert body["maybe_sent"] is True           # the request was written
+    assert body["run_state"] == {"status": "active", "device_id": "dev-kitchen",
+                                 "cursor": cursor}
+    assert body["hint"] == HINT_ACTIVE
     row = _run_row(client, run_id)
-    assert row["status"] == "paused"
-    assert row["device_id"] == "dev1"
+    assert (row["status"], row["device_id"]) == ("active", "dev-kitchen")
 
 
-def test_timeout_while_writing_resumed_takes_the_run_back(client, spotify, ha_on,
-                                                          monkeypatch):
-    from app import db
-
+def test_a_connect_timeout_is_not_sent(client, spotify, ha_on, monkeypatch):
+    """P2: a timeout while the TCP connection comes up wrote nothing →
+    ``maybe_sent: false``; the run is not taken back either."""
     _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
     run_id = played_and_stopped(client)
-    plays = len(spotify.played)
-    real_record = db.record_event
 
-    async def slow_record(run_id_, type_, *args, **kwargs):
-        if type_ == "resumed":
-            await asyncio.sleep(5)
-        return await real_record(run_id_, type_, *args, **kwargs)
+    def unreachable(request):
+        raise httpx.ConnectTimeout("connect timed out", request=request)
 
-    monkeypatch.setattr(db, "record_event", slow_record)
+    wire_play(spotify, monkeypatch, unreachable)
     r = client.post(URL, json={}, headers=AUTH)
     assert r.status_code == 503
-    assert r.json()["maybe_sent"] is False
-    assert len(spotify.played) == plays
-    assert status_of(client, run_id) == "stopped"
+    body = r.json()
+    assert body["error"] == "spotify_busy"
+    assert body["maybe_sent"] is False
+    assert body["run_state"]["status"] == "active"
+    assert body["hint"] == HINT_ACTIVE
+    assert status_of(client, run_id) == "active"
 
 
-def test_timeout_before_the_play_request_left_is_taken_back(
-        client, spotify, ha_on, monkeypatch):
-    """The connector's play was called but its HTTP request never went out
-    (e.g. still waiting for the per-account player lock): certainly not
-    executed → taken back, ``maybe_sent: false``.
-
-    Round 3 replaces the earlier version of this test ("play call under way,
-    /me/player shows nothing → taken back"): a play REQUEST in flight is now
-    unclear and is never taken back on a /me/player look — see
-    test_a_play_request_in_flight_is_unclear_and_not_taken_back."""
+@pytest.mark.parametrize("how", ["in_flight", "5xx"])
+def test_a_written_play_request_is_maybe_sent(client, spotify, ha_on, monkeypatch, how):
     _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
     run_id = played_and_stopped(client)
-    sent = []
+    two_devices(spotify, monkeypatch)
 
     async def answer(request):
-        sent.append(request.url.path)
-        return httpx.Response(204)
+        await written(request)
+        if how == "in_flight":
+            await asyncio.sleep(5)
+            return httpx.Response(204)
+        return httpx.Response(503)
 
-    wire_play(spotify, monkeypatch, answer, delay_before_http=5)
-    r = client.post(URL, json={}, headers=AUTH)
+    wire_play(spotify, monkeypatch, answer)
+    r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
     assert r.status_code == 503
-    assert r.json()["maybe_sent"] is False
-    assert sent == []
-    assert status_of(client, run_id) == "stopped"
+    assert r.json()["maybe_sent"] is True
+    assert r.json()["run_state"]["device_id"] == "dev-kitchen"
+    row = _run_row(client, run_id)
+    assert (row["status"], row["device_id"]) == ("active", "dev-kitchen")
 
 
-def test_timeout_before_the_play_call_is_never_maybe_sent(client, spotify, ha_on,
-                                                         monkeypatch):
+def test_timeout_before_the_play_call_is_not_sent_and_not_taken_back(
+        client, spotify, ha_on, monkeypatch):
     """Shuffle/repeat off comes before the play: a hang there sent nothing."""
     _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
     run_id = played_and_stopped(client)
@@ -625,8 +702,44 @@ def test_timeout_before_the_play_call_is_never_maybe_sent(client, spotify, ha_on
     r = client.post(URL, json={}, headers=AUTH)
     assert r.status_code == 503
     assert r.json()["maybe_sent"] is False
+    assert r.json()["run_state"]["status"] == "active"
     assert len(spotify.played) == plays
-    assert status_of(client, run_id) == "stopped"
+    assert status_of(client, run_id) == "active"
+
+
+def test_a_browser_cancel_during_the_ha_attempt_is_not_overwritten(
+        client, spotify, ha_on):
+    """„Abbrechen" writes without the run lock (as on main).  It lands while
+    the HA play is under way; the play then fails — the endpoint writes
+    nothing afterwards, so the cancel stands."""
+    run_id = played_and_stopped(client)
+    ha_in_play = threading.Event()
+    cancelled = threading.Event()
+    real_play = spotify.play
+
+    async def play(*args, **kwargs):
+        if ha_in_play.is_set():
+            return await real_play(*args, **kwargs)
+        ha_in_play.set()
+        for _ in range(1000):
+            if cancelled.is_set():
+                break
+            await asyncio.sleep(0.01)
+        raise ProviderError("spotify: HTTP 502 — upstream")
+
+    spotify.play = play
+    spotify.play_context = play
+    with ThreadPoolExecutor(2) as pool:
+        ha = pool.submit(client.post, URL, json={}, headers=AUTH)
+        assert ha_in_play.wait(10)
+        r = client.post(f"/api/runs/{run_id}/cancel")
+        assert r.status_code == 200, r.text
+        cancelled.set()
+        ha_r = ha.result(30)
+    assert ha_r.status_code == 502
+    assert ha_r.json()["run_state"]["status"] == "cancelled"
+    assert ha_r.json()["hint"].startswith("Der Lauf steht jetzt auf abgebrochen.")
+    assert status_of(client, run_id) == "cancelled"
 
 
 def test_a_slow_watcher_start_does_not_hold_the_answer(client, spotify, ha_on,
@@ -756,42 +869,12 @@ def test_binding_is_checked_on_the_token_row_before_any_refresh(
     assert refreshed == []
 
 
-# -- Round 3 (Sol, STOPP on 33a5752): take-back simplified -------------------------------------
-#
-# One lock, held from the snapshot to the end of the take-back; take back
-# only a CERTAIN failure, field by field; "sent" is recorded on the HTTP level.
-
-def test_explicit_device_and_timeout_while_writing_resumed_is_taken_back(
-        client, spotify, ha_on, monkeypatch):
-    """P1: with an explicit target the run stayed ``active`` with device None
-    (the old take-back skipped when the device differed from the target)."""
-    from app import db
-
-    _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
-    run_id = played_and_stopped(client)
-    two_devices(spotify, monkeypatch)
-    plays = len(spotify.played)
-    real_record = db.record_event
-
-    async def slow_record(run_id_, type_, *args, **kwargs):
-        if type_ == "resumed":
-            await asyncio.sleep(5)
-        return await real_record(run_id_, type_, *args, **kwargs)
-
-    monkeypatch.setattr(db, "record_event", slow_record)
-    r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
-    assert r.status_code == 503
-    assert r.json()["maybe_sent"] is False
-    assert len(spotify.played) == plays
-    row = _run_row(client, run_id)
-    assert row["status"] == "stopped"
-    assert row["device_id"] is None
-
+# -- One lock from reading the run's state through the start ----------------------------------
 
 def test_a_browser_start_during_the_ha_attempt_waits_and_is_not_overwritten(
         client, spotify, ha_on, monkeypatch):
-    """P1: a browser „Start" tried while the HA attempt runs must wait for the
-    run lock — and the HA take-back must not overwrite what it then did."""
+    """A browser „Start" tried while the HA attempt runs must wait for the
+    run lock — and the failed HA attempt writes nothing afterwards."""
     from app import runs
     from providers.base import ProviderNoActiveDevice
 
@@ -828,79 +911,12 @@ def test_a_browser_start_during_the_ha_attempt_waits_and_is_not_overwritten(
     assert browser_waited == [True]
     assert ha_r.status_code == 409
     assert ha_r.json()["error"] == "no_active_device"
-    assert ha_r.json()["maybe_sent"] is False
+    assert ha_r.json()["maybe_sent"] is False      # the fake never reached HTTP
+    assert ha_r.json()["run_state"]["status"] == "active"
     assert browser_r.status_code == 200, browser_r.text
     row = _run_row(client, run_id)
     assert row["status"] == "active"
     assert row["device_id"] == "dev1"
-
-
-def test_a_refused_play_request_is_taken_back(client, spotify, ha_on, monkeypatch):
-    """404 NO_ACTIVE_DEVICE through the real HTTP helper: sent, but certainly
-    refused → status and device back, ``maybe_sent: false``."""
-    run_id = played_and_stopped(client)
-    two_devices(spotify, monkeypatch)
-
-    def no_device(request):
-        return httpx.Response(404, json={"error": {
-            "status": 404, "message": "x", "reason": "NO_ACTIVE_DEVICE"}})
-
-    wire_play(spotify, monkeypatch, no_device)
-    r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
-    assert r.status_code == 409
-    assert r.json()["error"] == "no_active_device"
-    assert r.json()["maybe_sent"] is False
-    row = _run_row(client, run_id)
-    assert row["status"] == "stopped"
-    assert row["device_id"] is None
-
-
-def test_a_connect_failure_never_left_and_is_taken_back(client, spotify, ha_on,
-                                                        monkeypatch):
-    """A connection that never came up sent nothing → certain failure."""
-    _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
-    run_id = played_and_stopped(client)
-
-    def unreachable(request):
-        raise httpx.ConnectError("connection refused", request=request)
-
-    wire_play(spotify, monkeypatch, unreachable)
-    r = client.post(URL, json={}, headers=AUTH)
-    assert r.status_code == 503
-    assert r.json()["maybe_sent"] is False
-    assert status_of(client, run_id) == "stopped"
-
-
-@pytest.mark.parametrize("how", ["in_flight", "5xx"])
-def test_a_play_request_in_flight_is_unclear_and_not_taken_back(
-        client, spotify, ha_on, monkeypatch, how):
-    """Timeout while the play request is out, or after a 5xx: unclear →
-    nothing taken back, ``maybe_sent: true`` — and no /me/player look
-    decides anything (the round-2 check is gone)."""
-    _env(monkeypatch, HA_RESUME_BUDGET_SECONDS="1")
-    run_id = played_and_stopped(client)
-    two_devices(spotify, monkeypatch)
-    asked = []
-
-    async def answer(request):
-        if how == "in_flight":
-            await asyncio.sleep(5)
-            return httpx.Response(204)
-        return httpx.Response(503)
-
-    async def playback(token):
-        asked.append(True)
-        return None                      # "nothing playing" must not matter
-
-    wire_play(spotify, monkeypatch, answer)
-    monkeypatch.setattr(spotify, "get_playback_state", playback)
-    r = client.post(URL, json={"device_name": "Küche"}, headers=AUTH)
-    assert r.status_code == 503
-    assert r.json()["maybe_sent"] is True
-    assert asked == []
-    row = _run_row(client, run_id)
-    assert row["status"] == "active"
-    assert row["device_id"] == "dev-kitchen"
 
 
 def test_invalid_client_with_a_long_description_is_still_an_app_config_error(

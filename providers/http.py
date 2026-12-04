@@ -52,36 +52,29 @@ def sequential_lock(key: str) -> asyncio.Lock:
 
 
 # ---------------------------------------------------------------------------
-# Did a request leave this process? (opt-in, per task)
+# Did a request start to go out? (opt-in, per task)
 # ---------------------------------------------------------------------------
 
 @dataclass
 class WireLog:
     """What happened on the wire while :func:`watch_wire` was active.
 
-    Lets a caller tell "certainly not executed" from "maybe executed" for a
-    command, on the HTTP level instead of guessing from the connector call:
-
-    * ``sent`` — at least one attempt may have left this process;
-    * ``unclear`` — for at least one attempt the service's verdict is unknown
-      (transfer error or cancellation after connecting may have succeeded,
-      or a 5xx);
-    * ``accepted`` — at least one attempt got a 2xx/3xx answer.
-
-    A connect failure (nothing was written) or waiting for a lock, the
-    throttle or the connection pool never counts as sent.  A 4xx/429 answer
-    counts as sent but definitely refused.
+    ``sent`` turns ``True`` the moment the transport STARTS writing a request
+    (httpcore's ``send_request_headers`` trace event, HTTP/1.1 or HTTP/2) —
+    i.e. after the connection is up.  Waiting for a lock, the throttle or the
+    connection pool, a TCP/TLS connect failure and a connect timeout never
+    count: nothing of the request was written then.  Purely informative; it
+    says nothing about whether the service accepted the request.
     """
 
     sent: bool = False
-    unclear: bool = False
-    accepted: bool = False
 
 
 _wire_log: ContextVar[Optional[WireLog]] = ContextVar("http_wire_log", default=None)
 
-#: Transport errors raised before any byte of the request went out.
-_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+#: httpcore trace events that mean "the request itself is being written".
+_WRITE_EVENTS = ("http11.send_request_headers.started",
+                 "http2.send_request_headers.started")
 
 
 @contextlib.contextmanager
@@ -94,13 +87,17 @@ def watch_wire(log: WireLog) -> Iterator[WireLog]:
         _wire_log.reset(token)
 
 
-def _note_wire(*, unclear: bool = False, accepted: bool = False) -> None:
+def _trace_extensions() -> Optional[Dict[str, Any]]:
+    """The ``trace`` extension for a watched request, else ``None``."""
     log = _wire_log.get()
     if log is None:
-        return
-    log.sent = True
-    log.unclear = log.unclear or unclear
-    log.accepted = log.accepted or accepted
+        return None
+
+    async def trace(event: str, info: Dict[str, Any]) -> None:
+        if event in _WRITE_EVENTS:
+            log.sent = True
+
+    return {"trace": trace}
 
 
 # ---------------------------------------------------------------------------
@@ -178,25 +175,14 @@ async def request(
         try:
             resp = await active.request(
                 method, url, headers=headers, params=params,
-                json=json_body, data=data,
+                json=json_body, data=data, extensions=_trace_extensions(),
             )
         except httpx.HTTPError as exc:
-            if not isinstance(exc, _NOT_SENT):
-                _note_wire(unclear=True)
             last_error = str(exc)
             if attempt == MAX_RETRIES:
                 raise ProviderError(f"{provider}: network error — {exc}") from exc
             await asyncio.sleep(2 ** (attempt - 1))
             continue
-        except asyncio.CancelledError:
-            # The caller's deadline hit mid-transfer: may or may not be out.
-            _note_wire(unclear=True)
-            raise
-        else:
-            # Noted before the client is closed, so a cancellation during
-            # aclose() cannot hide an answer that already arrived.
-            _note_wire(unclear=resp.status_code >= 500,
-                       accepted=resp.status_code < 400)
         finally:
             if owns_client:
                 await active.aclose()
@@ -279,7 +265,9 @@ def _tagged(exc: ProviderError, status: int,
     if resp is not None:
         try:
             exc.error_body = json.loads(resp.text or "")
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
+            # RecursionError: deeply nested JSON — an error path must not
+            # grow a new way to fail.
             exc.error_body = None
     return exc
 
@@ -302,7 +290,7 @@ def error_reason(resp: httpx.Response) -> str:
     """
     try:
         body = json.loads(resp.text or "")
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return ""
     if not isinstance(body, dict):
         return ""
