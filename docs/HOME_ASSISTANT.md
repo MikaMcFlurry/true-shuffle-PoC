@@ -23,7 +23,7 @@ die Kassette steht dann nur auf „extern“. Die Stelle ist die gespeicherte St
 
 - **Schlüssel:** `Authorization: Bearer <HA_RESUME_KEY>`. Kein Cookie, kein `x-ts`.
 - **Konto:** fest im Worker (`HA_RESUME_ACCOUNT`), nie in der Anfrage.
-- **Körper (JSON), genau eines von beiden:**
+- **Körper (JSON, höchstens 1 KB, gelesen erst nach dem Schlüssel), genau eines von beiden:**
   - `{"device_name": "Wohnzimmer"}` – exakt, sonst exakt ohne Groß/Klein, sonst der **eine**
     Name, der den Text enthält. Passen mehrere, wird nichts gestartet.
   - `{"spotify_device_id": "…"}` – die Spotify-Geräte-ID, exakt.
@@ -35,9 +35,18 @@ Befehlskette. Ein gleichzeitiger Tipp in der App wartet, bis der andere Befehl f
 
 Vorher wird geprüft, und bei einem Fehler wird an der Kassette **nichts** geschrieben und an
 Spotify **nichts** gestartet: Konto, Spotify-Verbindung, Kassette vorhanden, Stelle hat einen
-Song, Gerät gefunden, eindeutig und nicht eingeschränkt. Für die Gerätesuche wird höchstens die
-Geräteliste von Spotify gelesen (wie „Geräte“ in der App; dieser Zwischenspeicher wird dabei
-erneuert).
+Song, Gerät gefunden, eindeutig und nicht eingeschränkt. Für die Gerätesuche wird bei jedem
+Aufruf die Geräteliste **frisch** von Spotify gelesen, nie aus dem Zwischenspeicher der App (der
+dabei erneuert wird): ein gemerkter Teiltreffer wie „Küche Echo“ gewinnt nie gegen ein inzwischen
+erschienenes „Echo“, und ein zweiter Teiltreffer („Bad Echo“) macht den Namen mehrdeutig (409).
+
+**Frist:** der ganze Aufruf hat 20 s – Warten auf die Konto-Sperre und alle Spotify-Anfragen
+zusammen, deutlich unter den 30 s von Home Assistant. Ist sie vor dem Start erreicht, wird nichts
+gesendet und die Antwort ist 503 `busy`. Ist der Start schon gesendet, aber bis dahin nicht
+bestätigt, kommt 202 `unconfirmed`; true-shuffle prüft den Zustand danach selbst.
+
+Hat Spotify den Start bestätigt, ist die Antwort immer 200. Lassen sich Titel und Interpreten
+danach nicht lesen, fehlen nur diese (`title: null`, `artists: []`).
 
 ### Antwort bei Erfolg (200)
 
@@ -66,7 +75,8 @@ dem Rohtext von Spotify. Bei `device_not_found` und `device_ambiguous` steht zus
 | --- | --- | --- |
 | 503 | `not_configured` | `HA_RESUME_KEY` (≥ 32 Zeichen) oder `HA_RESUME_ACCOUNT` fehlt: Endpunkt aus |
 | 401 | `unauthorized` | Schlüssel fehlt oder falsch |
-| 400 | `bad_request` | nicht genau eines von `device_name` / `spotify_device_id` |
+| 400 | `bad_request` | nicht genau eines von `device_name` / `spotify_device_id`, oder kein JSON |
+| 413 | `too_large` | Körper größer als 1 KB |
 | 403 | `account` | Konto nicht freigegeben (`ALLOWED_SPOTIFY_IDS`) oder nicht das gebundene |
 | 409 | `not_connected` | true-shuffle ist nicht mit Spotify verbunden |
 | 409 | `no_cassette` | noch nie eine Kassette gespielt |
@@ -74,7 +84,8 @@ dem Rohtext von Spotify. Bei `device_not_found` und `device_ambiguous` steht zus
 | 404 | `device_not_found` / `no_device` | Gerät nicht in der Spotify-Liste bzw. verschwunden |
 | 409 | `device_ambiguous` | Name passt auf mehrere Geräte |
 | 409 | `device_restricted` / `restricted` | Gerät nimmt keine Fernsteuerung an |
-| 202 | `unconfirmed` | gesendet, Spotify hat noch nicht bestätigt; true-shuffle prüft nach |
+| 202 | `unconfirmed` | gesendet, Spotify hat innerhalb der Frist nicht bestätigt; true-shuffle prüft nach |
+| 503 | `busy` | Frist (20 s) vor dem Start erreicht; nichts gesendet, später erneut versuchen |
 | 409 | `premium`, `not_ready`, `empty`, `auth` | wie in der App |
 | 429 | `rate`, `quota` | Spotify bremst |
 | 502 | `unknown` | sonstiger Fehler |
@@ -160,7 +171,9 @@ script:
 ```
 
 `timeout: 30`: das Fortsetzen wartet auf Spotify (Gerät, Wiedergabe-Modus, Start), das dauert
-selten länger als wenige Sekunden, die App selbst gibt ihm 30 s. `continue_on_error` sorgt dafür,
+selten länger als wenige Sekunden. true-shuffle beendet den ganzen Aufruf nach spätestens 20 s
+(Sperre und Spotify zusammen) mit 200, 202 oder 503 – Home Assistant bekommt also immer eine
+Antwort, bevor seine 30 s ablaufen. `continue_on_error` sorgt dafür,
 dass das Skript auch bei einem Fehlerstatus die Meldung noch ausgibt.
 
 ## Ressourcen

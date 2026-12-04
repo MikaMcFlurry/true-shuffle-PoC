@@ -13,7 +13,7 @@ import type { ObservedTarget, RemoteAction, RemoteKeyView, StationSource } from 
 import { RELEASE } from "../shared/release";
 import { type Env, endpoints } from "./env";
 import type { Occurrence } from "./hub/hub";
-import { HA_RESUME_PATH, handleHaResume } from "./integrations/ha-resume";
+import { HA_RESUME_PATH, handleHaResume, readHaBody } from "./integrations/ha-resume";
 import { Keys, randomToken, sha256b64url } from "./lib/crypto";
 import { readRemoteKey, remoteKeyFor } from "./lib/remote-key";
 import {
@@ -260,16 +260,11 @@ app.post(HA_RESUME_PATH, async (c) => {
 			503,
 			{ "cache-control": "no-store" },
 		);
-	let parsed: unknown;
-	try {
-		parsed = await c.req.json();
-	} catch {
-		parsed = undefined;
-	}
 	const r = await handleHaResume({
 		env: c.env,
 		authorization: c.req.header("authorization"),
-		body: parsed,
+		// Read only after the key passed, and at most HA_BODY_LIMIT bytes of it.
+		readBody: () => readHaBody(c.req.raw),
 		allowed: (uid) => allowed(c.env, uid),
 		hubFor: (uid) => hubFor(c.env, uid),
 	});

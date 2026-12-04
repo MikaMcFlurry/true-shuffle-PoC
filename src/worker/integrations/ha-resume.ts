@@ -11,12 +11,23 @@
  * German text chosen by code; nothing a provider wrote is passed on.
  */
 
-import type { HaDeviceSelector, HaResumeCode, HaResumeResult } from "../hub/hub";
+import {
+	HA_RESUME_BUDGET_MS,
+	type HaDeviceSelector,
+	type HaResumeCode,
+	type HaResumeResult,
+} from "../hub/hub";
 
 export const HA_RESUME_PATH = "/api/integrations/ha/resume";
 
 /** Below this the key is treated as not set: a short key is a guessable key. */
 const MIN_KEY_LENGTH = 32;
+
+/** `{"device_name": …}` fits many times over; more is read no further. */
+export const HA_BODY_LIMIT = 1024;
+
+/** The request body, read only after the key was proven. */
+export type HaBody = { ok: true; value: unknown } | { ok: false; reason: "too_large" | "invalid" };
 
 /** UserHub's answer shape (src/worker/userhub.ts), repeated so tests need no Workers runtime types. */
 type RpcResult<T> =
@@ -29,7 +40,7 @@ export interface HaResumeEnv {
 }
 
 export interface HaResumeHub {
-	haResume(account: string, selector: HaDeviceSelector): Promise<unknown>;
+	haResume(account: string, selector: HaDeviceSelector, budgetMs: number): Promise<unknown>;
 }
 
 export type HaResumeAnswer =
@@ -43,13 +54,24 @@ export type HaResumeAnswer =
 	  }
 	| { ok: false; error: { code: string; message: string }; devices?: string[] };
 
-type EdgeCode = "not_configured" | "unauthorized" | "bad_request" | "account" | "internal";
+type EdgeCode =
+	| "not_configured"
+	| "unauthorized"
+	| "bad_request"
+	| "too_large"
+	| "account"
+	| "internal";
 
 /** Status and fixed text per code; a code not listed here answers as `unknown`. */
 const ANSWERS: Record<HaResumeCode | EdgeCode, [number, string]> = {
 	not_configured: [503, "Die Home-Assistant-Anbindung ist nicht eingerichtet."],
 	unauthorized: [401, "Kein gültiger Schlüssel für die Home-Assistant-Anbindung."],
 	bad_request: [400, "Bitte genau eines angeben: device_name oder spotify_device_id."],
+	too_large: [413, "Die Anfrage ist zu groß."],
+	busy: [
+		503,
+		"true-shuffle ist gerade beschäftigt. Es wurde nichts gestartet – bitte gleich noch einmal versuchen.",
+	],
 	account: [403, "Dieses Konto ist für die Home-Assistant-Anbindung nicht freigegeben."],
 	internal: [500, "Interner Fehler – bitte gleich noch einmal versuchen."],
 	not_connected: [
@@ -97,18 +119,54 @@ function refuse(code: string, devices?: string[]): { status: number; body: HaRes
 	};
 }
 
-/** Equal strings, decided without an early exit on the first differing byte. */
+/** Cloudflare's Web Crypto extension; the Node test types do not list it. */
+type WorkersSubtle = SubtleCrypto & {
+	timingSafeEqual(a: ArrayBuffer | ArrayBufferView, b: ArrayBuffer | ArrayBufferView): boolean;
+};
+
+/**
+ * Equal strings, decided by the runtime's constant-time comparison
+ * (Cloudflare Web Crypto `crypto.subtle.timingSafeEqual`). Both sides are
+ * hashed first: equal lengths, so the length of the key leaks nothing either.
+ */
 export async function sameSecret(given: string, expected: string): Promise<boolean> {
 	const enc = new TextEncoder();
 	const [a, b] = await Promise.all([
 		crypto.subtle.digest("SHA-256", enc.encode(given)),
 		crypto.subtle.digest("SHA-256", enc.encode(expected)),
 	]);
-	const x = new Uint8Array(a);
-	const y = new Uint8Array(b);
-	let diff = x.length ^ y.length;
-	for (let i = 0; i < x.length; i++) diff |= x[i]! ^ (y[i] ?? 0);
-	return diff === 0;
+	return (crypto.subtle as WorkersSubtle).timingSafeEqual(a, b);
+}
+
+/** JSON from a request body of at most `limit` bytes; past it, reading stops. */
+export async function readHaBody(req: Request, limit = HA_BODY_LIMIT): Promise<HaBody> {
+	const declared = Number(req.headers.get("content-length") ?? Number.NaN);
+	if (Number.isFinite(declared) && declared > limit) return { ok: false, reason: "too_large" };
+	if (!req.body) return { ok: false, reason: "invalid" };
+	const reader = req.body.getReader();
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > limit) {
+			await reader.cancel().catch(() => undefined);
+			return { ok: false, reason: "too_large" };
+		}
+		parts.push(value);
+	}
+	const bytes = new Uint8Array(size);
+	let at = 0;
+	for (const p of parts) {
+		bytes.set(p, at);
+		at += p.byteLength;
+	}
+	try {
+		return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+	} catch {
+		return { ok: false, reason: "invalid" };
+	}
 }
 
 /** `{device_name}` or `{spotify_device_id}`, exactly one, a short non-empty text. */
@@ -141,13 +199,13 @@ export function haResumeMessage(r: Extract<HaResumeResult, { ok: true }>): strin
 
 /**
  * The whole endpoint without the HTTP framework: the route hands in the
- * Authorization header, the parsed body (or `undefined` when it was not
- * JSON), the bound hub and the allowlist.
+ * Authorization header, a reader for the body (called only after the key and
+ * the account passed), the bound hub and the allowlist.
  */
 export async function handleHaResume(input: {
 	env: HaResumeEnv;
 	authorization: string | undefined;
-	body: unknown;
+	readBody: () => Promise<HaBody>;
 	allowed: (account: string) => boolean;
 	hubFor: (account: string) => HaResumeHub;
 }): Promise<{ status: number; body: HaResumeAnswer }> {
@@ -157,9 +215,13 @@ export async function handleHaResume(input: {
 	const m = /^Bearer\s+(\S+)$/i.exec(input.authorization ?? "");
 	if (!(await sameSecret(m?.[1] ?? "", key)) || !m) return refuse("unauthorized");
 	if (!input.allowed(account)) return refuse("account");
-	const selector = parseHaSelector(input.body);
+	const body = await input.readBody();
+	if (!body.ok && body.reason === "too_large") return refuse("too_large");
+	const selector = parseHaSelector(body.ok ? body.value : undefined);
 	if (!selector) return refuse("bad_request");
-	const r = (await input.hubFor(account).haResume(account, selector)) as RpcResult<HaResumeResult>;
+	const r = (await input
+		.hubFor(account)
+		.haResume(account, selector, HA_RESUME_BUDGET_MS)) as RpcResult<HaResumeResult>;
 	if (!r.ok) return refuse(r.error.code);
 	const v = r.value;
 	if (!v.ok) return refuse(v.code, v.devices);

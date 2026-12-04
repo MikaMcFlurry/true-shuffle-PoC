@@ -94,14 +94,36 @@ export class SpotifyError extends Error {
 	}
 }
 
+/**
+ * One absolute end for a whole call (e.g. Home Assistant's 1.4.1 resume):
+ * no request starts after `at`, and a request in flight is cut at `at`.
+ * `hit` records that the end, not Spotify, stopped the work.
+ */
+export interface RequestDeadline {
+	readonly at: number;
+	readonly now: () => number;
+	hit: boolean;
+}
+
 /** Counts external requests made during one Worker/DO invocation. */
 export class RequestBudget {
 	used = 0;
-	constructor(readonly limit: number) {}
+	constructor(
+		readonly limit: number,
+		readonly deadline: RequestDeadline | null = null,
+	) {}
 	get left(): number {
 		return Math.max(0, this.limit - this.used);
 	}
+	/** Milliseconds until the deadline; unbounded without one. */
+	get msLeft(): number {
+		return this.deadline ? this.deadline.at - this.deadline.now() : Number.POSITIVE_INFINITY;
+	}
 	take(n = 1): void {
+		if (this.deadline && this.msLeft <= 0) {
+			this.deadline.hit = true;
+			throw new SpotifyError("budget", "Frist dieses Aufrufs abgelaufen");
+		}
 		if (this.used + n > this.limit) {
 			throw new SpotifyError("budget", "Anfragebudget dieses Aufrufs erschöpft");
 		}
@@ -210,12 +232,16 @@ export class SpotifyClient {
 	}
 
 	private async fetchBounded(request: Request): Promise<Response> {
-		const timeoutMs = this.o.requestTimeoutMs ?? 15_000;
+		const budget = this.o.budget;
+		const timeoutMs = Math.max(1, Math.min(this.o.requestTimeoutMs ?? 15_000, budget.msLeft));
 		const signal = this.o.timeoutSignal?.(timeoutMs) ?? AbortSignal.timeout(timeoutMs);
 		signal.throwIfAborted();
 		return new Promise<Response>((resolve, reject) => {
-			const abort = () =>
+			const abort = () => {
+				// Cut at the call's deadline: sent, but its outcome is unknown.
+				if (budget.deadline && budget.msLeft <= 0) budget.deadline.hit = true;
 				reject(new SpotifyError("network", "Spotify hat nicht rechtzeitig geantwortet"));
+			};
 			signal.addEventListener("abort", abort, { once: true });
 			this.o
 				.fetch(new Request(request, { signal }))

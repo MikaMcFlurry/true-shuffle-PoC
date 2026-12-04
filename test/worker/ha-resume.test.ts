@@ -6,22 +6,37 @@
  * Spotify fake. HA resumes the last true-shuffle cassette at its saved place on
  * one named device, through the app's own resume path, or writes nothing.
  */
+import { timingSafeEqual as nodeTimingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { ScriptTarget, transpileModule } from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NativeError } from "../../src/worker/controllers/native";
 import { HubError, matchHaDevice } from "../../src/worker/hub/hub";
 import {
+	HA_BODY_LIMIT,
+	type HaBody,
 	type HaResumeHub,
 	handleHaResume,
 	parseHaSelector,
+	readHaBody,
 	sameSecret,
 } from "../../src/worker/integrations/ha-resume";
+import * as storageLimit from "../../src/worker/lib/storage-limit";
 import { RequestBudget, SpotifyError } from "../../src/worker/spotify/client";
 import { onboarded } from "../hub/harness";
 
 const KEY = "ha-key-ha-key-ha-key-ha-key-ha-key-0042";
+
+/** Cloudflare's `crypto.subtle.timingSafeEqual`, which Node lacks: Node's own, watched. */
+const timingSafe = vi.fn((a: ArrayBuffer | ArrayBufferView, b: ArrayBuffer | ArrayBufferView) => {
+	const view = (x: ArrayBuffer | ArrayBufferView) =>
+		x instanceof ArrayBuffer
+			? new Uint8Array(x)
+			: new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+	return nodeTimingSafeEqual(view(a), view(b));
+});
+Object.defineProperty(crypto.subtle, "timingSafeEqual", { value: timingSafe, configurable: true });
 const ENV = { HA_RESUME_KEY: KEY, HA_RESUME_ACCOUNT: "mika" };
 
 const hubSource = transpileModule(readFileSync("src/worker/userhub.ts", "utf8"), {
@@ -35,7 +50,7 @@ function method(name: string) {
 }
 const real = runInNewContext(
 	`({${["exclusive", "session", "play", "haResume"].map(method).join(",")}})`,
-	{ HubError, NativeError, SpotifyError, console },
+	{ HubError, NativeError, SpotifyError, console, setTimeout, clearTimeout, ...storageLimit },
 ) as Record<string, (this: unknown, ...args: unknown[]) => Promise<unknown>>;
 
 type H = Awaited<ReturnType<typeof onboarded>>;
@@ -45,7 +60,9 @@ function userHub(h: H) {
 	const s: Record<string, unknown> = { chain: Promise.resolve(), hub: () => h.hub };
 	for (const name of ["exclusive", "session"]) s[name] = real[name]!.bind(s);
 	return {
-		haResume: (account: string, selector: unknown) => real.haResume!.call(s, account, selector),
+		shell: s,
+		haResume: (account: string, selector: unknown, budgetMs: number) =>
+			real.haResume!.call(s, account, selector, budgetMs),
 		play: (epoch: number, stationId: number, deviceId: string | null, opts: unknown) =>
 			real.play!.call(s, epoch, stationId, deviceId, opts),
 	};
@@ -55,13 +72,18 @@ function userHub(h: H) {
 function call(
 	h: H | null,
 	body: unknown,
-	opts: { auth?: string; env?: Record<string, string | undefined>; allowed?: boolean } = {},
+	opts: {
+		auth?: string;
+		env?: Record<string, string | undefined>;
+		allowed?: boolean;
+		readBody?: () => Promise<HaBody>;
+	} = {},
 ) {
 	const hub = h ? userHub(h) : null;
 	return handleHaResume({
 		env: opts.env ?? ENV,
 		authorization: opts.auth ?? `Bearer ${KEY}`,
-		body,
+		readBody: opts.readBody ?? (async () => ({ ok: true, value: body })),
 		allowed: () => opts.allowed ?? true,
 		hubFor: () => {
 			if (!hub) throw new Error("the hub must not be reached");
@@ -346,5 +368,190 @@ describe("resume through true-shuffle", () => {
 		// Each command reached Spotify once at most; none replaced the occurrence.
 		expect(plays(h) - n).toBeLessThanOrEqual(2);
 		expect(saved(h).filter((r) => r.station_id === sid)).toHaveLength(1);
+	});
+});
+
+describe("Sol review (PR #48)", () => {
+	it("P1: a cached partial hit is not trusted — the device named exactly, online now, plays", async () => {
+		const { h, sid, place } = await listened(2);
+		// The cached list of the last minute holds only „Küche Echo“ for „Echo“.
+		await h.hub.devices();
+		h.fake
+			.user("mika")
+			.devices.push({ id: "echo", name: "Echo", type: "Speaker", restricted: false });
+		const r = await call(h, { device_name: "Echo" });
+		expect(r).toMatchObject({ status: 200, body: { device: { id: "echo", name: "Echo" } } });
+		expect(h.fake.user("mika").player.deviceId).toBe("echo");
+		expect(h.fake.current()).toBe(deckIds(h, sid)[place]);
+	});
+
+	it("P1: a second partial hit online now makes the name ambiguous — 409, nothing sent", async () => {
+		const { h } = await listened(2);
+		await h.hub.devices();
+		h.fake
+			.user("mika")
+			.devices.push({ id: "bad-echo", name: "Bad Echo", type: "Speaker", restricted: false });
+		const before = JSON.stringify(saved(h));
+		const n = plays(h);
+		const r = await call(h, { device_name: "echo" });
+		expect(r).toMatchObject({
+			status: 409,
+			body: { error: { code: "device_ambiguous" }, devices: ["Küche Echo", "Bad Echo"] },
+		});
+		expect(plays(h)).toBe(n);
+		expect(JSON.stringify(saved(h))).toBe(before);
+	});
+
+	it("P2: a confirmed start stays a success when the song details cannot be read", async () => {
+		const { h, sid, place } = await listened(2);
+		const n = plays(h);
+		const hub = h.hub as unknown as Record<string, (...a: unknown[]) => unknown>;
+		const lookup = hub.lookupTracks!;
+		hub.lookupTracks = function (this: unknown, ...a: unknown[]) {
+			if (plays(h) > n) throw new Error("storage hiccup");
+			return lookup.apply(this, a);
+		};
+		const r = await call(h, { device_name: "Wohnzimmer" });
+		expect(plays(h)).toBe(n + 1);
+		expect(r.body).toMatchObject({ ok: true });
+		expect(r.status).toBe(200);
+		expect(r.body).toMatchObject({
+			ok: true,
+			cassette: { id: sid },
+			track: { id: deckIds(h, sid)[place], title: null, artists: [] },
+			device: { id: "wz-box", name: "Wohnzimmer" },
+		});
+		expect((r.body as { message: string }).message).toContain("läuft weiter auf „Wohnzimmer“");
+		expect(h.fake.user("mika").player.isPlaying).toBe(true);
+	});
+
+	it("P3: not let into the listener's lock before the call's end — busy, and the queued turn sends nothing", async () => {
+		const { h, sid } = await listened(2);
+		const hub = userHub(h);
+		let release!: () => void;
+		hub.shell.chain = new Promise<void>((r) => {
+			release = r;
+		});
+		const before = JSON.stringify(saved(h));
+		const n = plays(h);
+		const started = Date.now();
+		const r = await Promise.race([
+			hub.haResume("mika", { name: "Wohnzimmer" }, 50),
+			new Promise((r) => setTimeout(() => r("still waiting"), 2_000)),
+		]);
+		expect(r).toEqual({ ok: true, value: { ok: false, code: "busy" } });
+		expect(Date.now() - started).toBeLessThan(1_000);
+		release();
+		await hub.shell.chain;
+		await new Promise((r) => setTimeout(r, 20));
+		expect(plays(h)).toBe(n);
+		expect(JSON.stringify(saved(h))).toBe(before);
+		expect(h.hub.savedSession(sid)!.pending ?? null).toBeNull();
+		// The edge answers it as 503 „busy“, with a fixed text.
+		const edge = await handleHaResume({
+			env: ENV,
+			authorization: `Bearer ${KEY}`,
+			readBody: async () => ({ ok: true, value: { device_name: "Wohnzimmer" } }),
+			allowed: () => true,
+			hubFor: () => ({ haResume: async () => r }),
+		});
+		expect(edge).toMatchObject({
+			status: 503,
+			body: {
+				ok: false,
+				error: { code: "busy", message: expect.stringContaining("nichts gestartet") },
+			},
+		});
+	});
+
+	it("P3: Spotify slow before the start — the call's end stops it, 503 busy, nothing sent", async () => {
+		for (const slowPath of ["/v1/me/player/devices", "/v1/me/player"]) {
+			const { h, sid, place } = await listened(2);
+			const n = plays(h);
+			const handle = h.fake.handle.bind(h.fake);
+			h.fake.handle = async (req: Request) => {
+				const res = await handle(req);
+				if (req.method === "GET" && new URL(req.url).pathname === slowPath) h.clock.t += 25_000;
+				return res;
+			};
+			const r = await call(h, { device_name: "Wohnzimmer" });
+			expect(r, slowPath).toMatchObject({ status: 503, body: { error: { code: "busy" } } });
+			expect(plays(h)).toBe(n);
+			const s = h.hub.savedSession(sid)!;
+			expect(s.currentIndex).toBe(place);
+			expect(s.pending ?? null).toBeNull();
+		}
+	});
+
+	it("P3: the start sent but not confirmed by the call's end — 202 unconfirmed, without waiting out Spotify's own timeout", async () => {
+		const { h } = await listened(2);
+		const t0 = h.clock.t;
+		const handle = h.fake.handle.bind(h.fake);
+		h.fake.handle = async (req: Request) => {
+			if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/player/play") {
+				h.fake.calls.push("PUT /v1/me/player/play");
+				return new Promise<Response>(() => {});
+			}
+			const res = await handle(req);
+			// Spotify took nearly the whole call: 100 ms remain.
+			h.clock.t = Math.max(h.clock.t, t0 + 19_900);
+			return res;
+		};
+		const started = Date.now();
+		const r = await call(h, { device_name: "Wohnzimmer" });
+		expect(Date.now() - started).toBeLessThan(5_000);
+		expect(r).toMatchObject({ status: 202, body: { error: { code: "unconfirmed" } } });
+	});
+
+	it("hardening: the key is compared by the runtime's crypto.subtle.timingSafeEqual", async () => {
+		timingSafe.mockClear();
+		expect(await sameSecret(KEY, KEY)).toBe(true);
+		expect(await sameSecret("short", KEY)).toBe(false);
+		expect(timingSafe).toHaveBeenCalledTimes(2);
+	});
+
+	it("hardening: the body is read only after the key, and at most 1 KB of it", async () => {
+		const readBody = vi.fn(async (): Promise<HaBody> => ({ ok: true, value: {} }));
+		const wrong = await call(null, undefined, { auth: `Bearer ${KEY}x`, readBody });
+		expect(wrong.status).toBe(401);
+		const off = await call(null, undefined, { allowed: false, readBody });
+		expect(off.status).toBe(403);
+		expect(readBody).not.toHaveBeenCalled();
+
+		const big = await call(null, undefined, {
+			readBody: async () => ({ ok: false, reason: "too_large" }),
+		});
+		expect(big).toMatchObject({ status: 413, body: { error: { code: "too_large" } } });
+		const notJson = await call(null, undefined, {
+			readBody: async () => ({ ok: false, reason: "invalid" }),
+		});
+		expect(notJson.status).toBe(400);
+
+		const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+			new Request("https://x/api/integrations/ha/resume", {
+				method: "POST",
+				body,
+				headers,
+				duplex: "half",
+			} as RequestInit);
+		expect(await readHaBody(post('{"device_name":"Wohnzimmer"}'))).toEqual({
+			ok: true,
+			value: { device_name: "Wohnzimmer" },
+		});
+		expect(await readHaBody(post("x".repeat(HA_BODY_LIMIT + 1)))).toEqual({
+			ok: false,
+			reason: "too_large",
+		});
+		expect(await readHaBody(post("{nope"))).toEqual({ ok: false, reason: "invalid" });
+		// Without a length up front: reading stops right past the limit.
+		let pulls = 0;
+		const endless = new ReadableStream<Uint8Array>({
+			pull(c) {
+				pulls++;
+				c.enqueue(new Uint8Array(300).fill(32));
+			},
+		});
+		expect(await readHaBody(post(endless))).toEqual({ ok: false, reason: "too_large" });
+		expect(pulls).toBeLessThan(10);
 	});
 });

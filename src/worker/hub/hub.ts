@@ -131,6 +131,7 @@ import {
 	type Fetcher,
 	publicCooldown,
 	RequestBudget,
+	type RequestDeadline,
 	SPOTIFY_COOLDOWN_SCOPES,
 	SpotifyClient,
 	type SpotifyCooldown,
@@ -765,8 +766,15 @@ type StepResult = { done: true } | { done: false; state: unknown; delayMs?: numb
 /** Which Spotify Connect device Home Assistant names: its id, or its name. */
 export type HaDeviceSelector = { id: string } | { name: string };
 
+/**
+ * Home Assistant's whole call, lock wait and Spotify included, ends well inside
+ * its `rest_command` timeout of 30 s (docs/HOME_ASSISTANT.md).
+ */
+export const HA_RESUME_BUDGET_MS = 20_000;
+
 export type HaResumeCode =
 	| "account"
+	| "busy"
 	| "not_connected"
 	| "no_cassette"
 	| "finished"
@@ -5553,8 +5561,17 @@ export class HubCore {
 	 * occurrence's id); every check below runs first and writes nothing to the
 	 * cassette when it fails.
 	 */
-	haResume(account: string, selector: HaDeviceSelector): Promise<HaResumeResult> {
-		const task = this.commandTail.then(() => this.performHaResume(account, selector));
+	haResume(
+		account: string,
+		selector: HaDeviceSelector,
+		budgetMs = HA_RESUME_BUDGET_MS,
+	): Promise<HaResumeResult> {
+		const deadline: RequestDeadline = {
+			at: this.now() + budgetMs,
+			now: () => this.now(),
+			hit: false,
+		};
+		const task = this.commandTail.then(() => this.performHaResume(account, selector, deadline));
 		this.commandTail = task.catch(() => undefined);
 		return task;
 	}
@@ -5562,12 +5579,16 @@ export class HubCore {
 	private async performHaResume(
 		account: string,
 		selector: HaDeviceSelector,
+		deadline: RequestDeadline,
 	): Promise<HaResumeResult> {
 		const refuse = (code: HaResumeCode, devices?: string[]): HaResumeResult => ({
 			ok: false,
 			code,
 			...(devices ? { devices } : {}),
 		});
+		const late = () => deadline.now() >= deadline.at;
+		// Past the call's end before anything was sent: stop, send nothing.
+		if (late()) return refuse("busy");
 		if (this.kvGet<{ id: string }>("profile")?.id !== account) return refuse("account");
 		if (!this.isConnected() || this.kvGet("suspended")) return refuse("not_connected");
 		const stationId = this.kvGet<number>("active_session_station");
@@ -5578,17 +5599,16 @@ export class HubCore {
 		const at = deck.items[session.currentIndex];
 		if (!at || session.currentIndex >= session.entryIds.length) return refuse("finished");
 
-		// The device: the cached list of the last minute, read once more on a miss.
-		const cached = this.kvGet<{ at: number; devices: DeviceView[] }>("spotify_devices");
-		let list =
-			cached && this.now() - cached.at < 60_000 && cached.devices.length
-				? cached.devices
-				: await this.readDevices(this.client(new RequestBudget(3)));
-		let match = matchHaDevice(list, selector);
-		if (match.kind !== "one" && list === cached?.devices) {
-			list = await this.readDevices(this.client(new RequestBudget(3)));
-			match = matchHaDevice(list, selector);
+		// The device: always from a fresh Spotify list. A cached list can hold a
+		// partial hit („Küche Echo“) while the named device („Echo“) is online.
+		let list: DeviceView[];
+		try {
+			list = await this.readDevices(this.client(new RequestBudget(3, deadline)));
+		} catch (err) {
+			if (deadline.hit || late()) return refuse("busy");
+			throw err;
 		}
+		const match = matchHaDevice(list, selector);
 		if (match.kind === "ambiguous") return refuse("device_ambiguous", match.names);
 		if (match.kind === "none")
 			return refuse(
@@ -5596,37 +5616,57 @@ export class HubCore {
 				list.map((d) => d.name),
 			);
 		if (match.device.restricted) return refuse("device_restricted");
+		if (late()) return refuse("busy");
 
 		const result = await this.resumeSession(session.stationId, match.device.id, {
 			sessionId: session.sessionId,
+			deadline,
 		});
-		if (!result.ok)
+		if (!result.ok) {
+			if (result.uncertain) return refuse("unconfirmed");
+			// The deadline stopped it before the start went out.
+			if (deadline.hit) return refuse("busy");
+			return refuse(result.error?.code ?? "unknown");
+		}
+
+		// Spotify confirmed the start. The answer is built from what was known
+		// before it; a failed read of the optional details never turns it into an error.
+		const device = { id: match.device.id, name: result.deviceName ?? match.device.name };
+		const positionOf = (row: StationRow, progressMs: number | null) => {
+			const total = row.pool_size;
+			const heard =
+				total !== null && row.fresh_remaining !== null ? total - row.fresh_remaining : null;
 			return {
-				ok: false,
-				code: result.uncertain ? "unconfirmed" : (result.error?.code ?? "unknown"),
-			};
-		const now = this.savedSession(session.stationId) ?? session;
-		const row = this.stationRow(session.stationId) ?? st;
-		const playing = (this.deckOf(row) ?? deck).items[now.currentIndex] ?? at;
-		const track = this.lookupTracks([playing.id], this.usedSources()).get(playing.id) ?? null;
-		const total = row.pool_size;
-		const heard =
-			total !== null && row.fresh_remaining !== null ? total - row.fresh_remaining : null;
-		return {
-			ok: true,
-			cassette: { id: row.id, name: row.name },
-			position: {
 				song: heard !== null && total !== null ? Math.min(heard + 1, total) : null,
 				of: total,
 				heard,
 				round: row.round_no || 1,
-				progressMs: now.progressMs,
-			},
-			track: track
-				? { id: track[0], title: track[1], artists: track[2].map(([, name]) => name) }
-				: { id: playing.id, title: null, artists: [] },
-			device: { id: match.device.id, name: result.deviceName ?? match.device.name },
+				progressMs,
+			};
 		};
+		try {
+			const now = this.savedSession(session.stationId) ?? session;
+			const row = this.stationRow(session.stationId) ?? st;
+			const playing = (this.deckOf(row) ?? deck).items[now.currentIndex] ?? at;
+			const track = this.lookupTracks([playing.id], this.usedSources()).get(playing.id) ?? null;
+			return {
+				ok: true,
+				cassette: { id: row.id, name: row.name },
+				position: positionOf(row, now.progressMs),
+				track: track
+					? { id: track[0], title: track[1], artists: track[2].map(([, name]) => name) }
+					: { id: playing.id, title: null, artists: [] },
+				device,
+			};
+		} catch {
+			return {
+				ok: true,
+				cassette: { id: st.id, name: st.name },
+				position: positionOf(st, session.progressMs),
+				track: { id: at.id, title: null, artists: [] },
+				device,
+			};
+		}
 	}
 
 	public savedSession(stationId?: number): SavedSession | null {
@@ -6342,7 +6382,7 @@ export class HubCore {
 	private async resumeSession(
 		stationId: number,
 		deviceId?: string | null,
-		opts: { newQueue?: boolean; sessionId?: string } = {},
+		opts: { newQueue?: boolean; sessionId?: string; deadline?: RequestDeadline } = {},
 	): Promise<PlayResult> {
 		const st = this.stationRow(stationId);
 		if (!st) return fail("unknown", "Diese Warteschlange gibt es nicht.");
@@ -6351,7 +6391,7 @@ export class HubCore {
 		let session = this.savedSession(stationId);
 		if (opts.sessionId && session?.sessionId !== opts.sessionId)
 			return fail("unknown", "Die Ansicht ist veraltet. Bitte aktualisieren.");
-		const budget = new RequestBudget(BUDGET_PER_INVOCATION);
+		const budget = new RequestBudget(BUDGET_PER_INVOCATION, opts.deadline ?? null);
 		const client = this.client(budget);
 		let transportAttempted = false;
 		try {

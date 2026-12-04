@@ -67,6 +67,12 @@ test("HA setzt die letzte Kassette fort, nicht die Spotify-Wiedergabe danach", a
 	expect((await post({ device_name: "Schreibtisch" }, `${KEY}x`)).status()).toBe(401);
 	expect((await ha.post(PATH, { data: { device_name: "Schreibtisch" } })).status()).toBe(401);
 	expect((await post({})).status()).toBe(400);
+	// Body read only after the key, at most 1 KB of it.
+	const big = { device_name: "Schreibtisch", pad: "x".repeat(2_000) };
+	expect((await post(big, `${KEY}x`)).status()).toBe(401);
+	const tooLarge = await post(big);
+	expect(tooLarge.status()).toBe(413);
+	expect((await tooLarge.json()).error.code).toBe("too_large");
 	expect((await ha.get(PATH)).status()).toBe(405);
 
 	// Mika plays „Alles“ in the app for a while, then pauses.

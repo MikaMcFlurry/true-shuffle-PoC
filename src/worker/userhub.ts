@@ -597,8 +597,28 @@ export class UserHub extends DurableObject<Env> {
 	 * Home Assistant: no session; the Worker proved the HA key and that `account`
 	 * is the one bound account. In the listener's own lock, like every app tap.
 	 */
-	haResume(account: string, selector: HaDeviceSelector) {
-		return this.exclusive(() => this.hub().haResume(account, selector));
+	haResume(account: string, selector: HaDeviceSelector, budgetMs: number) {
+		// One end for the whole call: the wait for this lock counts against it.
+		// Not let in by then: „busy“, and the queued turn later sends nothing.
+		const end = Date.now() + budgetMs;
+		let turn = "waiting";
+		const run = this.exclusive(() => {
+			if (turn === "abandoned" || Date.now() >= end) {
+				turn = "abandoned";
+				return { ok: false as const, code: "busy" as const };
+			}
+			turn = "started";
+			return this.hub().haResume(account, selector, end - Date.now());
+		});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const busy = new Promise<Awaited<typeof run>>((resolve) => {
+			timer = setTimeout(() => {
+				if (turn !== "waiting") return;
+				turn = "abandoned";
+				resolve({ ok: true, value: { ok: false, code: "busy" } });
+			}, budgetMs);
+		});
+		return Promise.race([run, busy]).finally(() => clearTimeout(timer));
 	}
 	/** A command from a personal key: no session, the key's id is the proof. */
 	remote(kid: string, action: RemoteAction) {
