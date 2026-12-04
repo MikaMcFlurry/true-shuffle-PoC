@@ -7,10 +7,13 @@ retry policy lives here once instead of in each connector.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
-from typing import Any, Dict, Optional
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any, Dict, Iterator, Optional
 
 import httpx
 
@@ -46,6 +49,58 @@ def sequential_lock(key: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _locks[key] = lock
     return lock
+
+
+# ---------------------------------------------------------------------------
+# Did a request leave this process? (opt-in, per task)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class WireLog:
+    """What happened on the wire while :func:`watch_wire` was active.
+
+    Lets a caller tell "certainly not executed" from "maybe executed" for a
+    command, on the HTTP level instead of guessing from the connector call:
+
+    * ``sent`` — at least one attempt may have left this process;
+    * ``unclear`` — for at least one attempt the service's verdict is unknown
+      (transfer error or cancellation after connecting may have succeeded,
+      or a 5xx);
+    * ``accepted`` — at least one attempt got a 2xx/3xx answer.
+
+    A connect failure (nothing was written) or waiting for a lock, the
+    throttle or the connection pool never counts as sent.  A 4xx/429 answer
+    counts as sent but definitely refused.
+    """
+
+    sent: bool = False
+    unclear: bool = False
+    accepted: bool = False
+
+
+_wire_log: ContextVar[Optional[WireLog]] = ContextVar("http_wire_log", default=None)
+
+#: Transport errors raised before any byte of the request went out.
+_NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+@contextlib.contextmanager
+def watch_wire(log: WireLog) -> Iterator[WireLog]:
+    """Record into *log* every :func:`request` this task makes meanwhile."""
+    token = _wire_log.set(log)
+    try:
+        yield log
+    finally:
+        _wire_log.reset(token)
+
+
+def _note_wire(*, unclear: bool = False, accepted: bool = False) -> None:
+    log = _wire_log.get()
+    if log is None:
+        return
+    log.sent = True
+    log.unclear = log.unclear or unclear
+    log.accepted = log.accepted or accepted
 
 
 # ---------------------------------------------------------------------------
@@ -126,11 +181,22 @@ async def request(
                 json=json_body, data=data,
             )
         except httpx.HTTPError as exc:
+            if not isinstance(exc, _NOT_SENT):
+                _note_wire(unclear=True)
             last_error = str(exc)
             if attempt == MAX_RETRIES:
                 raise ProviderError(f"{provider}: network error — {exc}") from exc
             await asyncio.sleep(2 ** (attempt - 1))
             continue
+        except asyncio.CancelledError:
+            # The caller's deadline hit mid-transfer: may or may not be out.
+            _note_wire(unclear=True)
+            raise
+        else:
+            # Noted before the client is closed, so a cancellation during
+            # aclose() cannot hide an answer that already arrived.
+            _note_wire(unclear=resp.status_code >= 500,
+                       accepted=resp.status_code < 400)
         finally:
             if owns_client:
                 await active.aclose()
@@ -168,7 +234,7 @@ async def request(
             continue
 
         if resp.status_code in (401, 403):
-            raise _tagged(_auth_error(provider, resp), resp.status_code)
+            raise _tagged(_auth_error(provider, resp), resp.status_code, resp)
 
         if resp.status_code >= 400:
             # ERR-01: the one 4xx the listener can fix in seconds — say so
@@ -179,11 +245,11 @@ async def request(
                     ProviderNoActiveDevice(
                         f"{provider}: no active device — {_snippet(resp)}"
                     ),
-                    resp.status_code,
+                    resp.status_code, resp,
                 )
             raise _tagged(
                 ProviderError(f"{provider}: HTTP {resp.status_code} — {_snippet(resp)}"),
-                resp.status_code,
+                resp.status_code, resp,
             )
 
         if not expect_json:
@@ -199,14 +265,22 @@ async def request(
                         f"({last_error or 'unknown error'})")
 
 
-def _tagged(exc: ProviderError, status: int) -> ProviderError:
-    """Record the service's own status code on the error before it travels.
+def _tagged(exc: ProviderError, status: int,
+            resp: Optional[httpx.Response] = None) -> ProviderError:
+    """Record the service's own status code and body on the error.
 
     Connectors need to tell "you may not read this" from "this is broken", and
     grepping the message for a number is the kind of check that survives right
-    up until someone rewords the message.
+    up until someone rewords the message.  The body is kept parsed and
+    complete (``error_body``): the message only carries a shortened snippet,
+    and a field read from a cut-off text can silently go missing.
     """
     exc.http_status = status
+    if resp is not None:
+        try:
+            exc.error_body = json.loads(resp.text or "")
+        except (ValueError, TypeError):
+            exc.error_body = None
     return exc
 
 

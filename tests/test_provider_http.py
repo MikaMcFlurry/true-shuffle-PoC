@@ -776,3 +776,34 @@ async def test_youtube_asks_for_the_snippet_so_category_is_available(stub):
     ])
     [p async for p in YouTubeMusicProvider().iter_playlist_tracks(TOKEN, "pl1")]
     assert "snippet" in s.calls[1]["params"]["part"]
+
+
+async def test_wire_log_and_error_body():
+    """``watch_wire`` records what left on the HTTP level; the complete body
+    travels parsed on the error (``error_body``), not only the snippet."""
+    import httpx
+
+    def answer(status, body=None):
+        return httpx.MockTransport(lambda request: httpx.Response(status, json=body))
+
+    async def send(transport):
+        async with httpx.AsyncClient(transport=transport) as c:
+            return await provider_http.request("PUT", "https://x.test/play",
+                                               provider="spotify", client=c,
+                                               expect_json=False)
+
+    outside = provider_http.WireLog()
+    await send(answer(204))                       # not watched → not recorded
+    assert outside == provider_http.WireLog()
+
+    with provider_http.watch_wire(provider_http.WireLog()) as ok:
+        await send(answer(204))
+    assert (ok.sent, ok.unclear, ok.accepted) == (True, False, True)
+
+    long_body = {"error": "invalid_client", "error_description": "x" * 600}
+    with provider_http.watch_wire(provider_http.WireLog()) as refused, \
+            pytest.raises(ProviderError) as caught:
+        await send(answer(400, long_body))
+    assert (refused.sent, refused.unclear, refused.accepted) == (True, False, False)
+    assert caught.value.error_body == long_body
+    assert len(str(caught.value)) < 400           # the message stays a snippet

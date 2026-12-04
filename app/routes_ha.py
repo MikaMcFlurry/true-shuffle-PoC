@@ -40,13 +40,30 @@ refresh, the device lookup, the wait for the run lock and the start; arming
 the watcher waits at most until the budget ends, then continues in the
 background.  When it runs out, the answer is 503 ``spotify_busy``.
 
-A failed attempt does not leave the run ``active`` behind: status and device
-are remembered under the lock before anything runs and put back (under the
-same lock) when the start certainly failed.  ``maybe_sent: true`` only when
-the play call itself was under way and its outcome is unclear — and then one
-``GET /me/player`` decides: the expected card playing on the target keeps the
-run, anything else is taken back too.  All of this lives here; runs.start,
-the watcher and the locks are unchanged.
+A failed attempt does not leave the run ``active`` behind.  The run lock
+(:func:`app.runs.advance_lock`) is held without a gap from the snapshot of
+status and device, through „Fortsetzen" and „Start", to the take-back:
+
+* the start **certainly failed** (Spotify refused the play with a 4xx, or it
+  never left this process) → status and device go back to the snapshot,
+  each field only if it changed;
+* the outcome is **unclear** (timeout, network error or 5xx after the play
+  request may have gone out) or Spotify **accepted** the play → nothing is
+  taken back, the answer says ``maybe_sent: true``.
+
+Who can write the run meanwhile: everything that takes the same lock waits —
+the browser's „Start" and device change, „Weiter"/„Zurück"/track events,
+rules, reset, apply-sync and the watcher (app/routes_api.py, app/watcher.py).
+Not covered (an honest exception, unchanged from today): the browser's
+„Pause", „Abbrechen", „Stopp" and „Fortsetzen" (``POST /api/runs/{id}/pause|
+cancel|stop|resume``) write the status WITHOUT this lock.  Such a click
+landing inside the HA attempt is not ordered against it; the field-wise
+take-back then only rewrites a field that differs from the snapshot.
+
+"Gone out" is recorded on the HTTP level (:func:`providers.http.watch_wire`
+around the connector's play calls), not when the connector is called.
+All of this lives here; runs.start, resume_run, the watcher and the lock are
+unchanged.
 
 Errors are ``{"ok": false, "error": <code>, "message": <fixed German text>}``;
 the provider's own text never reaches the caller (it is logged by type only).
@@ -55,8 +72,7 @@ the provider's own text never reaches the caller (it is logged by type only).
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
+import dataclasses
 import logging
 import secrets
 from dataclasses import dataclass, replace
@@ -70,7 +86,8 @@ from app.accounts import AccountMismatch, AccountNotConnected, Session
 from app.config import get_settings
 from app.watcher import watcher
 from core.engine import RunError
-from core.models import Device, RunState, RunStatus
+from core.models import Device, RunStatus
+from providers import http
 from providers.base import (
     ProviderAuthError,
     ProviderError,
@@ -266,19 +283,13 @@ def match_device(devices: List[Device], *, device_id: Optional[str],
 def _oauth_error(exc: ProviderError) -> str:
     """The OAuth ``error`` field of a refused token refresh, or ``""``.
 
-    ``providers.http`` carries the token endpoint's body as
-    ``"<provider>: HTTP 400 — <body>"`` (401 as ``credentials rejected —``);
-    that body is the RFC 6749 §5.2 JSON object.  Only its ``error`` field is
-    read — never ``error_description`` or any other free text.
+    Read from ``exc.error_body`` — the token endpoint's COMPLETE answer, parsed
+    by ``providers.http`` (RFC 6749 §5.2 JSON object).  Never from the
+    message: that carries only a shortened snippet, and a long
+    ``error_description`` would cut the object open.  Only ``error`` is read —
+    never ``error_description`` or any other free text.
     """
-    text = str(exc)
-    start = text.find("{")
-    if start < 0:
-        return ""
-    try:
-        body, _ = json.JSONDecoder().raw_decode(text, start)
-    except ValueError:
-        return ""
+    body = getattr(exc, "error_body", None)
     if not isinstance(body, dict):
         return ""
     error = body.get("error")
@@ -338,11 +349,10 @@ def _busy(maybe_sent: bool) -> HAError:
 
 
 # ---------------------------------------------------------------------------
-# A failed attempt: take it back, or find out whether it landed
+# A failed attempt: take it back only when it certainly failed
 # ---------------------------------------------------------------------------
 
-#: Extra time after the budget for the one /me/player check and the
-#: take-back under the run lock.
+#: Upper bound for the take-back's one row write (still under the lock).
 _SETTLE_SECONDS = 4.0
 
 
@@ -352,20 +362,25 @@ class _Attempt:
 
     run_id: int
     user_id: int
-    session: Optional[Session] = None
     #: (status, device_id) of the run read under the lock, BEFORE anything ran.
     snapshot: Optional[Tuple[RunStatus, Optional[str]]] = None
     #: The device the start drives (chosen one, else the run's own).
     target: Optional[str] = None
-    #: True from the moment the play command itself is being sent.
-    play_sent: bool = False
+    #: What the play requests did on the HTTP level (see providers.http).
+    wire: http.WireLog = dataclasses.field(default_factory=http.WireLog)
+
+    @property
+    def maybe_sent(self) -> bool:
+        """Could Spotify have started the music despite the failure?"""
+        return self.wire.unclear or self.wire.accepted
 
 
 class _PlayWatch:
-    """The session's connector, unchanged, except that it notes the play call.
+    """The session's connector, unchanged, except that its play calls are
+    watched on the wire (:func:`providers.http.watch_wire`).
 
-    Everything before the play (shuffle/repeat off, helper playlist) cannot
-    have started any music, so only a failure from here on is "maybe sent".
+    Only the play request itself can start music; shuffle/repeat off and the
+    helper playlist before it cannot, so they are not recorded.
     """
 
     def __init__(self, inner: Any, attempt: _Attempt) -> None:
@@ -376,90 +391,90 @@ class _PlayWatch:
         return getattr(self._inner, name)
 
     async def play(self, *args: Any, **kwargs: Any) -> Any:
-        self._attempt.play_sent = True
-        return await self._inner.play(*args, **kwargs)
+        with http.watch_wire(self._attempt.wire):
+            return await self._inner.play(*args, **kwargs)
 
     async def play_context(self, *args: Any, **kwargs: Any) -> Any:
-        self._attempt.play_sent = True
-        return await self._inner.play_context(*args, **kwargs)
+        with http.watch_wire(self._attempt.wire):
+            return await self._inner.play_context(*args, **kwargs)
 
 
-#: Refusals Spotify answers definitively: nothing started.
-_REFUSALS = (ProviderNoActiveDevice, ProviderPaidTierRequired, ProviderQuotaError,
-             ProviderAuthError)
+async def _take_back(attempt: _Attempt) -> None:
+    """Put status and device back to the snapshot — field by field.
 
-
-def _unclear(attempt: _Attempt, exc: Optional[BaseException]) -> bool:
-    """Could the play command have reached Spotify despite the failure?"""
-    if not attempt.play_sent:
-        return False
-    if exc is None:                              # timeout after the play call
-        return True
-    if isinstance(exc, _REFUSALS):
-        return False
-    status = getattr(exc, "http_status", None)
-    return not (status is not None and 400 <= int(status) < 500)
-
-
-async def _is_playing(attempt: _Attempt, state: RunState) -> bool:
-    """One look at /me/player: the expected card, playing, on the target."""
-    session = attempt.session
-    if session is None:
-        return True
-    try:
-        now = await session.provider.get_playback_state(session.token)
-    except ProviderError:
-        return True                              # cannot tell → stays "maybe"
-    return bool(
-        now is not None and now.is_playing
-        and now.track_id == state.current_track_id
-        and (attempt.target is None or now.device_id == attempt.target)
-    )
-
-
-async def _settle_failure(attempt: _Attempt, *, unclear: bool) -> bool:
-    """Undo what a failed attempt left on the run; return ``maybe_sent``.
-
-    Under the run lock (the same one the start used): when the attempt
-    certainly failed — or Spotify, asked once, is not playing the expected
-    card on the device — status and device go back to the snapshot.  Only the
-    run row is touched, with ``db.update_run`` (the function every status
-    change uses); a card that :func:`runs.start` already booked as played
-    stays booked (it had played).  A run somebody else moved since (other
-    status or device) is left alone.
+    Called only while the caller STILL holds the run lock it took the snapshot
+    under, so nothing that takes this lock can have moved the run meanwhile.
+    Each field is written only when it differs from the snapshot; a card that
+    :func:`runs.start` already booked as played stays booked.  Uses
+    ``db.update_run`` (the function every status change uses).
     """
     if attempt.snapshot is None:
-        return False                             # nothing was changed yet
+        return                                   # nothing was changed yet
+    old_status, old_device = attempt.snapshot
     try:
         async with asyncio.timeout(_SETTLE_SECONDS):
-            async with runs.advance_lock(attempt.run_id):
-                state = await runs.get_state(attempt.run_id, attempt.user_id)
-                if state is None:
-                    return unclear
-                if unclear and await _is_playing(attempt, state):
-                    return True
-                await _revert(attempt, state)
-                return False
+            state = await runs.get_state(attempt.run_id, attempt.user_id)
+            if state is None:
+                return
+            changes: Dict[str, Any] = {}
+            if state.status is not old_status:
+                changes["status"] = old_status.value
+            if state.device_id != old_device:
+                if old_device is None:
+                    changes["clear_device"] = True
+                else:
+                    changes["device_id"] = old_device
+            if not changes:
+                return
+            await db.update_run(attempt.run_id, **changes)
+            logger.info("ha resume: run %s taken back (%s) after a failed start",
+                        attempt.run_id, ", ".join(sorted(changes)))
     except Exception:
-        logger.warning("ha resume: could not settle run %s after a failed start",
-                       attempt.run_id, exc_info=True)
-        return unclear
+        logger.warning("ha resume: could not take run %s back after a failed "
+                       "start", attempt.run_id, exc_info=True)
 
 
-async def _revert(attempt: _Attempt, state: RunState) -> None:
-    assert attempt.snapshot is not None
-    old_status, old_device = attempt.snapshot
-    if state.status is not RunStatus.ACTIVE or state.device_id != attempt.target:
-        return                                   # not (only) ours any more
-    if old_status is RunStatus.ACTIVE and old_device == state.device_id:
-        return                                   # nothing to take back
-    if old_device is None:
-        await db.update_run(attempt.run_id, status=old_status.value, clear_device=True)
+async def _start_locked(attempt: _Attempt, session: Session,
+                        device: Optional[Device], deadline: float) -> Any:
+    """Snapshot → „Fortsetzen" → „Start" → on failure take-back.
+
+    The CALLER holds ``runs.advance_lock(run_id)`` for the whole call.  None
+    of runs.get_state / resume_run / start takes that lock itself (it is an
+    ``asyncio.Lock`` and not re-entrant), exactly like ``POST
+    /api/runs/{id}/start`` calls runs.start under it.
+    """
+    try:
+        async with asyncio.timeout_at(deadline):
+            state = await runs.get_state(attempt.run_id, attempt.user_id)
+            if state is None:
+                raise _no_run()
+            attempt.snapshot = (state.status, state.device_id)
+            attempt.target = device.id if device else state.device_id
+            if state.status is RunStatus.STOPPED:
+                # The dashboard's „Fortsetzen" (POST /api/runs/{id}/resume).
+                resumed = await runs.resume_run(session, attempt.run_id)
+                if resumed is None:
+                    raise _no_run()
+                state = resumed
+            # The player's „Start": the chosen device, else the run's own.
+            # Same session; its connector's play calls watched on the wire.
+            return await runs.start(
+                replace(session, provider=_PlayWatch(session.provider, attempt)),
+                state, device_id=attempt.target,
+            )
+    except TimeoutError as exc:
+        err, cause = _busy(maybe_sent=attempt.maybe_sent), exc
+    except RunError as exc:
+        err, cause = _run_conflict(), exc
+    except ProviderError as exc:
+        err, cause = _provider_error(exc, maybe_sent=attempt.maybe_sent), exc
+    if attempt.maybe_sent:
+        logger.info("ha resume: start of run %s failed with unclear outcome — "
+                    "left as it is", attempt.run_id)
     else:
-        await db.update_run(attempt.run_id, status=old_status.value,
-                            device_id=old_device)
-    logger.info("ha resume: run %s back to %s after a failed start",
-                attempt.run_id, old_status.value)
+        await _take_back(attempt)
+    err.extra["maybe_sent"] = attempt.maybe_sent
+    raise err from cause
 
 
 #: Watcher starts still running after the answer went out (kept referenced).
@@ -503,8 +518,9 @@ async def _resume(request: Request) -> JSONResponse:
     loop = asyncio.get_running_loop()
     budget = max(1.0, float(get_settings().ha_resume_budget_seconds))
     deadline = loop.time() + budget
+    lock = runs.advance_lock(run_id)
     try:
-        async with asyncio.timeout(budget):
+        async with asyncio.timeout_at(deadline):
             try:
                 # The Spotify id is checked on the account row the token is
                 # read from, before any refresh or player command.
@@ -513,44 +529,26 @@ async def _resume(request: Request) -> JSONResponse:
                 )
             except ProviderError as exc:
                 raise _session_error(exc) from exc
-            attempt.session = session
 
             device: Optional[Device] = None
             if device_id or device_name:
-                device = match_device(
-                    await session.provider.list_devices(session.token),
-                    device_id=device_id, device_name=device_name,
-                )
+                try:
+                    devices = await session.provider.list_devices(session.token)
+                except ProviderError as exc:
+                    raise _provider_error(exc, maybe_sent=False) from exc
+                device = match_device(devices, device_id=device_id,
+                                      device_name=device_name)
 
-            # Same lock as the player's „Start" (POST /api/runs/{id}/start);
-            # „Fortsetzen" runs inside it too so the state is read once.
-            async with runs.advance_lock(run_id):
-                state = await runs.get_state(run_id, user_id)
-                if state is None:
-                    raise _no_run()
-                attempt.snapshot = (state.status, state.device_id)
-                attempt.target = device.id if device else state.device_id
-                if state.status is RunStatus.STOPPED:
-                    # The dashboard's „Fortsetzen" (POST /api/runs/{id}/resume).
-                    resumed = await runs.resume_run(session, run_id)
-                    if resumed is None:
-                        raise _no_run()
-                    state = resumed
-                # The player's „Start": the chosen device, else the run's own.
-                # Same session, its connector only noting the play call.
-                decision = await runs.start(
-                    replace(session, provider=_PlayWatch(session.provider, attempt)),
-                    state, device_id=attempt.target,
-                )
+            # Same lock as the player's „Start" (POST /api/runs/{id}/start),
+            # „Weiter", device change and the watcher.  Held from here to the
+            # end of a possible take-back — see _start_locked.
+            await lock.acquire()
     except TimeoutError as exc:
-        sent = await _settle_failure(attempt, unclear=_unclear(attempt, None))
-        raise _busy(maybe_sent=sent) from exc
-    except RunError as exc:
-        await _settle_failure(attempt, unclear=False)
-        raise _run_conflict() from exc
-    except ProviderError as exc:
-        sent = await _settle_failure(attempt, unclear=_unclear(attempt, exc))
-        raise _provider_error(exc, maybe_sent=sent) from exc
+        raise _busy(maybe_sent=False) from exc
+    try:
+        decision = await _start_locked(attempt, session, device, deadline)
+    finally:
+        lock.release()
 
     if decision.completed:
         raise _run_completed()
@@ -560,8 +558,14 @@ async def _resume(request: Request) -> JSONResponse:
     task = asyncio.ensure_future(watcher.ensure(run_id, user_id))
     _BACKGROUND.add(task)
     task.add_done_callback(_forget)
-    with contextlib.suppress(TimeoutError):
+    try:
         await asyncio.wait_for(asyncio.shield(task), max(0.1, deadline - loop.time()))
+    except TimeoutError:
+        pass                                     # keeps arming in the background
+    except Exception:
+        # The play has landed: a watcher that fails to arm is logged (by
+        # _forget), not turned into an error for the caller.
+        pass
 
     state = await runs.get_state(run_id, user_id)
     payload: Dict[str, Any] = {}
