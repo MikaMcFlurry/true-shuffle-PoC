@@ -96,6 +96,14 @@ class Settings(BaseSettings):
     # not protect.
     access_code: str = ""
 
+    # -- Home Assistant ------------------------------------------------------
+    # POST /api/integrations/ha/resume (app/routes_ha.py). Off unless BOTH the
+    # key and the Spotify user id it acts for are set; see DEPLOY.md.
+    ha_resume_key: str = ""
+    ha_resume_spotify_user: str = ""
+    #: One budget for token refresh, device lookup, lock wait and start.
+    ha_resume_budget_seconds: float = 15.0
+
     # -- demo --------------------------------------------------------------
     # An in-memory connector so every function can be exercised without any
     # streaming credentials. Off by default; never a claim about a real service.

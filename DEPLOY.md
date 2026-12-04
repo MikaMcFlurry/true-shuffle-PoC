@@ -241,6 +241,150 @@ also deine Läufe nicht, auch wenn ihr denselben Code habt.
 
 ---
 
+## Home-Assistant-Anbindung
+
+Ein schmaler Endpunkt, damit Home Assistant per Knopf oder Automation den
+**zuletzt gespielten Live-Modus-Lauf** (Spotify) auf einem bestimmten Gerät
+fortsetzen kann. Er macht genau das, was man heute im Dashboard klickt — mit
+denselben Funktionen und Sperren, ohne eigene Wiedergabelogik:
+
+1. den zuletzt gespielten Lauf dieses Kontos öffnen,
+2. „Fortsetzen" (`runs.resume_run`, nur bei gestopptem Lauf — wie der Knopf
+   im Dashboard),
+3. „Start" im Player auf dem gewünschten Gerät (`runs.start` unter
+   `runs.advance_lock`, danach `watcher.ensure` — wie `POST /api/runs/{id}/start`).
+
+Die Lautstärke wird nie angefasst.
+
+### Einschalten
+
+```bash
+# Schlüssel erzeugen und direkt als Secret setzen — nicht in die Shell-History tippen
+fly secrets set HA_RESUME_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+# Pflicht: die Spotify-Nutzer-ID, für die Home Assistant handeln darf
+fly secrets set HA_RESUME_SPOTIFY_USER="<spotify-user-id>"
+# optional, Standard 15
+# fly secrets set HA_RESUME_BUDGET_SECONDS=15
+```
+
+| Variable | Pflicht | Bedeutung |
+|---|---|---|
+| `HA_RESUME_KEY` | ja | Bearer-Schlüssel; Vergleich in konstanter Zeit |
+| `HA_RESUME_SPOTIFY_USER` | ja | Spotify-Nutzer-ID des Kontos; nur dessen Läufe zählen |
+| `HA_RESUME_BUDGET_SECONDS` | nein | Gesamtzeitbudget je Aufruf (Standard 15) |
+
+Fehlt einer der beiden Pflichtwerte, antwortet der Endpunkt `503 disabled`.
+Die Spotify-ID wird an der Konto-Zeile geprüft, aus der das Token geladen
+wird, bevor ein Befehl an Spotify geht — ist dort inzwischen ein anderes
+Konto verbunden, kommt `404 account_not_found`.
+
+Der Zugangscode (`ACCESS_CODE`) entfällt **nur** für den exakten rohen Pfad
+`/api/integrations/ha/resume` mit `POST`. Andere Methoden, Nachbarpfade,
+Schrägstrich am Ende, prozentkodierte oder `..`-Varianten bleiben hinter dem
+Code.
+
+**Welcher Lauf?** Ein Spotify-Lauf im Live-Modus (`active`/`paused`/`stopped`,
+nicht archiviert), dessen Verlauf das jüngste echte Wiedergabeereignis enthält:
+`started` (Startbefehl wurde von Spotify angenommen), `advanced` (gespielte
+Karte verbucht) oder `replayed` — nur angewandte Einträge, sortiert nach der
+fortlaufenden Ereignis-ID. Ein frisch gemischter, nie gespielter Lauf hat nur
+`run_created` und wird **nie** gewählt. Grenze: Das ist der vorhandene
+Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
+„Ton bestätigt"; dieselbe Bedeutung wie im Verlauf der App.
+
+**Ablehnung durch die bestehende Logik:** Ist für dieselbe Browser-Identität
+schon ein anderer Lauf `active` (z. B. ein gerade neu gemischter), lehnt
+`runs.resume_run`/`runs.start` ab — genau wie beim Klick im Dashboard. Antwort
+`409 run_conflict`, an keinem Lauf ändert sich etwas.
+
+**Nicht behandelt (bewusst):** Seltene Randfälle mit **mehreren Sitzungen**
+derselben Person (mehrere Browser-Identitäten mit demselben Spotify-Konto,
+die gleichzeitig steuern; Läufe, die noch an ein früher verbundenes Konto
+gebunden sind; Sperren über Identitäten hinweg) sind in PR #46 untersucht und
+dokumentiert und werden hier **nicht** behandelt. Diese Variante ändert weder
+`runs.start` noch Watcher, Sperren, Migrationen oder Player-Logik.
+
+### Anfrage
+
+`POST /api/integrations/ha/resume`, Header `Authorization: Bearer <HA_RESUME_KEY>`,
+Body (alles optional):
+
+```json
+{"device_name": "Wohnzimmer"}
+{"spotify_device_id": "abc123…"}
+{}
+```
+
+`device_name` wird über `GET /me/player/devices` aufgelöst: erst exakt (ohne
+Groß/Klein), sonst ein **eindeutiger** Teiltreffer. Ohne Gerät gilt wie im
+Player das gespeicherte Gerät des Laufs (ein gestoppter Lauf hat keins mehr —
+dann spielt Spotify auf dem gerade aktiven Gerät).
+
+### Antworten
+
+Erfolg, `200`:
+
+```json
+{"ok": true, "status": "playing", "run_id": 12, "run_name": "Alles · 2",
+ "playlist_name": "Alles", "cursor": 41, "total": 812,
+ "track": {"id": "…", "name": "…", "artist": "…"},
+ "device": {"id": "…", "name": "Wohnzimmer"}}
+```
+
+Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Satz>"}`
+— nie Spotify-Rohtext:
+
+| HTTP | `error` | Bedeutung |
+|---|---|---|
+| 503 | `disabled` | `HA_RESUME_KEY` oder `HA_RESUME_SPOTIFY_USER` nicht gesetzt |
+| 401 | `unauthorized` | Schlüssel fehlt/falsch |
+| 400 | `bad_request` | Body kein JSON-Objekt / Feld kein Text |
+| 404 | `account_not_found` | das eingestellte Spotify-Konto ist nicht (mehr) verbunden |
+| 404 | `no_run` | kein fortsetzbarer, schon einmal gespielter Live-Modus-Lauf |
+| 404 | `device_not_found` | Gerät nicht sichtbar; zusätzlich `available_devices` (nur nach erfolgreicher Anmeldung) |
+| 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
+| 409 | `run_conflict` | die bestehende Logik lehnt ab (anderer Lauf aktiv, Lauf beendet) |
+| 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
+| 409 | `spotify_reauth_required` | Spotify-Anmeldung ungültig/abgelaufen, auch `invalid_grant` beim Erneuern → in der App neu verbinden |
+| 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
+| 402 | `spotify_premium_required` | kein Premium |
+| 429 | `spotify_rate_limited` | Spotify bremst / Kontingent erschöpft |
+| 503 | `spotify_busy` | Zeitbudget überschritten; `maybe_sent: false` = es wurde nichts gestartet, `maybe_sent: true` = der Startbefehl könnte Spotify schon erreicht haben |
+| 502 | `spotify_error` | sonstiger Spotify-Fehler (ggf. `maybe_sent: true`) |
+
+**Zeitbudget:** Token-Erneuerung, Geräteliste, Warten auf die Lauf-Sperre und
+der Start teilen sich `HA_RESUME_BUDGET_SECONDS` (Standard 15 s). Läuft es
+ab, bevor der Startbefehl unterwegs war, ist nichts gestartet. Läuft es
+währenddessen ab, sagt die Antwort das ehrlich (`maybe_sent: true`); ein
+eventuell schon `active` gesetzter Lauf wird vom Watcher-Supervisor
+(`WATCHER_SUPERVISOR_SECONDS`) wie jeder andere aktive Lauf wieder
+aufgenommen. Der `timeout` des `rest_command` muss **größer** sein als das
+Budget: `25` s.
+
+### Beispiel `rest_command` (Home Assistant)
+
+Optionen laut <https://www.home-assistant.io/integrations/rest_command/>
+(`url`, `method`, `headers`, `content_type`, `payload`, `timeout`).
+
+```yaml
+# configuration.yaml — der Schlüssel gehört in secrets.yaml:
+#   true_shuffle_auth: "Bearer <HA_RESUME_KEY>"
+rest_command:
+  true_shuffle_fortsetzen:
+    url: "https://<app>.fly.dev/api/integrations/ha/resume"
+    method: POST
+    headers:
+      Authorization: !secret true_shuffle_auth
+    content_type: "application/json"
+    payload: '{"device_name": "Wohnzimmer"}'
+    timeout: 25   # > HA_RESUME_BUDGET_SECONDS (15)
+```
+
+Im Skript kann die Antwort ausgewertet werden (`response_variable: ts`, dann
+`ts.status`, `ts.content.error`, `ts.content.message` für eine Push-Meldung).
+
+---
+
 ## Betrieb
 
 ```bash
