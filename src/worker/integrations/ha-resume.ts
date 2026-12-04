@@ -26,8 +26,13 @@ const MIN_KEY_LENGTH = 32;
 /** `{"device_name": …}` fits many times over; more is read no further. */
 export const HA_BODY_LIMIT = 1024;
 
+/** Fixed text when the body could not be read at all (connection broke, stream failed). */
+export const HA_UNREADABLE_MESSAGE = "Die Anfrage konnte nicht gelesen werden.";
+
 /** The request body, read only after the key was proven. */
-export type HaBody = { ok: true; value: unknown } | { ok: false; reason: "too_large" | "invalid" };
+export type HaBody =
+	| { ok: true; value: unknown }
+	| { ok: false; reason: "too_large" | "invalid" | "unreadable" };
 
 /** UserHub's answer shape (src/worker/userhub.ts), repeated so tests need no Workers runtime types. */
 type RpcResult<T> =
@@ -143,18 +148,24 @@ export async function readHaBody(req: Request, limit = HA_BODY_LIMIT): Promise<H
 	const declared = Number(req.headers.get("content-length") ?? Number.NaN);
 	if (Number.isFinite(declared) && declared > limit) return { ok: false, reason: "too_large" };
 	if (!req.body) return { ok: false, reason: "invalid" };
-	const reader = req.body.getReader();
 	const parts: Uint8Array[] = [];
 	let size = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		size += value.byteLength;
-		if (size > limit) {
-			await reader.cancel().catch(() => undefined);
-			return { ok: false, reason: "too_large" };
+	try {
+		const reader = req.body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > limit) {
+				// Answer 413 now; the rest of the stream is dropped in the background.
+				reader.cancel().catch(() => undefined);
+				return { ok: false, reason: "too_large" };
+			}
+			parts.push(value);
 		}
-		parts.push(value);
+	} catch {
+		// The connection broke or the stream failed: a defined 400, never a 500.
+		return { ok: false, reason: "unreadable" };
 	}
 	const bytes = new Uint8Array(size);
 	let at = 0;
@@ -215,8 +226,18 @@ export async function handleHaResume(input: {
 	const m = /^Bearer\s+(\S+)$/i.exec(input.authorization ?? "");
 	if (!(await sameSecret(m?.[1] ?? "", key)) || !m) return refuse("unauthorized");
 	if (!input.allowed(account)) return refuse("account");
-	const body = await input.readBody();
+	let body: HaBody;
+	try {
+		body = await input.readBody();
+	} catch {
+		body = { ok: false, reason: "unreadable" };
+	}
 	if (!body.ok && body.reason === "too_large") return refuse("too_large");
+	if (!body.ok && body.reason === "unreadable")
+		return {
+			status: 400,
+			body: { ok: false, error: { code: "bad_request", message: HA_UNREADABLE_MESSAGE } },
+		};
 	const selector = parseHaSelector(body.ok ? body.value : undefined);
 	if (!selector) return refuse("bad_request");
 	const r = (await input

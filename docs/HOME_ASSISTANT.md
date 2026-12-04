@@ -40,13 +40,15 @@ Aufruf die Geräteliste **frisch** von Spotify gelesen, nie aus dem Zwischenspei
 dabei erneuert wird): ein gemerkter Teiltreffer wie „Küche Echo“ gewinnt nie gegen ein inzwischen
 erschienenes „Echo“, und ein zweiter Teiltreffer („Bad Echo“) macht den Namen mehrdeutig (409).
 
-**Frist:** der ganze Aufruf hat 20 s – Warten auf die Konto-Sperre und alle Spotify-Anfragen
-zusammen, deutlich unter den 30 s von Home Assistant. Ist sie vor dem Start erreicht, wird nichts
+**Frist:** der ganze Aufruf hat 20 s – Warten auf die Konto-Sperre, alle Spotify-Anfragen und
+die Abfragen an die gemeinsame Spotify-Sperre (Registry) zusammen, deutlich unter den 30 s von
+Home Assistant. Spätestens kurz nach Fristende ist die Konto-Sperre wieder frei. Ist sie vor dem Start erreicht, wird nichts
 gesendet und die Antwort ist 503 `busy`. Ist der Start schon gesendet, aber bis dahin nicht
 bestätigt, kommt 202 `unconfirmed`; true-shuffle prüft den Zustand danach selbst.
 
 Hat Spotify den Start bestätigt, ist die Antwort immer 200. Lassen sich Titel und Interpreten
-danach nicht lesen, fehlen nur diese (`title: null`, `artists: []`).
+danach nicht lesen, fehlen nur diese (`title: null`, `artists: []`). Scheitert danach nur die
+Nutzungsstatistik, wird das protokolliert; die Antwort bleibt 200.
 
 ### Antwort bei Erfolg (200)
 
@@ -75,7 +77,7 @@ dem Rohtext von Spotify. Bei `device_not_found` und `device_ambiguous` steht zus
 | --- | --- | --- |
 | 503 | `not_configured` | `HA_RESUME_KEY` (≥ 32 Zeichen) oder `HA_RESUME_ACCOUNT` fehlt: Endpunkt aus |
 | 401 | `unauthorized` | Schlüssel fehlt oder falsch |
-| 400 | `bad_request` | nicht genau eines von `device_name` / `spotify_device_id`, oder kein JSON |
+| 400 | `bad_request` | nicht genau eines von `device_name` / `spotify_device_id`, oder kein JSON; Körper nicht lesbar (Text „Die Anfrage konnte nicht gelesen werden.“) |
 | 413 | `too_large` | Körper größer als 1 KB |
 | 403 | `account` | Konto nicht freigegeben (`ALLOWED_SPOTIFY_IDS`) oder nicht das gebundene |
 | 409 | `not_connected` | true-shuffle ist nicht mit Spotify verbunden |

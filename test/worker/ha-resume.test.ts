@@ -10,11 +10,12 @@ import { timingSafeEqual as nodeTimingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { ScriptTarget, transpileModule } from "typescript";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NativeError } from "../../src/worker/controllers/native";
 import { HubError, matchHaDevice } from "../../src/worker/hub/hub";
 import {
 	HA_BODY_LIMIT,
+	HA_UNREADABLE_MESSAGE,
 	type HaBody,
 	type HaResumeHub,
 	handleHaResume,
@@ -23,7 +24,12 @@ import {
 	sameSecret,
 } from "../../src/worker/integrations/ha-resume";
 import * as storageLimit from "../../src/worker/lib/storage-limit";
-import { RequestBudget, SpotifyError } from "../../src/worker/spotify/client";
+import {
+	RequestBudget,
+	SpotifyError,
+	type SpotifyRequestMetric,
+} from "../../src/worker/spotify/client";
+import { boundedSpotifyRpc } from "../../src/worker/spotify/rpc";
 import { onboarded } from "../hub/harness";
 
 const KEY = "ha-key-ha-key-ha-key-ha-key-ha-key-0042";
@@ -54,6 +60,58 @@ const real = runInNewContext(
 ) as Record<string, (this: unknown, ...args: unknown[]) => Promise<unknown>>;
 
 type H = Awaited<ReturnType<typeof onboarded>>;
+type Shared = NonNullable<Parameters<typeof onboarded>[0]>["sharedSpotify"];
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The harness clock runs with real time from here on (as `Date.now` does live). */
+function liveClock(h: H): () => void {
+	let last = Date.now();
+	const timer = setInterval(() => {
+		const now = Date.now();
+		h.clock.t += now - last;
+		last = now;
+	}, 2);
+	return () => clearInterval(timer);
+}
+
+/**
+ * The Registry as the UserHub reaches it: each call through the real
+ * `boundedSpotifyRpc`, its 15 s scaled down to `rpcMs`. `hang(operation)` makes
+ * that operation's RPCs wait for ever (they then end by the RPC's own timeout);
+ * `failRecord(metric)` makes that usage record fail.
+ */
+function registry(
+	rpcMs: number,
+	ctl: {
+		hang?: (operation: string) => boolean;
+		hangRecord?: (m: SpotifyRequestMetric) => boolean;
+		failRecord?: (m: SpotifyRequestMetric) => boolean;
+	},
+): NonNullable<Shared> {
+	const never = new Promise<never>(() => {});
+	return {
+		getOperationSnapshot: (operation) =>
+			boundedSpotifyRpc(
+				ctl.hang?.(operation) ? never : Promise.resolve({ revision: 0, cooldown: null }),
+				rpcMs,
+			),
+		recordRequest: (m) =>
+			boundedSpotifyRpc(
+				ctl.hangRecord?.(m)
+					? never
+					: ctl.failRecord?.(m)
+						? Promise.reject(new Error("registry down"))
+						: Promise.resolve(),
+				rpcMs,
+			),
+		getCooldown: async () => null,
+		getSnapshot: async () => ({ revision: 0, cooldown: null }),
+		setCooldown: async () => 0,
+		beginRecheck: async () => false,
+		finishRecheck: async () => {},
+	};
+}
 
 /** The UserHub shell around the harness's HubCore: the real lock and methods. */
 function userHub(h: H) {
@@ -105,8 +163,13 @@ const saved = (h: H) =>
 const look = (h: H) => h.hub.sync(new RequestBudget(25), { force: true });
 
 /** A listener who played station `sid` for a few songs and paused. */
-async function listened(songs = 4) {
-	const h = await onboarded({ tracks: 200, playlists: [100, 100], durationMs: 180_000 });
+async function listened(songs = 4, opts: { sharedSpotify?: Shared } = {}) {
+	const h = await onboarded({
+		tracks: 200,
+		playlists: [100, 100],
+		durationMs: 180_000,
+		sharedSpotify: opts.sharedSpotify,
+	});
 	const u = h.fake.user("mika");
 	u.devices.push(
 		{ id: "wz-box", name: "Wohnzimmer", type: "Speaker", restricted: false },
@@ -553,5 +616,218 @@ describe("Sol review (PR #48)", () => {
 		});
 		expect(await readHaBody(post(endless))).toEqual({ ok: false, reason: "too_large" });
 		expect(pulls).toBeLessThan(10);
+	});
+});
+
+describe("Sol review round 2 (PR #48)", () => {
+	/** Armed only after the setup's own play: the record of a confirmed start. */
+	const armed = { on: false };
+	const isPlay = (m: SpotifyRequestMetric) =>
+		armed.on && m.endpoint === "/me/player/play" && m.status === 204;
+	beforeEach(() => {
+		armed.on = false;
+	});
+
+	it("R2-1: lock freed late, then a Registry RPC hangs — busy by the call's end, the lock is free at once, nothing started", async () => {
+		// Scaled like Sol's check: call 400 ms, Registry RPC timeout 2 000 ms (live 20 s / 15 s).
+		const BUDGET = 400;
+		for (const hangOn of ["GET /me/player/devices", "PUT /me/player/play"]) {
+			let hanging = false;
+			const { h, sid, place } = await listened(2, {
+				sharedSpotify: registry(2_000, { hang: (op) => hanging && op === hangOn }),
+			});
+			const hub = userHub(h);
+			const stopClock = liveClock(h);
+			let release!: () => void;
+			hub.shell.chain = new Promise<void>((r) => {
+				release = r;
+			});
+			const n = plays(h);
+			// Another tap holds the lock for most of the call.
+			setTimeout(() => {
+				hanging = true;
+				release();
+			}, 250);
+			const started = Date.now();
+			const r = await Promise.race([
+				hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET),
+				sleep(5_000).then(() => "still waiting"),
+			]);
+			const took = Date.now() - started;
+			expect(r, hangOn).toEqual({ ok: true, value: { ok: false, code: "busy" } });
+			expect(took, hangOn).toBeLessThan(BUDGET + 150);
+			// The next app request of the same listener runs right away.
+			hanging = false;
+			const t1 = Date.now();
+			const next = await Promise.race([
+				(hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(() => "app"),
+				sleep(1_000).then(() => "blocked"),
+			]);
+			expect(next, hangOn).toEqual({ ok: true, value: "app" });
+			expect(Date.now() - t1, hangOn).toBeLessThan(100);
+			// No start went out; the cassette keeps its place, nothing pending.
+			expect(plays(h), hangOn).toBe(n);
+			const s = h.hub.savedSession(sid)!;
+			expect(s.currentIndex).toBe(place);
+			expect(s.pending ?? null).toBeNull();
+			stopClock();
+		}
+	});
+
+	it("R2-1: a Registry RPC hanging after the start went out — 202 unconfirmed by the call's end, lock free", async () => {
+		const BUDGET = 400;
+		let hanging = false;
+		const { h } = await listened(2, {
+			sharedSpotify: registry(2_000, {
+				hangRecord: (m) => hanging && m.endpoint === "/me/player/play",
+			}),
+		});
+		const handle = h.fake.handle.bind(h.fake);
+		h.fake.handle = async (req: Request) => {
+			if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/player/play") {
+				h.fake.calls.push("PUT /v1/me/player/play");
+				// Sent; Spotify's answer never arrives within the call.
+				return new Promise<Response>(() => {});
+			}
+			return handle(req);
+		};
+		hanging = true;
+		const hub = userHub(h);
+		const stopClock = liveClock(h);
+		const n = plays(h);
+		const started = Date.now();
+		const r = await Promise.race([
+			hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET),
+			sleep(5_000).then(() => "still waiting"),
+		]);
+		expect(Date.now() - started).toBeLessThan(BUDGET + 150);
+		expect(r).toEqual({ ok: true, value: { ok: false, code: "unconfirmed" } });
+		expect(plays(h)).toBe(n + 1);
+		const next = await Promise.race([
+			(hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(() => "app"),
+			sleep(1_000).then(() => "blocked"),
+		]);
+		expect(next).toEqual({ ok: true, value: "app" });
+		stopClock();
+	});
+
+	it("R2-2: Spotify confirmed the start, the usage record after it fails — still 200", async () => {
+		const { h, sid } = await listened(2, {
+			sharedSpotify: registry(2_000, { failRecord: isPlay }),
+		});
+		const n = plays(h);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		armed.on = true;
+		const r = await call(h, { device_name: "Wohnzimmer" });
+		expect(plays(h)).toBe(n + 1);
+		expect(r).toMatchObject({
+			status: 200,
+			body: { ok: true, cassette: { id: sid }, device: { id: "wz-box" } },
+		});
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+		expect(h.fake.user("mika").player.isPlaying).toBe(true);
+	});
+
+	it("R2-2: the usage record after a confirmed start hangs — 200 within the call's end, not after the RPC timeout", async () => {
+		const BUDGET = 400;
+		const { h } = await listened(2, {
+			sharedSpotify: registry(2_000, { hangRecord: isPlay }),
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const hub = userHub(h);
+		const n = plays(h);
+		armed.on = true;
+		const stopClock = liveClock(h);
+		const started = Date.now();
+		const r = (await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET)) as {
+			ok: true;
+			value: { ok: boolean };
+		};
+		warn.mockRestore();
+		stopClock();
+		expect(Date.now() - started).toBeLessThan(BUDGET + 150);
+		expect(r.value.ok).toBe(true);
+		expect(plays(h)).toBe(n + 1);
+	});
+
+	it("unchanged app path: no deadline, a slow Registry RPC is waited out and a failed record after a start stays as before", async () => {
+		// Slow (600 ms) but answering: the app's own play waits for it and succeeds.
+		const slow = await listened(2, {
+			sharedSpotify: {
+				...registry(2_000, {}),
+				getOperationSnapshot: (operation) =>
+					boundedSpotifyRpc(
+						sleep(armed.on && operation === "PUT /me/player/play" ? 600 : 0).then(() => ({
+							revision: 0,
+							cooldown: null,
+						})),
+						2_000,
+					),
+			},
+		});
+		armed.on = true;
+		const t0 = Date.now();
+		const ok = await userHub(slow.h).play(slow.h.hub.sessionEpoch(), slow.sid, "wz-box", {});
+		expect(Date.now() - t0).toBeGreaterThanOrEqual(550);
+		expect(ok).toMatchObject({ ok: true, value: { ok: true } });
+		armed.on = false;
+
+		// A failing record after the app's start: exactly the pre-1.4.1 answer (uncertain).
+		const { h, sid } = await listened(2, {
+			sharedSpotify: registry(2_000, { failRecord: isPlay }),
+		});
+		const n = plays(h);
+		armed.on = true;
+		const r = await h.hub.play(sid, "wz-box");
+		expect(plays(h)).toBe(n + 1);
+		expect(r).toMatchObject({ ok: false, uncertain: true });
+	});
+
+	it("R2-3: a body that cannot be read is a fixed 400 bad_request, never a 500", async () => {
+		const broken = new ReadableStream<Uint8Array>({
+			pull(c) {
+				c.error(new Error("connection reset"));
+			},
+		});
+		const req = new Request("https://x/api/integrations/ha/resume", {
+			method: "POST",
+			body: broken,
+			duplex: "half",
+		} as RequestInit);
+		expect(await readHaBody(req)).toEqual({ ok: false, reason: "unreadable" });
+		for (const readBody of [
+			async (): Promise<HaBody> => ({ ok: false, reason: "unreadable" }),
+			async (): Promise<HaBody> => {
+				throw new TypeError("body stream failed");
+			},
+		]) {
+			const r = await call(null, undefined, { readBody });
+			expect(r).toEqual({
+				status: 400,
+				body: { ok: false, error: { code: "bad_request", message: HA_UNREADABLE_MESSAGE } },
+			});
+		}
+	});
+
+	it("R2-3: past 1 KB the answer is 413 at once — the stream's cancel() is not waited for", async () => {
+		let cancelled = false;
+		const stuck = new ReadableStream<Uint8Array>({
+			pull(c) {
+				c.enqueue(new Uint8Array(600).fill(32));
+			},
+			cancel() {
+				cancelled = true;
+				return new Promise<void>(() => {});
+			},
+		});
+		const req = new Request("https://x/api/integrations/ha/resume", {
+			method: "POST",
+			body: stuck,
+			duplex: "half",
+		} as RequestInit);
+		const r = await Promise.race([readHaBody(req), sleep(1_000).then(() => "still waiting")]);
+		expect(r).toEqual({ ok: false, reason: "too_large" });
+		expect(cancelled).toBe(true);
 	});
 });
