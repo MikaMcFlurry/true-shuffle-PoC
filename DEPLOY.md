@@ -294,20 +294,24 @@ Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
 „Ton bestätigt"; dieselbe Bedeutung wie im Verlauf der App.
 
 **Vorbedingungen — geprüft, bevor irgendetwas geschrieben wird:** Schlüssel
-und Kontobindung, Laufauswahl, Geräteliste; dann unter der Lauf-Sperre
-(`runs.advance_lock`) der aktuelle Stand des Laufs:
+und Kontobindung, Laufauswahl — **hier**, vor jedem Netzwerkaufruf, werden
+Status, Cursor und Gerät des Laufs festgehalten —, Token-Refresh,
+Geräteliste; dann unter der Lauf-Sperre (`runs.advance_lock`) der Lauf frisch
+gelesen und mit dem festgehaltenen Stand verglichen: Abweichung (ein
+Dashboard-„Stopp", „Pause", „Abbrechen", „Weiter" oder Gerätewechsel während
+Refresh, Geräteliste oder Sperrwarten) → `409 run_changed`. Danach:
 
 * `run_completed` — keine Karte mehr übrig, oder die letzte Karte ist laut
   gespeicherter Beobachtung schon ausgespielt (dann würde `runs.start` den
   Lauf beenden);
 * `run_conflict` — ein anderer Lauf derselben Browser-Identität belegt den
   einen Wiedergabeplatz (`active`);
-* Gerät — `device_not_found`, `device_ambiguous` oder `no_active_device`
-  (siehe „Anfrage").
+* Gerät — `device_not_found`, `device_ambiguous`, `device_restricted` oder
+  `no_active_device` (siehe „Anfrage").
 
-Unmittelbar vor dem ersten Schreiben wird der Lauf noch einmal frisch gelesen;
-haben sich Status, Cursor oder Gerät seit der Prüfung geändert, kommt
-`409 run_changed` („Der Lauf wurde gerade in true-shuffle geändert …").
+Unmittelbar vor dem ersten Schreiben wird der Lauf noch einmal frisch gelesen
+und wieder mit dem bei der Auswahl festgehaltenen Stand verglichen; Abweichung
+→ `409 run_changed` („Der Lauf wurde gerade in true-shuffle geändert …").
 
 Scheitert eine davon, bleibt der Lauf **unverändert** (Zeile, Verlauf,
 Cursor), und es geht kein Befehl an Spotify außer dem Lesen der Geräteliste
@@ -342,9 +346,12 @@ Geräteliste, kommt `404 device_not_found` (mit `available_devices`). Ein
 gestoppter Lauf hat kein Gerät mehr — dann wird das gerade **aktive**
 Spotify-Gerät genommen. Manche Player meldet Spotify mit `id: null`; sie fehlen
 in der Geräteliste. Ist dort keins aktiv, wird deshalb der Wiedergabestand
-(`GET /me/player`) gelesen: nennt er ein aktives Gerät, geht der Play-Befehl
-**ohne** `device_id` raus und Spotify spielt dort. Sonst kommt
-`409 no_active_device`. Die Geräteliste wird deshalb bei jedem Aufruf einmal
+(`GET /me/player`) gelesen: meldet er das Gerät als aktiv
+(`is_active: true`) **und** nicht eingeschränkt (`is_restricted: false`), geht
+der Play-Befehl **ohne** `device_id` raus und Spotify spielt dort. Sonst kommt
+`409 no_active_device`. Ein eingeschränktes Gerät aus der Geräteliste — per
+Name/ID gewählt, gespeichert oder aktiv — wird mit `409 device_restricted`
+abgelehnt, bevor irgendetwas geschrieben wird. Die Geräteliste wird deshalb bei jedem Aufruf einmal
 gelesen.
 
 ### Antworten
@@ -419,8 +426,11 @@ Lauf-Sperre wie „Start", „Weiter", Gerätewechsel und der Watcher und lesen 
 Lauf darunter frisch. Klick während eines HA-Versuchs: er wartet (höchstens
 Budget + 2 s des HA-Versuchs) und gewinnt danach — die Pause ist der letzte
 Befehl an das Gerät. Klick vorher: der HA-Aufruf wartet und sieht danach den
-neuen Status (ein abgebrochener Lauf wird nicht wieder gestartet). Ohne
-laufenden HA-Aufruf ist die Sperre frei, die Klicks verhalten sich wie bisher.
+neuen Status (`run_changed`, nichts gestartet). „Pause", „Abbrechen" und
+„Stopp" brechen den Watcher **vor** dem Warten auf die Sperre ab; „Fortsetzen"
+auf einem schon aktiven Lauf antwortet ohne Sperre — kein Knopf wartet auf
+einen Watcher-Schritt, der in Spotify-Wiederholungen hängt. Ohne laufenden
+HA-Aufruf ist die Sperre frei, die Klicks verhalten sich wie bisher.
 
 Das Lesen von `run_state` nach einem Fehlschlag darf bis zu 2 s über das
 Budget hinaus dauern. Der `timeout` des `rest_command` muss **größer** sein als
