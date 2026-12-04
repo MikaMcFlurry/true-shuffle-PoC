@@ -274,9 +274,10 @@ fly secrets set HA_RESUME_SPOTIFY_USER="<spotify-user-id>"
 | `HA_RESUME_BUDGET_SECONDS` | nein | Gesamtzeitbudget je Aufruf (Standard 15) |
 
 Fehlt einer der beiden Pflichtwerte, antwortet der Endpunkt `503 disabled`.
-Die Spotify-ID wird an der Konto-Zeile geprüft, aus der das Token geladen
-wird, bevor ein Befehl an Spotify geht — ist dort inzwischen ein anderes
-Konto verbunden, kommt `404 account_not_found`.
+Die Spotify-ID wird an derselben Konto-Zeile (derselbe Lesezugriff) geprüft,
+aus der das Token geladen wird — **vor** einer Token-Erneuerung und vor jedem
+Befehl an Spotify. Ist dort inzwischen ein anderes Konto verbunden, kommt
+`404 account_not_found`, ohne dass eine Anfrage an Spotify geht.
 
 Der Zugangscode (`ACCESS_CODE`) entfällt **nur** für den exakten rohen Pfad
 `/api/integrations/ha/resume` mit `POST`. Andere Methoden, Nachbarpfade,
@@ -295,14 +296,23 @@ Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
 **Ablehnung durch die bestehende Logik:** Ist für dieselbe Browser-Identität
 schon ein anderer Lauf `active` (z. B. ein gerade neu gemischter), lehnt
 `runs.resume_run`/`runs.start` ab — genau wie beim Klick im Dashboard. Antwort
-`409 run_conflict`, an keinem Lauf ändert sich etwas.
+`409 run_conflict`. Status und Gerät des Laufs bleiben bzw. werden wieder so,
+wie sie vorher waren. **Aber:** `runs.start` (unverändert wie auf `main`)
+verbucht vor der Prüfung eine Karte, die laut gespeicherter Beobachtung schon
+ausgespielt war (`_settle_satisfied_card`). Bei einem **pausierten** Lauf
+mit so einer Karte kann der Cursor deshalb auch bei `run_conflict` schon um
+diese eine, tatsächlich gehörte Karte weitergerückt sein (samt Eintrag im
+Verlauf). Bei einem gestoppten Lauf lehnt schon „Fortsetzen" ab, dort ändert
+sich nichts.
 
 **Nicht behandelt (bewusst):** Seltene Randfälle mit **mehreren Sitzungen**
 derselben Person (mehrere Browser-Identitäten mit demselben Spotify-Konto,
 die gleichzeitig steuern; Läufe, die noch an ein früher verbundenes Konto
 gebunden sind; Sperren über Identitäten hinweg) sind in PR #46 untersucht und
 dokumentiert und werden hier **nicht** behandelt. Diese Variante ändert weder
-`runs.start` noch Watcher, Sperren, Migrationen oder Player-Logik.
+`runs.start` noch Watcher, Sperren, Migrationen oder Player-Logik;
+`accounts.open_session` bekommt nur einen optionalen Parameter für die
+Kontoprüfung (ohne ihn verhält es sich wie bisher).
 
 ### Anfrage
 
@@ -345,7 +355,8 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Sat
 | 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
 | 409 | `run_conflict` | die bestehende Logik lehnt ab (anderer Lauf aktiv, Lauf beendet) |
 | 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
-| 409 | `spotify_reauth_required` | Spotify-Anmeldung ungültig/abgelaufen, auch `invalid_grant` beim Erneuern → in der App neu verbinden |
+| 409 | `spotify_reauth_required` | Spotify-Anmeldung ungültig/abgelaufen; beim Erneuern OAuth-Feld `error` = `invalid_grant` → in der App neu verbinden |
+| 503 | `spotify_app_config_error` | beim Erneuern OAuth-Feld `error` = `invalid_client`/`unauthorized_client` → App-Zugangsdaten (Client-ID/Redirect) bei Spotify prüfen |
 | 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
 | 402 | `spotify_premium_required` | kein Premium |
 | 429 | `spotify_rate_limited` | Spotify bremst / Kontingent erschöpft |
@@ -353,13 +364,27 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Sat
 | 502 | `spotify_error` | sonstiger Spotify-Fehler (ggf. `maybe_sent: true`) |
 
 **Zeitbudget:** Token-Erneuerung, Geräteliste, Warten auf die Lauf-Sperre und
-der Start teilen sich `HA_RESUME_BUDGET_SECONDS` (Standard 15 s). Läuft es
-ab, bevor der Startbefehl unterwegs war, ist nichts gestartet. Läuft es
-währenddessen ab, sagt die Antwort das ehrlich (`maybe_sent: true`); ein
-eventuell schon `active` gesetzter Lauf wird vom Watcher-Supervisor
-(`WATCHER_SUPERVISOR_SECONDS`) wie jeder andere aktive Lauf wieder
-aufgenommen. Der `timeout` des `rest_command` muss **größer** sein als das
-Budget: `25` s.
+der Start teilen sich `HA_RESUME_BUDGET_SECONDS` (Standard 15 s). Das Anwerfen
+des Watchers wartet höchstens bis zum Ende des Budgets und läuft danach im
+Hintergrund weiter.
+
+**Fehlgeschlagener Start:** Vor dem Ablauf merkt sich der Endpunkt Status und
+Gerät des Laufs. Scheitert der Start sicher (Spotify lehnt ab, z. B.
+`no_active_device`; oder Zeitüberschreitung **vor** dem eigentlichen
+Play-Befehl, etwa beim Ausschalten von Spotifys eigener Zufallswiedergabe
+oder beim Schreiben von `resumed`), setzt er unter der Lauf-Sperre Status und
+Gerät auf diesen Stand zurück — der Lauf bleibt also nicht `active` hängen.
+`maybe_sent: true` gibt es nur, wenn der Play-Befehl selbst schon unterwegs
+war und das Ergebnis unklar ist (Zeitüberschreitung, Netz- oder 5xx-Fehler).
+Dann fragt der Endpunkt **einmal** `GET /me/player`: Läuft der erwartete Titel
+auf dem Zielgerät, bleibt der Lauf aktiv (`maybe_sent: true`); sonst wird
+ebenfalls zurückgenommen (`maybe_sent: false`). Ist der Abgleich selbst nicht
+möglich, bleibt es bei `maybe_sent: true`. Zurückgesetzt wird nur die
+Lauf-Zeile (Status, Gerät); eine schon verbuchte, gehörte Karte bleibt
+verbucht, und der Verlauf behält ein eventuelles `resumed`. Abgleich und
+Rücknahme dürfen zusammen bis zu 4 s über das Budget hinaus dauern. Der
+`timeout` des `rest_command` muss **größer** sein als Budget + 4 s + 3 s
+Titelauskunft: `25` s.
 
 ### Beispiel `rest_command` (Home Assistant)
 
