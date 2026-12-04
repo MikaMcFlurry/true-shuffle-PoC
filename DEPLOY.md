@@ -305,15 +305,22 @@ und Kontobindung, Laufauswahl, Geräteliste; dann unter der Lauf-Sperre
 * Gerät — `device_not_found`, `device_ambiguous` oder `no_active_device`
   (siehe „Anfrage").
 
+Unmittelbar vor dem ersten Schreiben wird der Lauf noch einmal frisch gelesen;
+haben sich Status, Cursor oder Gerät seit der Prüfung geändert, kommt
+`409 run_changed` („Der Lauf wurde gerade in true-shuffle geändert …").
+
 Scheitert eine davon, bleibt der Lauf **unverändert** (Zeile, Verlauf,
-Cursor), und es geht kein Befehl an Spotify außer dem Lesen der Geräteliste.
+Cursor), und es geht kein Befehl an Spotify außer dem Lesen der Geräteliste
+(und ggf. des Wiedergabestands, siehe „Anfrage").
 
 **Nicht behandelt (bewusst):** Seltene Randfälle mit **mehreren Sitzungen**
 derselben Person (mehrere Browser-Identitäten mit demselben Spotify-Konto,
 die gleichzeitig steuern; Läufe, die noch an ein früher verbundenes Konto
 gebunden sind; Sperren über Identitäten hinweg) sind in PR #46 untersucht und
 dokumentiert und werden hier **nicht** behandelt. Diese Variante ändert weder
-`runs.start` noch Watcher, Sperren, Migrationen oder Player-Logik;
+`runs.start` noch Watcher, Migrationen oder Player-Logik; einzige Änderung an
+den Sperren: die Browser-Aktionen „Pause", „Abbrechen", „Stopp" und
+„Fortsetzen" nehmen jetzt ebenfalls die Lauf-Sperre (siehe unten);
 `accounts.open_session` bekommt nur einen optionalen Parameter für die
 Kontoprüfung (ohne ihn verhält es sich wie bisher).
 
@@ -333,8 +340,12 @@ Groß/Klein), sonst ein **eindeutiger** Teiltreffer. Ohne Gerät gilt wie im
 Player das gespeicherte Gerät des Laufs; ist es gerade nicht in der
 Geräteliste, kommt `404 device_not_found` (mit `available_devices`). Ein
 gestoppter Lauf hat kein Gerät mehr — dann wird das gerade **aktive**
-Spotify-Gerät genommen; ist keins aktiv, kommt `409 no_active_device`. Die
-Geräteliste wird deshalb bei jedem Aufruf einmal gelesen.
+Spotify-Gerät genommen. Manche Player meldet Spotify mit `id: null`; sie fehlen
+in der Geräteliste. Ist dort keins aktiv, wird deshalb der Wiedergabestand
+(`GET /me/player`) gelesen: nennt er ein aktives Gerät, geht der Play-Befehl
+**ohne** `device_id` raus und Spotify spielt dort. Sonst kommt
+`409 no_active_device`. Die Geräteliste wird deshalb bei jedem Aufruf einmal
+gelesen.
 
 ### Antworten
 
@@ -361,6 +372,7 @@ Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Sat
 | 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
 | 409 | `run_conflict` | die bestehende Logik lehnt ab (anderer Lauf aktiv, Lauf beendet) |
 | 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
+| 409 | `run_changed` | der Lauf wurde während der Prüfung in der App geändert — nichts gestartet |
 | 409 | `spotify_reauth_required` | Spotify-Anmeldung ungültig/abgelaufen; beim Erneuern OAuth-Feld `error` = `invalid_grant` → in der App neu verbinden |
 | 503 | `spotify_app_config_error` | beim Erneuern OAuth-Feld `error` = `invalid_client`/`unauthorized_client` → App-Zugangsdaten (Client-ID/Redirect) bei Spotify prüfen |
 | 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
@@ -398,14 +410,17 @@ oder erneut starten." Eine schon verbuchte, gehörte Karte bleibt verbucht.
 `maybe_sent` ist nur ein Hinweis: `true`, sobald der Play-Request auf der
 Leitung zu schreiben begonnen wurde (httpcore-Ereignis
 `send_request_headers`), sonst `false` — ein Fehlschlag beim
-TCP-/TLS-Verbindungsaufbau oder ein Connect-Timeout zählt **nicht** als
-gesendet. `true` heißt nicht, dass Spotify den Befehl angenommen hat.
+TCP-/TLS-Verbindungsaufbau, ein Connect-Timeout oder das `CONNECT` eines
+HTTPS-Proxys zählt **nicht** als gesendet — nur der `PUT /me/player/play`
+selbst. `true` heißt nicht, dass Spotify den Befehl angenommen hat.
 
-„Pause", „Abbrechen", „Stopp" und „Fortsetzen" im Browser schreiben den Status
-ohne die Lauf-Sperre (unverändert wie auf `main`). Landet so ein Klick mitten
-in einem HA-Versuch, wird er vom Endpunkt nicht überschrieben, weil der nach
-einem Fehlschlag nichts mehr schreibt. „Start", „Weiter", Gerätewechsel und
-der Watcher warten dagegen auf die Sperre.
+„Pause", „Abbrechen", „Stopp" und „Fortsetzen" im Browser nehmen dieselbe
+Lauf-Sperre wie „Start", „Weiter", Gerätewechsel und der Watcher und lesen den
+Lauf darunter frisch. Klick während eines HA-Versuchs: er wartet (höchstens
+Budget + 2 s des HA-Versuchs) und gewinnt danach — die Pause ist der letzte
+Befehl an das Gerät. Klick vorher: der HA-Aufruf wartet und sieht danach den
+neuen Status (ein abgebrochener Lauf wird nicht wieder gestartet). Ohne
+laufenden HA-Aufruf ist die Sperre frei, die Klicks verhalten sich wie bisher.
 
 Das Lesen von `run_state` nach einem Fehlschlag darf bis zu 2 s über das
 Budget hinaus dauern. Der `timeout` des `rest_command` muss **größer** sein als

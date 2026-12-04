@@ -888,8 +888,13 @@ async def run_pause(request: Request, run_id: int):
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
     await watcher.stop(run_id)
-    await runs.pause(session, runs._to_state(run))
-    return JSONResponse({"status": "paused", "cursor": run["cursor"]})
+    # Under the run lock, like „Start": a start already under way (browser or
+    # Home Assistant) finishes first, so this pause is the LAST command the
+    # device gets.  The wait is bounded by that start's own time budget.
+    async with runs.advance_lock(run_id):
+        state = await _fresh_state(run_id, run["user_id"])
+        await runs.pause(session, state)
+    return JSONResponse({"status": "paused", "cursor": state.cursor})
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -897,7 +902,9 @@ async def run_cancel(request: Request, run_id: int):
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
     await watcher.stop(run_id)
-    await runs.cancel(session, runs._to_state(run))
+    async with runs.advance_lock(run_id):          # see run_pause
+        state = await _fresh_state(run_id, run["user_id"])
+        await runs.cancel(session, state)
     return JSONResponse({"status": "cancelled"})
 
 
@@ -907,7 +914,11 @@ async def run_stop(request: Request, run_id: int):
     fully resumable.  Illegal states answer 409 via the RunError handler."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
-    state = await runs.stop_run(session, runs._to_state(run))
+    # see run_pause; stop_run stops the watcher itself (watcher.stop never
+    # takes the run lock, so calling it under the lock cannot deadlock).
+    async with runs.advance_lock(run_id):
+        state = await runs.stop_run(
+            session, await _fresh_state(run_id, run["user_id"]))
     return JSONResponse({"status": state.status.value, "cursor": state.cursor})
 
 
@@ -919,10 +930,20 @@ async def run_resume(request: Request, run_id: int):
     device.  Completed/cancelled answer 409 (RunError handler)."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
-    state = await runs.resume_run(session, run_id)
+    async with runs.advance_lock(run_id):          # see run_pause
+        state = await runs.resume_run(session, run_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
     return JSONResponse({"status": state.status.value, "cursor": state.cursor})
+
+
+async def _fresh_state(run_id: int, user_id: int):
+    """The run as it is NOW — read under the run lock by the caller, so a
+    start that held the lock until a moment ago is already visible."""
+    state = await runs.get_state(run_id, user_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
+    return state
 
 
 async def _reassert_after_replan(

@@ -46,8 +46,12 @@ Order of a request (round 4 — there is NO take-back of a failed start):
    device list; then, under :func:`app.runs.advance_lock`, the run's current
    state: ``run_completed`` (no card left, or the last card already played
    out), ``run_conflict`` (another run holds the one playing slot), device
-   (``device_not_found`` / ``device_ambiguous`` / ``no_active_device``).  If
-   any of them fails, the run is not touched.
+   (``device_not_found`` / ``device_ambiguous`` / ``no_active_device``; with
+   no device given and none stored, an active player Spotify lists without
+   an id is confirmed via the playback state and played WITHOUT a device id).
+   Right before the first write the run is read once more: changed status,
+   cursor or device → 409 ``run_changed``.  If any of them fails, the run is
+   not touched.
 2. **The change** — „Fortsetzen" (:func:`app.runs.resume_run`, stopped runs
    only) and „Start" (:func:`app.runs.start`), still under the same lock, so
    a browser „Start", „Weiter", device change or the watcher cannot fall into
@@ -58,12 +62,14 @@ Order of a request (round 4 — there is NO take-back of a failed start):
    ``run_state`` (status, device, cursor read after the attempt) and a fixed
    ``hint`` („Der Lauf steht jetzt auf … In der App pausieren oder erneut
    starten.").  ``maybe_sent`` is informative only: ``true`` once the
-   transport started writing the play request (:func:`providers.http.
-   watch_wire`; a connect failure or connect timeout is ``false``).
+   transport started writing the play request itself — ``PUT`` on
+   ``/me/player/play`` (:func:`providers.http.watch_wire`; a connect failure,
+   a connect timeout or an HTTPS proxy's ``CONNECT`` is ``false``).
 
-The browser's „Pause", „Abbrechen", „Stopp" and „Fortsetzen" write the status
-without the run lock (unchanged from main).  Since this endpoint never writes
-anything after a failure, such a click is never overwritten by it.
+The browser's „Pause", „Abbrechen", „Stopp" and „Fortsetzen" take the same
+run lock (round 5) and read the run fresh under it: clicked during an HA
+start they wait for it and then win; clicked first, the HA request waits and
+then sees the new status.
 
 Errors are ``{"ok": false, "error": <code>, "message": <fixed German text>}``;
 the provider's own text never reaches the caller (it is logged by type only).
@@ -161,6 +167,12 @@ def _no_run() -> HAError:
     return HAError(404, "no_run",
                    "Kein fortsetzbarer True-Shuffle-Lauf (Live-Modus), der schon "
                    "einmal gespielt hat.")
+
+
+def _run_changed() -> HAError:
+    return HAError(409, "run_changed",
+                   "Der Lauf wurde gerade in true-shuffle geändert (z. B. "
+                   "pausiert, gestoppt oder abgebrochen) — nichts gestartet.")
 
 
 def _run_conflict() -> HAError:
@@ -356,6 +368,9 @@ def _busy(maybe_sent: bool) -> HAError:
 #: Upper bound for reading the run's state after a failed attempt.
 _STATE_READ_SECONDS = 2.0
 
+#: The one request that counts for ``maybe_sent`` (PUT, see providers.http).
+_PLAY_PATH = "/me/player/play"
+
 _STATUS_DE = {
     RunStatus.ACTIVE: "aktiv",
     RunStatus.PAUSED: "pausiert",
@@ -403,13 +418,15 @@ def _last_card_played_out(state: RunState) -> bool:
 
 
 async def _check_preconditions(
-    state: RunState, devices: List[Device], *,
+    session: Session, state: RunState, devices: List[Device], *,
     device_id: Optional[str], device_name: Optional[str],
 ) -> Optional[Device]:
     """Everything that can be refused BEFORE the run is touched.
 
-    Returns the device the start drives.  Raises :class:`HAError` — and then
-    nothing has been written.
+    Returns the device the start drives — with ``id == ""`` when Spotify
+    reports an active player whose id it withholds (then the play goes out
+    WITHOUT a device id and Spotify picks that active player).  Raises
+    :class:`HAError` — and then nothing has been written.
     """
     if state.status is RunStatus.COMPLETED or _last_card_played_out(state):
         raise _run_completed()
@@ -434,6 +451,12 @@ async def _check_preconditions(
     for d in devices:
         if d.is_active:
             return d
+    # ``list_devices`` drops devices without an id (Spotify sends ``id: null``
+    # e.g. for some restricted players) — an active one among them is still
+    # a valid target for a play without ``device_id``.
+    playback = await session.provider.get_playback_state(session.token)
+    if playback is not None and (playback.device_id or playback.device_name):
+        return Device(id="", name=playback.device_name or "", is_active=True)
     raise _no_active_device()
 
 
@@ -468,6 +491,22 @@ async def _after_change(err: HAError, run_id: int, user_id: int,
     return err
 
 
+async def _unchanged(checked: RunState, run_id: int, user_id: int,
+                     expected: RunStatus) -> RunState:
+    """The run read fresh; :func:`_run_changed` unless it is still *expected*
+    with the cursor and device that were checked.
+
+    Every browser action takes the run lock as well, so this only fires if
+    something wrote past it — then nothing more is written and nothing played.
+    """
+    fresh = await runs.get_state(run_id, user_id)
+    if (fresh is None or fresh.status is not expected
+            or fresh.cursor != checked.cursor
+            or fresh.device_id != checked.device_id):
+        raise _run_changed()
+    return fresh
+
+
 async def _start_locked(run_id: int, user_id: int, session: Session,
                         devices: List[Device], device_id: Optional[str],
                         device_name: Optional[str], deadline: float,
@@ -479,7 +518,7 @@ async def _start_locked(run_id: int, user_id: int, session: Session,
     ``asyncio.Lock`` and not re-entrant), exactly like ``POST
     /api/runs/{id}/start`` calls runs.start under it.
     """
-    wire = http.WireLog()
+    wire = http.WireLog(path=_PLAY_PATH)
     changing = False
     try:
         async with asyncio.timeout_at(deadline):
@@ -487,7 +526,10 @@ async def _start_locked(run_id: int, user_id: int, session: Session,
             if state is None:
                 raise _no_run()
             device = await _check_preconditions(
-                state, devices, device_id=device_id, device_name=device_name)
+                session, state, devices,
+                device_id=device_id, device_name=device_name)
+            # The checks awaited I/O: read again right before the first write.
+            state = await _unchanged(state, run_id, user_id, state.status)
 
             changing = True                      # from here on: no take-back
             if state.status is RunStatus.STOPPED:
@@ -495,12 +537,13 @@ async def _start_locked(run_id: int, user_id: int, session: Session,
                 resumed = await runs.resume_run(session, run_id)
                 if resumed is None:
                     raise _no_run()
-                state = resumed
+                state = await _unchanged(resumed, run_id, user_id,
+                                         RunStatus.ACTIVE)
             # The player's „Start" on the resolved device.  Same session; its
             # connector's play calls watched on the wire.
             decision = await runs.start(
                 replace(session, provider=_PlayWatch(session.provider, wire)),
-                state, device_id=device.id if device else None,
+                state, device_id=(device.id or None) if device else None,
             )
             if decision.completed:
                 raise _run_completed()
@@ -635,7 +678,7 @@ async def _resume(request: Request) -> JSONResponse:
             "artist": current.get("artist"),
         },
         "device": {
-            "id": device.id if device else (state.device_id if state else None),
+            "id": (device.id or None) if device else (state.device_id if state else None),
             "name": device.name if device else None,
         },
     })

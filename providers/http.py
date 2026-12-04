@@ -65,9 +65,15 @@ class WireLog:
     connection pool, a TCP/TLS connect failure and a connect timeout never
     count: nothing of the request was written then.  Purely informative; it
     says nothing about whether the service accepted the request.
+
+    Only the watched request ITSELF counts: the trace event must carry that
+    request (same method), so the ``CONNECT`` of an HTTPS proxy tunnel — also
+    written through the same trace hook — never does.  With *path* set, only
+    ``PUT``/``POST`` requests whose URL path ends with it are watched at all.
     """
 
     sent: bool = False
+    path: Optional[str] = None
 
 
 _wire_log: ContextVar[Optional[WireLog]] = ContextVar("http_wire_log", default=None)
@@ -87,17 +93,31 @@ def watch_wire(log: WireLog) -> Iterator[WireLog]:
         _wire_log.reset(token)
 
 
-def _trace_extensions() -> Optional[Dict[str, Any]]:
+def _trace_extensions(method: str, url: str) -> Optional[Dict[str, Any]]:
     """The ``trace`` extension for a watched request, else ``None``."""
     log = _wire_log.get()
     if log is None:
         return None
+    method = method.upper()
+    if log.path is not None and (
+            method not in ("PUT", "POST")
+            or not httpx.URL(url).path.endswith(log.path)):
+        return None
 
     async def trace(event: str, info: Dict[str, Any]) -> None:
-        if event in _WRITE_EVENTS:
+        if event in _WRITE_EVENTS and _written_method(info) == method:
             log.sent = True
 
     return {"trace": trace}
+
+
+def _written_method(info: Dict[str, Any]) -> Optional[str]:
+    """The method of the request a trace event is about (``CONNECT`` for a
+    proxy tunnel), or ``None`` when the event names none."""
+    m = getattr(info.get("request"), "method", None)
+    if isinstance(m, bytes):
+        m = m.decode("ascii", "replace")
+    return m.upper() if isinstance(m, str) else None
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +195,8 @@ async def request(
         try:
             resp = await active.request(
                 method, url, headers=headers, params=params,
-                json=json_body, data=data, extensions=_trace_extensions(),
+                json=json_body, data=data,
+                extensions=_trace_extensions(method, url),
             )
         except httpx.HTTPError as exc:
             last_error = str(exc)

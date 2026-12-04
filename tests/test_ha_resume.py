@@ -707,39 +707,180 @@ def test_timeout_before_the_play_call_is_not_sent_and_not_taken_back(
     assert status_of(client, run_id) == "active"
 
 
-def test_a_browser_cancel_during_the_ha_attempt_is_not_overwritten(
+def test_a_browser_cancel_during_the_ha_play_waits_for_the_lock_and_wins(
         client, spotify, ha_on):
-    """„Abbrechen" writes without the run lock (as on main).  It lands while
-    the HA play is under way; the play then fails — the endpoint writes
-    nothing afterwards, so the cancel stands."""
+    """Round 5 / P1: „Abbrechen" takes the run lock too.  Clicked while the
+    HA play is under way, it waits for that play, then cancels — the pause is
+    the last command, the run ends ``cancelled``."""
+    from app import runs
+
     run_id = played_and_stopped(client)
     ha_in_play = threading.Event()
-    cancelled = threading.Event()
-    real_play = spotify.play
+    order: list = []
+    real_play, real_pause = spotify.play, spotify.pause
 
     async def play(*args, **kwargs):
-        if ha_in_play.is_set():
-            return await real_play(*args, **kwargs)
         ha_in_play.set()
-        for _ in range(1000):
-            if cancelled.is_set():
+        lock = runs.advance_lock(run_id)
+        for _ in range(500):                     # until the cancel waits
+            if lock._waiters:
                 break
             await asyncio.sleep(0.01)
-        raise ProviderError("spotify: HTTP 502 — upstream")
+        order.append(("play", bool(lock._waiters)))
+        return await real_play(*args, **kwargs)
+
+    async def pause(*args, **kwargs):
+        order.append(("pause", None))
+        return await real_pause(*args, **kwargs)
 
     spotify.play = play
     spotify.play_context = play
+    spotify.pause = pause
     with ThreadPoolExecutor(2) as pool:
         ha = pool.submit(client.post, URL, json={}, headers=AUTH)
         assert ha_in_play.wait(10)
-        r = client.post(f"/api/runs/{run_id}/cancel")
-        assert r.status_code == 200, r.text
-        cancelled.set()
-        ha_r = ha.result(30)
-    assert ha_r.status_code == 502
-    assert ha_r.json()["run_state"]["status"] == "cancelled"
-    assert ha_r.json()["hint"].startswith("Der Lauf steht jetzt auf abgebrochen.")
+        cancel = pool.submit(client.post, f"/api/runs/{run_id}/cancel")
+        ha_r, cancel_r = ha.result(30), cancel.result(30)
+    assert ha_r.status_code == 200, ha_r.text
+    assert cancel_r.status_code == 200, cancel_r.text
+    assert order == [("play", True), ("pause", None)]
     assert status_of(client, run_id) == "cancelled"
+
+
+def test_a_browser_cancel_while_ha_waits_for_the_lock_stays_cancelled(
+        client, spotify, ha_on):
+    """Round 5 / P1: the cancel holds the lock first; the HA request waits,
+    then reads the run fresh — ``cancelled`` — and plays nothing."""
+    from app import runs
+
+    run_id = played_and_stopped(client)
+    assert client.post(f"/api/runs/{run_id}/resume").status_code == 200
+    assert client.post(f"/api/runs/{run_id}/pause").status_code == 200
+    plays = len(spotify.played)
+    in_cancel = threading.Event()
+    ha_waited = []
+    real_pause = spotify.pause
+
+    async def slow_pause(*args, **kwargs):
+        in_cancel.set()
+        lock = runs.advance_lock(run_id)
+        for _ in range(500):                     # until the HA request waits
+            if lock._waiters:
+                break
+            await asyncio.sleep(0.01)
+        ha_waited.append(bool(lock._waiters))
+        return await real_pause(*args, **kwargs)
+
+    spotify.pause = slow_pause
+    with ThreadPoolExecutor(2) as pool:
+        cancel = pool.submit(client.post, f"/api/runs/{run_id}/cancel")
+        assert in_cancel.wait(10)
+        ha = pool.submit(client.post, URL, json={}, headers=AUTH)
+        cancel_r, ha_r = cancel.result(30), ha.result(30)
+    assert cancel_r.status_code == 200, cancel_r.text
+    assert ha_waited == [True]
+    assert ha_r.status_code == 404
+    assert ha_r.json()["error"] == "no_run"
+    assert len(spotify.played) == plays
+    assert status_of(client, run_id) == "cancelled"
+
+
+@pytest.mark.parametrize("initial", ["paused", "stopped"])
+def test_a_status_change_past_the_lock_is_run_changed_and_plays_nothing(
+        client, spotify, ha_on, monkeypatch, initial):
+    """Round 5 / P1b: should anything still write past the run lock while the
+    preconditions await I/O, the fresh read before the first write sees it —
+    409 ``run_changed``, nothing written by the endpoint, no play."""
+    from app import db
+
+    run_id = played_and_stopped(client)
+    if initial == "paused":
+        assert client.post(f"/api/runs/{run_id}/resume").status_code == 200
+        assert client.post(f"/api/runs/{run_id}/pause").status_code == 200
+    plays = len(spotify.played)
+    real_blocker = db.active_controller_run
+
+    async def cancel_meanwhile(user_id, provider):
+        await db.update_run(run_id, status="cancelled")
+        return await real_blocker(user_id, provider)
+
+    monkeypatch.setattr(db, "active_controller_run", cancel_meanwhile)
+    events = client.get(f"/api/runs/{run_id}/events").json()["events"]
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 409
+    assert r.json() == {
+        "ok": False, "error": "run_changed",
+        "message": "Der Lauf wurde gerade in true-shuffle geändert (z. B. "
+                   "pausiert, gestoppt oder abgebrochen) — nichts gestartet."}
+    assert len(spotify.played) == plays
+    assert status_of(client, run_id) == "cancelled"
+    assert client.get(f"/api/runs/{run_id}/events").json()["events"] == events
+
+
+def test_browser_actions_without_ha_work_as_before(client, spotify):
+    """Round 5: the four dashboard actions behave exactly as before when no
+    HA request runs — and leave the run lock free."""
+    from app import runs
+
+    connect(client, "spotify")
+    run_id = deal(client)
+    assert client.post(f"/api/runs/{run_id}/start",
+                       json={"device_id": "dev1"}).status_code == 200
+    cursor = _run_row(client, run_id)["cursor"]
+    paused = spotify.paused
+
+    r = client.post(f"/api/runs/{run_id}/pause")
+    assert r.status_code == 200
+    assert r.json() == {"status": "paused", "cursor": cursor}
+    assert spotify.paused == paused + 1
+
+    r = client.post(f"/api/runs/{run_id}/resume")
+    assert r.json() == {"status": "active", "cursor": cursor}
+
+    r = client.post(f"/api/runs/{run_id}/stop")
+    assert r.json() == {"status": "stopped", "cursor": cursor}
+    assert _run_row(client, run_id)["device_id"] is None
+
+    r = client.post(f"/api/runs/{run_id}/resume")
+    assert r.json() == {"status": "active", "cursor": cursor}
+
+    assert client.post(f"/api/runs/{run_id}/cancel").json() == {"status": "cancelled"}
+    assert status_of(client, run_id) == "cancelled"
+    assert client.post(f"/api/runs/{run_id}/stop").status_code == 409
+    assert client.post(f"/api/runs/{run_id}/resume").status_code == 409
+    assert not runs.advance_lock(run_id).locked()
+    for action in ("pause", "cancel", "stop", "resume"):
+        assert client.post(f"/api/runs/999999/{action}").status_code == 404
+
+
+def test_an_active_player_without_device_id_is_played_without_one(
+        client, spotify, ha_on, monkeypatch):
+    """Round 5 / P3: Spotify lists a restricted active player with
+    ``id: null`` — ``list_devices`` drops it.  The playback state still names
+    it, so the play goes out WITHOUT a device id (Spotify picks it)."""
+    from core.models import PlaybackState
+
+    run_id = played_and_stopped(client)
+    two_devices(spotify, monkeypatch)            # neither active, none id-less
+    targets = []
+    real_play = spotify.play
+
+    async def play(token, **kwargs):
+        targets.append(kwargs.get("device_id"))
+        return await real_play(token, **kwargs)
+
+    async def playback(token):
+        return PlaybackState(is_playing=False, device_id=None,
+                             device_name="Auto-Radio")
+
+    monkeypatch.setattr(spotify, "play", play)
+    monkeypatch.setattr(spotify, "get_playback_state", playback)
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert targets == [None]
+    assert r.json()["device"] == {"id": None, "name": "Auto-Radio"}
+    row = _run_row(client, run_id)
+    assert (row["status"], row["device_id"]) == ("active", None)
 
 
 def test_a_slow_watcher_start_does_not_hold_the_answer(client, spotify, ha_on,
