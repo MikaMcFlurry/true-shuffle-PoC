@@ -295,7 +295,7 @@ Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
 
 **Vorbedingungen — geprüft, bevor irgendetwas geschrieben wird:** Schlüssel
 und Kontobindung, Laufauswahl — **hier**, vor jedem Netzwerkaufruf, werden
-Status, Cursor und Gerät des Laufs festgehalten —, Token-Refresh,
+Status, Cursor, Gerät und Archivstatus (`archived_at`) des Laufs in **einer** SQL-Abfrage festgehalten —, Token-Refresh,
 Geräteliste; dann unter der Lauf-Sperre (`runs.advance_lock`) der Lauf frisch
 gelesen und mit dem festgehaltenen Stand verglichen: Abweichung (ein
 Dashboard-„Stopp", „Pause", „Abbrechen", „Weiter" oder Gerätewechsel während
@@ -308,6 +308,16 @@ Refresh, Geräteliste oder Sperrwarten) → `409 run_changed`. Danach:
   einen Wiedergabeplatz (`active`);
 * Gerät — `device_not_found`, `device_ambiguous`, `device_restricted` oder
   `no_active_device` (siehe „Anfrage").
+
+**Archivieren/Löschen im Dashboard** (`DELETE /api/runs/{id}`) bricht zuerst den
+Watcher ab und läuft dann unter derselben Lauf-Sperre wie der HA-Start; ein
+archivierter Lauf ergibt `409 run_changed`.
+
+**Bekannte Grenze (parallele Klicks, bewusst nicht behandelt):** Wird ein Lauf
+genau zwischen angenommenem HA-Play und dem Start des Watchers archiviert, kann
+der Watcher auf dem archivierten Lauf noch einmal Play senden. Im Zweifel den
+Lauf in der App pausieren. Weitere Mehrfach-Sitzungs-Randfälle der App sind in
+PR #46 gesammelt.
 
 Unmittelbar vor dem ersten Schreiben wird der Lauf noch einmal frisch gelesen
 und wieder mit dem bei der Auswahl festgehaltenen Stand verglichen; Abweichung
