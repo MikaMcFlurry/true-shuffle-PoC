@@ -84,7 +84,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "current_state",
         "architecture_runtime",
@@ -164,7 +164,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "quality_risks",
         "execution_plan"
@@ -185,7 +185,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "verification_ledger"
       ]
