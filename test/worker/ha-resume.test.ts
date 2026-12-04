@@ -26,6 +26,7 @@ import {
 import * as storageLimit from "../../src/worker/lib/storage-limit";
 import {
 	RequestBudget,
+	type SpotifyCooldown,
 	SpotifyError,
 	type SpotifyRequestMetric,
 } from "../../src/worker/spotify/client";
@@ -546,24 +547,54 @@ describe("Sol review (PR #48)", () => {
 		}
 	});
 
-	it("P3: the start sent but not confirmed by the call's end — 202 unconfirmed, without waiting out Spotify's own timeout", async () => {
-		const { h } = await listened(2);
+	it("R3 (c): less than the safety margin left before the play command — 503 busy, nothing sent", async () => {
+		// Changed in round 3: with 100 ms of 20 s left the start used to go out and end
+		// as 202. Now the checkpoint before the play command refuses it (margin 5 s).
+		const { h, sid, place } = await listened(2);
+		const n = plays(h);
 		const t0 = h.clock.t;
 		const handle = h.fake.handle.bind(h.fake);
 		h.fake.handle = async (req: Request) => {
-			if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/player/play") {
-				h.fake.calls.push("PUT /v1/me/player/play");
-				return new Promise<Response>(() => {});
-			}
 			const res = await handle(req);
 			// Spotify took nearly the whole call: 100 ms remain.
 			h.clock.t = Math.max(h.clock.t, t0 + 19_900);
 			return res;
 		};
-		const started = Date.now();
 		const r = await call(h, { device_name: "Wohnzimmer" });
-		expect(Date.now() - started).toBeLessThan(5_000);
-		expect(r).toMatchObject({ status: 202, body: { error: { code: "unconfirmed" } } });
+		expect(r).toMatchObject({ status: 503, body: { error: { code: "busy" } } });
+		expect(plays(h)).toBe(n);
+		const s = h.hub.savedSession(sid)!;
+		expect(s.currentIndex).toBe(place);
+		expect(s.pending ?? null).toBeNull();
+	});
+
+	it("P3: the start sent but not confirmed by the call's end — 202 unconfirmed, without waiting out Spotify's own timeout", async () => {
+		// Scaled (call 400 ms, margin 100 ms): Spotify answers the reads slowly, the
+		// start still has more than the margin left, then never answers.
+		const BUDGET = 400;
+		const { h } = await listened(2);
+		const handle = h.fake.handle.bind(h.fake);
+		let slow = true;
+		h.fake.handle = async (req: Request) => {
+			if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/player/play") {
+				h.fake.calls.push("PUT /v1/me/player/play");
+				return new Promise<Response>(() => {});
+			}
+			if (slow && req.method === "GET" && new URL(req.url).pathname === "/v1/me/player/devices") {
+				slow = false;
+				await sleep(150);
+			}
+			return handle(req);
+		};
+		const hub = userHub(h);
+		const stopClock = liveClock(h);
+		const n = plays(h);
+		const started = Date.now();
+		const r = await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET);
+		stopClock();
+		expect(Date.now() - started).toBeLessThan(BUDGET + 150);
+		expect(r).toEqual({ ok: true, value: { ok: false, code: "unconfirmed" } });
+		expect(plays(h)).toBe(n + 1);
 	});
 
 	it("hardening: the key is compared by the runtime's crypto.subtle.timingSafeEqual", async () => {
@@ -628,57 +659,57 @@ describe("Sol review round 2 (PR #48)", () => {
 		armed.on = false;
 	});
 
-	it("R2-1: lock freed late, then a Registry RPC hangs — busy by the call's end, the lock is free at once, nothing started", async () => {
-		// Scaled like Sol's check: call 400 ms, Registry RPC timeout 2 000 ms (live 20 s / 15 s).
+	it("R3 limit: a hanging Registry RPC is not cut by the call's end — it ends by its own timeout, as in the app", async () => {
+		// Changed in round 3 (was R2-1 „busy by the call's end“): Registry RPCs are
+		// never cut by the HA deadline (a cut RPC could later write a stale hold).
+		// Scaled: call 400 ms, Registry RPC timeout 2 000 ms (live 20 s / 15 s).
 		const BUDGET = 400;
-		for (const hangOn of ["GET /me/player/devices", "PUT /me/player/play"]) {
+		const RPC = 2_000;
+		for (const [hangOn, code] of [
+			// Before the start: nothing sent, „busy“.
+			["GET /me/player/devices", "busy"],
+			// The hold check of the play command itself: exactly the app's answer
+			// to a Registry failure at that point (uncertain → 202 unconfirmed).
+			["PUT /me/player/play", "unconfirmed"],
+		] as const) {
 			let hanging = false;
 			const { h, sid, place } = await listened(2, {
-				sharedSpotify: registry(2_000, { hang: (op) => hanging && op === hangOn }),
+				sharedSpotify: registry(RPC, { hang: (op) => hanging && op === hangOn }),
 			});
 			const hub = userHub(h);
 			const stopClock = liveClock(h);
-			let release!: () => void;
-			hub.shell.chain = new Promise<void>((r) => {
-				release = r;
-			});
 			const n = plays(h);
-			// Another tap holds the lock for most of the call.
-			setTimeout(() => {
-				hanging = true;
-				release();
-			}, 250);
+			hanging = true;
 			const started = Date.now();
-			const r = await Promise.race([
-				hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET),
-				sleep(5_000).then(() => "still waiting"),
-			]);
+			const r = await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET);
 			const took = Date.now() - started;
-			expect(r, hangOn).toEqual({ ok: true, value: { ok: false, code: "busy" } });
-			expect(took, hangOn).toBeLessThan(BUDGET + 150);
-			// The next app request of the same listener runs right away.
 			hanging = false;
+			expect(r, hangOn).toEqual({ ok: true, value: { ok: false, code } });
+			expect(took, hangOn).toBeGreaterThanOrEqual(RPC - 20);
+			expect(took, hangOn).toBeLessThan(RPC + 400);
+			// Afterwards the lock is free for the next app request.
 			const t1 = Date.now();
-			const next = await Promise.race([
-				(hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(() => "app"),
-				sleep(1_000).then(() => "blocked"),
-			]);
+			const next = await (hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(
+				() => "app",
+			);
 			expect(next, hangOn).toEqual({ ok: true, value: "app" });
 			expect(Date.now() - t1, hangOn).toBeLessThan(100);
-			// No start went out; the cassette keeps its place, nothing pending.
+			// No start went out; the cassette keeps its place.
 			expect(plays(h), hangOn).toBe(n);
-			const s = h.hub.savedSession(sid)!;
-			expect(s.currentIndex).toBe(place);
-			expect(s.pending ?? null).toBeNull();
+			expect(h.hub.savedSession(sid)!.currentIndex, hangOn).toBe(place);
 			stopClock();
 		}
 	});
 
-	it("R2-1: a Registry RPC hanging after the start went out — 202 unconfirmed by the call's end, lock free", async () => {
+	it("R3 limit: the start was sent and its failure record hangs — 202 after the RPC's own timeout, as in the app", async () => {
+		// Changed in round 3 (was R2-1 „within the call's end“): the record of a
+		// failed request is awaited like in the app; only records of answers
+		// Spotify confirmed run in the background.
 		const BUDGET = 400;
+		const RPC = 2_000;
 		let hanging = false;
 		const { h } = await listened(2, {
-			sharedSpotify: registry(2_000, {
+			sharedSpotify: registry(RPC, {
 				hangRecord: (m) => hanging && m.endpoint === "/me/player/play",
 			}),
 		});
@@ -686,7 +717,6 @@ describe("Sol review round 2 (PR #48)", () => {
 		h.fake.handle = async (req: Request) => {
 			if (req.method === "PUT" && new URL(req.url).pathname === "/v1/me/player/play") {
 				h.fake.calls.push("PUT /v1/me/player/play");
-				// Sent; Spotify's answer never arrives within the call.
 				return new Promise<Response>(() => {});
 			}
 			return handle(req);
@@ -696,19 +726,14 @@ describe("Sol review round 2 (PR #48)", () => {
 		const stopClock = liveClock(h);
 		const n = plays(h);
 		const started = Date.now();
-		const r = await Promise.race([
-			hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET),
-			sleep(5_000).then(() => "still waiting"),
-		]);
-		expect(Date.now() - started).toBeLessThan(BUDGET + 150);
-		expect(r).toEqual({ ok: true, value: { ok: false, code: "unconfirmed" } });
-		expect(plays(h)).toBe(n + 1);
-		const next = await Promise.race([
-			(hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(() => "app"),
-			sleep(1_000).then(() => "blocked"),
-		]);
-		expect(next).toEqual({ ok: true, value: "app" });
+		const r = await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET);
+		const took = Date.now() - started;
 		stopClock();
+		expect(r).toEqual({ ok: true, value: { ok: false, code: "unconfirmed" } });
+		expect(took).toBeLessThan(BUDGET + RPC + 300);
+		expect(plays(h)).toBe(n + 1);
+		const next = await (hub.shell.exclusive as (fn: () => string) => Promise<unknown>)(() => "app");
+		expect(next).toEqual({ ok: true, value: "app" });
 	});
 
 	it("R2-2: Spotify confirmed the start, the usage record after it fails — still 200", async () => {
@@ -829,5 +854,197 @@ describe("Sol review round 2 (PR #48)", () => {
 		const r = await Promise.race([readHaBody(req), sleep(1_000).then(() => "still waiting")]);
 		expect(r).toEqual({ ok: false, reason: "too_large" });
 		expect(cancelled).toBe(true);
+	});
+});
+
+/**
+ * A Registry that keeps the shared hold per operation with revisions (like
+ * the real one), each RPC through `boundedSpotifyRpc`. A snapshot answers
+ * with the state at the moment it was read, delivered after `snapshotDelay`.
+ */
+function holdRegistry(rpcMs: number) {
+	type Op = { revision: number; cooldown: SpotifyCooldown | null };
+	const ops = new Map<string, Op>();
+	const ctl = {
+		snapshotDelay: (_op: string) => 0,
+		setDelay: 0,
+		/** Runs when a usage record arrives (e.g. to let it use up time). */
+		onRecord: (_m: SpotifyRequestMetric) => {},
+	};
+	const get = (op: string): Op => ops.get(op) ?? { revision: 0, cooldown: null };
+	const shared: NonNullable<Shared> = {
+		getOperationSnapshot: (op) => {
+			const at = structuredClone(get(op));
+			return boundedSpotifyRpc(
+				sleep(ctl.snapshotDelay(op)).then(() => at),
+				rpcMs,
+			);
+		},
+		setOperationCooldown: (c) =>
+			boundedSpotifyRpc(
+				sleep(ctl.setDelay).then(() => {
+					const op = c.operation!;
+					const next = { revision: get(op).revision + 1, cooldown: c };
+					ops.set(op, next);
+					return next.revision;
+				}),
+				rpcMs,
+			),
+		finishOperation: (op, revision) =>
+			boundedSpotifyRpc(
+				Promise.resolve().then(() => {
+					if (get(op).revision === revision)
+						ops.set(op, { revision: revision + 1, cooldown: null });
+				}),
+				rpcMs,
+			),
+		recordRequest: (m) => {
+			ctl.onRecord(m);
+			return boundedSpotifyRpc(Promise.resolve(), rpcMs);
+		},
+		getCooldown: async () => null,
+		getSnapshot: async () => ({ revision: 0, cooldown: null }),
+		setCooldown: async () => 0,
+		beginRecheck: async () => false,
+		finishRecheck: async () => {},
+	};
+	return { ops, ctl, shared, get };
+}
+
+const localHolds = (h: H) => {
+	const row = h.sql.first<{ v: string }>(
+		"SELECT v FROM kv WHERE k = ?",
+		"spotify_operation_cooldowns",
+	);
+	return (row ? JSON.parse(row.v) : {}) as Record<
+		string,
+		{ revision: number; cooldown: SpotifyCooldown | null }
+	>;
+};
+
+describe("Sol review round 3 (PR #48): Registry RPCs are never cut by the HA deadline", () => {
+	const DEVICES = "GET /me/player/devices";
+
+	it("R3 (a): a late snapshot after the hold was released leaves a consistent hold", async () => {
+		// Sol: the HA call's snapshot answer arrives after its 20 s; meanwhile the
+		// hold was released. Cut at the deadline (646e3ce), the lock was freed, the
+		// app read the released state, and then the late answer wrote the old hold
+		// (no end time) back over it, pausing the app's player looks.
+		// Scaled: call 400 ms, the snapshot arrives after 600 ms.
+		const BUDGET = 400;
+		const reg = holdRegistry(2_000);
+		const { h } = await listened(2, { sharedSpotify: reg.shared });
+		const hold: SpotifyCooldown = {
+			operation: DEVICES,
+			endpoint: "/me/player/devices",
+			until: null,
+			kind: "rate",
+			retryAfter: null,
+			observedAt: h.clock.t,
+		};
+		reg.ops.set(DEVICES, { revision: 1, cooldown: hold });
+		reg.ctl.snapshotDelay = (op) => (op === DEVICES ? 600 : 0);
+		const hub = userHub(h);
+		const stopClock = liveClock(h);
+		// Another instance releases the hold while the HA call's snapshot is under way.
+		setTimeout(() => reg.ops.set(DEVICES, { revision: 2, cooldown: null }), 100);
+		const r = (await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET)) as {
+			ok: true;
+			value: { ok: boolean; code?: string };
+		};
+		expect(r.value).toMatchObject({ ok: false, code: "busy" });
+		reg.ctl.snapshotDelay = () => 0;
+		// The app's next look in the listener's lock reads the hold afresh …
+		await (hub.shell.exclusive as (fn: () => Promise<unknown>) => Promise<unknown>)(() =>
+			(h.hub as unknown as { operationSnapshot(op: string): Promise<unknown> }).operationSnapshot(
+				DEVICES,
+			),
+		);
+		// … and nothing late arrives after it: local and shared hold agree.
+		await sleep(800);
+		stopClock();
+		expect(reg.get(DEVICES)).toEqual({ revision: 2, cooldown: null });
+		expect(localHolds(h)[DEVICES]).toEqual(reg.get(DEVICES));
+	});
+
+	it("R3 (b): 429 with Retry-After right at the call's end — the hold is set in the Registry and locally", async () => {
+		// Sol: Spotify's 429 with Retry-After arrives at the deadline. Cut at it
+		// (646e3ce), setting the hold never started — neither shared nor local.
+		// Scaled: call 400 ms, the 429 arrives as the call's time runs out; the
+		// Registry write of the hold takes 50 ms.
+		const BUDGET = 400;
+		const reg = holdRegistry(2_000);
+		const { h } = await listened(2, { sharedSpotify: reg.shared });
+		reg.ctl.setDelay = 50;
+		const handle = h.fake.handle.bind(h.fake);
+		let once = true;
+		h.fake.handle = async (req: Request) => {
+			if (once && req.method === "GET" && new URL(req.url).pathname === "/v1/me/player/devices") {
+				once = false;
+				await sleep(300);
+				h.clock.t += 150; // Spotify's answer lands right at the end.
+				h.fake.failNext = {
+					status: 429,
+					count: 1,
+					headers: { "Retry-After": "60" },
+					body: { error: { status: 429, message: "API rate limit exceeded" } },
+				};
+			}
+			return handle(req);
+		};
+		const hub = userHub(h);
+		const stopClock = liveClock(h);
+		const n = plays(h);
+		const r = (await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET)) as {
+			ok: true;
+			value: { ok: boolean; code?: string };
+		};
+		// Nothing of it arrives later: what holds now is final.
+		const atAnswer = { shared: reg.get(DEVICES), local: localHolds(h)[DEVICES] };
+		await sleep(300);
+		stopClock();
+		expect(r.value.ok).toBe(false);
+		expect(["busy", "rate"]).toContain(r.value.code);
+		expect(plays(h)).toBe(n);
+		const shared = reg.get(DEVICES);
+		expect(shared.revision).toBe(1);
+		expect(shared.cooldown).toMatchObject({ operation: DEVICES, kind: "rate", retryAfter: "60" });
+		expect(shared.cooldown!.until).not.toBeNull();
+		expect(localHolds(h)[DEVICES]).toEqual(shared);
+		expect(atAnswer).toEqual({ shared, local: shared });
+	});
+
+	it("R3 (b'): a slow usage record after Spotify answered no longer skips releasing the hold", async () => {
+		// Sol: after a confirmed answer the usage record used up the rest of the
+		// call, and releasing the (expired) hold then never started (646e3ce):
+		// the Registry kept a hold Spotify had already lifted. Now the record of
+		// a confirmed answer runs in the background and the release runs to its end.
+		const BUDGET = 400;
+		const reg = holdRegistry(2_000);
+		const { h } = await listened(2, { sharedSpotify: reg.shared });
+		const expired: SpotifyCooldown = {
+			operation: DEVICES,
+			endpoint: "/me/player/devices",
+			until: h.clock.t - 1,
+			kind: "rate",
+			retryAfter: "1",
+			observedAt: h.clock.t - 1_000,
+		};
+		reg.ops.set(DEVICES, { revision: 1, cooldown: expired });
+		reg.ctl.onRecord = (m) => {
+			// The record of the successful device read takes the rest of the call.
+			if (m.endpoint === "/me/player/devices" && m.status === 200) h.clock.t += 1_000;
+		};
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const hub = userHub(h);
+		const stopClock = liveClock(h);
+		await hub.haResume("mika", { name: "Wohnzimmer" }, BUDGET);
+		const atAnswer = { shared: reg.get(DEVICES), local: localHolds(h)[DEVICES] };
+		await sleep(300);
+		stopClock();
+		warn.mockRestore();
+		expect(reg.get(DEVICES)).toEqual({ revision: 2, cooldown: null });
+		expect(localHolds(h)[DEVICES]).toEqual(reg.get(DEVICES));
+		expect(atAnswer).toEqual({ shared: reg.get(DEVICES), local: reg.get(DEVICES) });
 	});
 });

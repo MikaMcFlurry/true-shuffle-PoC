@@ -772,6 +772,13 @@ export type HaDeviceSelector = { id: string } | { name: string };
  */
 export const HA_RESUME_BUDGET_MS = 20_000;
 
+/**
+ * The play command goes out only with at least this much of the call left
+ * (a quarter of a shorter budget): less, and the answer is 503 `busy`,
+ * nothing sent.
+ */
+export const HA_START_MARGIN_MS = 5_000;
+
 export type HaResumeCode =
 	| "account"
 	| "busy"
@@ -5569,6 +5576,7 @@ export class HubCore {
 		const deadline: RequestDeadline = {
 			at: this.now() + budgetMs,
 			now: () => this.now(),
+			startMarginMs: Math.min(HA_START_MARGIN_MS, Math.floor(budgetMs / 4)),
 			hit: false,
 		};
 		const task = this.commandTail.then(() => this.performHaResume(account, selector, deadline));
@@ -6493,6 +6501,8 @@ export class HubCore {
 				if (!sameDevice || !snapshot?.obs || snapshot.obs.shuffle)
 					await client.setShuffle(false, device.id);
 				if (!sameDevice || snapshot?.repeat !== "off") await client.setRepeat("off", device.id);
+				// Home Assistant: too little of its call left → nothing is sent.
+				budget.beforeStart();
 				session!.pending = { ...session!.pending!, phase: "submitted" };
 				this.saveSession(session!);
 				transportAttempted = true;
@@ -6541,6 +6551,7 @@ export class HubCore {
 				for (let i = 100; i < uris.length; i += 100)
 					await client.addItems(playlistId, uris.slice(i, i + 100));
 				this.kvDel(`deck_intent:${stationId}`);
+				budget.beforeStart();
 				await client.play({
 					contextUri: session.contextUri,
 					position: session.currentIndex,

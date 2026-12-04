@@ -40,15 +40,25 @@ Aufruf die Geräteliste **frisch** von Spotify gelesen, nie aus dem Zwischenspei
 dabei erneuert wird): ein gemerkter Teiltreffer wie „Küche Echo“ gewinnt nie gegen ein inzwischen
 erschienenes „Echo“, und ein zweiter Teiltreffer („Bad Echo“) macht den Namen mehrdeutig (409).
 
-**Frist:** der ganze Aufruf hat 20 s – Warten auf die Konto-Sperre, alle Spotify-Anfragen und
-die Abfragen an die gemeinsame Spotify-Sperre (Registry) zusammen, deutlich unter den 30 s von
-Home Assistant. Spätestens kurz nach Fristende ist die Konto-Sperre wieder frei. Ist sie vor dem Start erreicht, wird nichts
-gesendet und die Antwort ist 503 `busy`. Ist der Start schon gesendet, aber bis dahin nicht
-bestätigt, kommt 202 `unconfirmed`; true-shuffle prüft den Zustand danach selbst.
+**Frist:** der Aufruf hat 20 s, deutlich unter den 30 s von Home Assistant. Sie gilt für das
+Warten auf die Konto-Sperre und für die Spotify-Anfragen (jede höchstens bis zum Fristende). Der
+Start-Befehl geht nur hinaus, wenn noch mindestens 5 s übrig sind; sonst wird nichts gesendet und
+die Antwort ist 503 `busy` – ebenso, wenn die Frist vor dem Start erreicht ist. Ist der Start schon
+gesendet, aber bis Fristende nicht bestätigt, kommt 202 `unconfirmed`; true-shuffle prüft den
+Zustand danach selbst.
+
+Die Abfragen an die gemeinsame Spotify-Sperre (Registry: Sperre setzen, Sperre lösen,
+Operations-Abfrage) zählen **nicht** gegen die Frist: Sie laufen immer mit ihrem normalen
+Timeout zu Ende, genau wie in der App. Würden sie abgeschnitten, könnte eine verspätete Antwort
+eine schon gelöste Sperre lokal wieder eintragen, oder eine Sperre würde gar nicht gesetzt bzw.
+gelöst. **Grenze:** Hängt die Registry selbst, kann ein Aufruf länger als 20 s dauern. Home
+Assistant bricht dann nach 30 s ab; true-shuffle verhält sich dabei wie im Normalbetrieb der App
+(die Konto-Sperre ist frei, sobald der Registry-Aufruf endet, spätestens nach dessen Timeout).
 
 Hat Spotify den Start bestätigt, ist die Antwort immer 200. Lassen sich Titel und Interpreten
-danach nicht lesen, fehlen nur diese (`title: null`, `artists: []`). Scheitert danach nur die
-Nutzungsstatistik, wird das protokolliert; die Antwort bleibt 200.
+danach nicht lesen, fehlen nur diese (`title: null`, `artists: []`). Die Nutzungsstatistik zu
+Antworten, die Spotify bestätigt hat, läuft im Hintergrund weiter; scheitert sie, wird das nur
+protokolliert, und die Antwort bleibt 200.
 
 ### Antwort bei Erfolg (200)
 

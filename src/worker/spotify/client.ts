@@ -96,12 +96,16 @@ export class SpotifyError extends Error {
 
 /**
  * One absolute end for a whole call (e.g. Home Assistant's 1.4.1 resume):
- * no request starts after `at`, and a request in flight is cut at `at`.
+ * no Spotify request starts after `at`, and one in flight is cut at `at`.
+ * Registry RPCs (the shared Spotify hold, its snapshot, usage records) are
+ * never cut by it: they run to their own timeout, exactly as in the app.
  * `hit` records that the end, not Spotify, stopped the work.
  */
 export interface RequestDeadline {
 	readonly at: number;
 	readonly now: () => number;
+	/** The play command is not sent with less than this left (`beforeStart`). */
+	readonly startMarginMs?: number;
 	hit: boolean;
 }
 
@@ -119,6 +123,16 @@ export class RequestBudget {
 	get msLeft(): number {
 		return this.deadline ? this.deadline.at - this.deadline.now() : Number.POSITIVE_INFINITY;
 	}
+	/**
+	 * Checkpoint right before a start command goes out: with less than the
+	 * deadline's safety margin left, nothing is sent (`hit`, budget error).
+	 */
+	beforeStart(): void {
+		if (this.deadline && this.msLeft < (this.deadline.startMarginMs ?? 0)) {
+			this.deadline.hit = true;
+			throw new SpotifyError("budget", "Frist dieses Aufrufs reicht nicht mehr für den Start");
+		}
+	}
 	take(n = 1): void {
 		if (this.deadline && this.msLeft <= 0) {
 			this.deadline.hit = true;
@@ -129,27 +143,6 @@ export class RequestBudget {
 		}
 		this.used += n;
 	}
-}
-
-/**
- * `work` bounded by the call's deadline: past it the call goes on without the
- * answer (`hit`), so a hanging Registry RPC cannot hold the listener's lock
- * beyond the end Home Assistant was promised. Already past: `work` never starts.
- */
-export function withinDeadline<T>(work: () => T | Promise<T>, d: RequestDeadline): Promise<T> {
-	const ms = d.at - d.now();
-	const late = () => {
-		d.hit = true;
-		return new SpotifyError("budget", "Frist dieses Aufrufs abgelaufen");
-	};
-	if (ms <= 0) return Promise.reject(late());
-	return new Promise<T>((resolve, reject) => {
-		const timer = setTimeout(() => reject(late()), ms);
-		Promise.resolve()
-			.then(work)
-			.then(resolve, reject)
-			.finally(() => clearTimeout(timer));
-	});
 }
 
 export type Fetcher = (input: Request) => Promise<Response>;
@@ -253,29 +246,19 @@ export class SpotifyClient {
 	}
 
 	/**
-	 * A provider-policy call (in the Worker: a Registry RPC). Without a call
-	 * deadline exactly as before; with one, it may use only what is left of it.
+	 * Usage record of an answer Spotify gave. Under a call deadline its
+	 * Registry part runs in the background (logged on failure) and never
+	 * delays or changes the answer; the local counters are written before its
+	 * first await, so nothing local is written late. Without one, unchanged.
 	 */
-	private policyCall<T>(work: () => T | Promise<T>): T | Promise<T> {
-		const d = this.o.budget.deadline;
-		return d ? withinDeadline(work, d) : work();
-	}
-
-	/**
-	 * Bookkeeping after Spotify answered (usage metric, hold release). Under a
-	 * call deadline its failure is only logged: a confirmed command stays
-	 * confirmed. Without one, unchanged: a failure fails the request.
-	 */
-	private async afterConfirmed(work: () => Promise<void>): Promise<void> {
-		if (!this.o.budget.deadline) return work();
-		try {
-			await work();
-		} catch (err) {
+	private async confirmedMetric(...args: Parameters<SpotifyClient["metric"]>): Promise<void> {
+		if (!this.o.budget.deadline) return this.metric(...args);
+		const log = (err: unknown) =>
 			console.warn(
-				"Spotify-Nachbuchung nach bestätigter Antwort gescheitert",
+				"Spotify-Nutzungsstatistik nach bestätigter Antwort gescheitert",
 				err instanceof Error ? err.message : String(err),
 			);
-		}
+		this.metric(...args).catch(log);
 	}
 
 	private async fetchBounded(request: Request): Promise<Response> {
@@ -303,10 +286,7 @@ export class SpotifyClient {
 		method = category === "refresh" ? "POST" : "GET",
 	): Promise<{ revision: number; generation: number; hadCooldown: boolean }> {
 		const operation = `${method} ${endpoint}`;
-		const policy = this.o.policy;
-		const snapshot = policy?.getOperationSnapshot
-			? await this.policyCall(() => policy.getOperationSnapshot!(operation))
-			: undefined;
+		const snapshot = await this.o.policy?.getOperationSnapshot?.(operation);
 		const generation = this.operationRevisions.get(operation) ?? 0;
 		const c = snapshot ? snapshot.cooldown : this.operationCooldowns.get(operation);
 		if (
@@ -339,9 +319,7 @@ export class SpotifyClient {
 		// Ordinary successes have no saved hold to clear. Avoid a shared write
 		// and readback; a newer concurrent hold remains untouched. Real recovery
 		// still uses the exact revision captured immediately before transport.
-		const policy = this.o.policy;
-		if (fence.hadCooldown && policy?.finishOperation)
-			await this.policyCall(() => policy.finishOperation!(operation, fence.revision));
+		if (fence.hadCooldown) await this.o.policy?.finishOperation?.(operation, fence.revision);
 		if ((this.operationRevisions.get(operation) ?? 0) === fence.generation) {
 			this.operationCooldowns.delete(operation);
 			this.failedOperations.delete(operation);
@@ -358,9 +336,7 @@ export class SpotifyClient {
 		method = category === "refresh" ? "POST" : category === "read" ? "GET" : "WRITE",
 		startedAt?: number,
 	): Promise<void> {
-		const policy = this.o.policy;
-		if (!policy?.record) return;
-		const metric: SpotifyRequestMetric = {
+		await this.o.policy?.record?.({
 			operation: `${method} ${endpoint}`,
 			method,
 			startedAt,
@@ -371,15 +347,7 @@ export class SpotifyClient {
 			reason,
 			retryAfter,
 			at: this.o.now(),
-		};
-		// A usage record never decides a request's outcome under a call deadline:
-		// a failed or late record must not turn „sent, unknown“ or a real Spotify
-		// answer into a different error. Without a deadline unchanged.
-		if (this.o.budget.deadline)
-			return this.afterConfirmed(async () => {
-				await this.policyCall(() => policy.record!(metric));
-			});
-		await this.policyCall(() => policy.record!(metric));
+		});
 	}
 
 	private async failure(
@@ -426,10 +394,8 @@ export class SpotifyClient {
 			this.operationRevisions.set(operation, (this.operationRevisions.get(operation) ?? 0) + 1);
 			this.operationCooldowns.set(operation, c);
 			this.failedOperations.add(operation);
-			const policy = this.o.policy;
-			if (policy?.setOperationCooldown)
-				await this.policyCall(() => policy.setOperationCooldown!(c));
-			else if (policy) await this.policyCall(() => policy.setCooldown(c));
+			if (this.o.policy?.setOperationCooldown) await this.o.policy.setOperationCooldown(c);
+			else await this.o.policy?.setCooldown(c);
 		}
 		return error;
 	}
@@ -607,19 +573,17 @@ export class SpotifyClient {
 			}
 			throw e;
 		}
-		await this.afterConfirmed(async () => {
-			await this.metric(
-				"/api/token",
-				"refresh",
-				res.status,
-				"none",
-				undefined,
-				null,
-				"POST",
-				startedAt,
-			);
-			await this.succeeded("/api/token", "POST", fence);
-		});
+		await this.confirmedMetric(
+			"/api/token",
+			"refresh",
+			res.status,
+			"none",
+			undefined,
+			null,
+			"POST",
+			startedAt,
+		);
+		await this.succeeded("/api/token", "POST", fence);
 		const r = (await res.json()) as SpTokenResponse;
 		const next: SpotifyTokens = {
 			accessToken: r.access_token,
@@ -732,19 +696,17 @@ export class SpotifyClient {
 				);
 				throw error;
 			}
-			await this.afterConfirmed(async () => {
-				await this.metric(
-					endpoint,
-					category,
-					res.status,
-					"none",
-					undefined,
-					null,
-					method,
-					startedAt,
-				);
-				await this.succeeded(endpoint, method, fence);
-			});
+			await this.confirmedMetric(
+				endpoint,
+				category,
+				res.status,
+				"none",
+				undefined,
+				null,
+				method,
+				startedAt,
+			);
+			await this.succeeded(endpoint, method, fence);
 			if (res.status === 204) return null;
 			const text = await res.text();
 			if (!text) return null;
