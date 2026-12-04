@@ -42,6 +42,18 @@ from app.config import get_settings
 #: `/static` is what the gate page itself is styled with.
 _OPEN_PATHS = ("/health", "/zugang", "/static/")
 
+#: The Home Assistant endpoint carries its own bearer key (app/routes_ha.py).
+#: Exactly this raw path and exactly POST — no prefix, no decoded variant.
+_HA_RESUME_PATH = "/api/integrations/ha/resume"
+
+
+def _is_ha_resume(request: Request) -> bool:
+    return (
+        request.method == "POST"
+        and request.scope.get("raw_path") == _HA_RESUME_PATH.encode("ascii")
+        and request.url.path == _HA_RESUME_PATH
+    )
+
 _PAGE = """<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -111,7 +123,7 @@ class AccessGate(BaseHTTPMiddleware):
         if not code:
             return await call_next(request)          # not deployed, not gated
 
-        if request.url.path.startswith(_OPEN_PATHS):
+        if request.url.path.startswith(_OPEN_PATHS) or _is_ha_resume(request):
             return await call_next(request)
 
         if request.session.get("access_ok") is True:

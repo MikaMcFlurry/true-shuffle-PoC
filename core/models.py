@@ -167,6 +167,8 @@ class Device(BaseModel):
     kind: str = "unknown"
     is_active: bool = False
     volume_percent: Optional[int] = None
+    #: Spotify's ``is_restricted``: the device accepts no Web API commands.
+    is_restricted: bool = False
 
 
 class PlaybackState(BaseModel):
@@ -178,6 +180,10 @@ class PlaybackState(BaseModel):
     duration_ms: int = 0
     device_id: Optional[str] = None
     device_name: str = ""
+    #: The playback device's ``is_active`` / ``is_restricted`` as reported;
+    #: ``None`` when the provider does not say.
+    device_is_active: Optional[bool] = None
+    device_is_restricted: Optional[bool] = None
     #: True when the provider reported no active session at all.
     is_idle: bool = False
     #: What the service says it is playing *from* — a playlist/album uri, or

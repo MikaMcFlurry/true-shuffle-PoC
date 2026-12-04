@@ -44,6 +44,12 @@ class ProviderError(Exception):
     #: able to change what our code decides.
     http_status: Optional[int] = None
 
+    #: The service's error body parsed as JSON (complete, not the shortened
+    #: text in the message), or ``None`` when it was not JSON.  Set by
+    #: :mod:`providers.http` next to :attr:`http_status` so callers can read a
+    #: structured field (e.g. OAuth's ``error``) instead of parsing a message.
+    error_body: Optional[Any] = None
+
 
 class ProviderNotConfigured(ProviderError):
     """The operator has not supplied credentials for this provider."""

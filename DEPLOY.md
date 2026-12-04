@@ -241,6 +241,235 @@ also deine Läufe nicht, auch wenn ihr denselben Code habt.
 
 ---
 
+## Home-Assistant-Anbindung
+
+Ein schmaler Endpunkt, damit Home Assistant per Knopf oder Automation den
+**zuletzt gespielten Live-Modus-Lauf** (Spotify) auf einem bestimmten Gerät
+fortsetzen kann. Er macht genau das, was man heute im Dashboard klickt — mit
+denselben Funktionen und Sperren, ohne eigene Wiedergabelogik:
+
+1. den zuletzt gespielten Lauf dieses Kontos öffnen,
+2. „Fortsetzen" (`runs.resume_run`, nur bei gestopptem Lauf — wie der Knopf
+   im Dashboard),
+3. „Start" im Player auf dem gewünschten Gerät (`runs.start` unter
+   `runs.advance_lock`, danach `watcher.ensure` — wie `POST /api/runs/{id}/start`).
+
+Die Lautstärke wird nie angefasst.
+
+### Einschalten
+
+```bash
+# Schlüssel erzeugen und direkt als Secret setzen — nicht in die Shell-History tippen
+fly secrets set HA_RESUME_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+# Pflicht: die Spotify-Nutzer-ID, für die Home Assistant handeln darf
+fly secrets set HA_RESUME_SPOTIFY_USER="<spotify-user-id>"
+# optional, Standard 15
+# fly secrets set HA_RESUME_BUDGET_SECONDS=15
+```
+
+| Variable | Pflicht | Bedeutung |
+|---|---|---|
+| `HA_RESUME_KEY` | ja | Bearer-Schlüssel; Vergleich in konstanter Zeit |
+| `HA_RESUME_SPOTIFY_USER` | ja | Spotify-Nutzer-ID des Kontos; nur dessen Läufe zählen |
+| `HA_RESUME_BUDGET_SECONDS` | nein | Gesamtzeitbudget je Aufruf (Standard 15) |
+
+Fehlt einer der beiden Pflichtwerte, antwortet der Endpunkt `503 disabled`.
+Die Spotify-ID wird an derselben Konto-Zeile (derselbe Lesezugriff) geprüft,
+aus der das Token geladen wird — **vor** einer Token-Erneuerung und vor jedem
+Befehl an Spotify. Ist dort inzwischen ein anderes Konto verbunden, kommt
+`404 account_not_found`, ohne dass eine Anfrage an Spotify geht.
+
+Der Zugangscode (`ACCESS_CODE`) entfällt **nur** für den exakten rohen Pfad
+`/api/integrations/ha/resume` mit `POST`. Andere Methoden, Nachbarpfade,
+Schrägstrich am Ende, prozentkodierte oder `..`-Varianten bleiben hinter dem
+Code.
+
+**Welcher Lauf?** Ein Spotify-Lauf im Live-Modus (`active`/`paused`/`stopped`,
+nicht archiviert), dessen Verlauf das jüngste echte Wiedergabeereignis enthält:
+`started` (Startbefehl wurde von Spotify angenommen), `advanced` (gespielte
+Karte verbucht) oder `replayed` — nur angewandte Einträge, sortiert nach der
+fortlaufenden Ereignis-ID. Ein frisch gemischter, nie gespielter Lauf hat nur
+`run_created` und wird **nie** gewählt. Grenze: Das ist der vorhandene
+Verlauf, keine neue Spalte — `started` bedeutet „Befehl angenommen", nicht
+„Ton bestätigt"; dieselbe Bedeutung wie im Verlauf der App.
+
+**Vorbedingungen — geprüft, bevor irgendetwas geschrieben wird:** Schlüssel
+und Kontobindung, Laufauswahl — **hier**, vor jedem Netzwerkaufruf, werden
+Status, Cursor, Gerät und Archivstatus (`archived_at`) des Laufs in **einer** SQL-Abfrage festgehalten —, Token-Refresh,
+Geräteliste; dann unter der Lauf-Sperre (`runs.advance_lock`) der Lauf frisch
+gelesen und mit dem festgehaltenen Stand verglichen: Abweichung (ein
+Dashboard-„Stopp", „Pause", „Abbrechen", „Weiter" oder Gerätewechsel während
+Refresh, Geräteliste oder Sperrwarten) → `409 run_changed`. Danach:
+
+* `run_completed` — keine Karte mehr übrig, oder die letzte Karte ist laut
+  gespeicherter Beobachtung schon ausgespielt (dann würde `runs.start` den
+  Lauf beenden);
+* `run_conflict` — ein anderer Lauf derselben Browser-Identität belegt den
+  einen Wiedergabeplatz (`active`);
+* Gerät — `device_not_found`, `device_ambiguous`, `device_restricted` oder
+  `no_active_device` (siehe „Anfrage").
+
+**Archivieren/Löschen im Dashboard** (`DELETE /api/runs/{id}`) bricht zuerst den
+Watcher ab und läuft dann unter derselben Lauf-Sperre wie der HA-Start; ein
+archivierter Lauf ergibt `409 run_changed`.
+
+**Bekannte Grenze (parallele Klicks, bewusst nicht behandelt):** Wird ein Lauf
+genau zwischen angenommenem HA-Play und dem Start des Watchers archiviert, kann
+der Watcher auf dem archivierten Lauf noch einmal Play senden. Im Zweifel den
+Lauf in der App pausieren. Weitere Mehrfach-Sitzungs-Randfälle der App sind in
+PR #46 gesammelt.
+
+Unmittelbar vor dem ersten Schreiben wird der Lauf noch einmal frisch gelesen
+und wieder mit dem bei der Auswahl festgehaltenen Stand verglichen; Abweichung
+→ `409 run_changed` („Der Lauf wurde gerade in true-shuffle geändert …").
+
+Scheitert eine davon, bleibt der Lauf **unverändert** (Zeile, Verlauf,
+Cursor), und es geht kein Befehl an Spotify außer dem Lesen der Geräteliste
+(und ggf. des Wiedergabestands, siehe „Anfrage").
+
+**Nicht behandelt (bewusst):** Seltene Randfälle mit **mehreren Sitzungen**
+derselben Person (mehrere Browser-Identitäten mit demselben Spotify-Konto,
+die gleichzeitig steuern; Läufe, die noch an ein früher verbundenes Konto
+gebunden sind; Sperren über Identitäten hinweg) sind in PR #46 untersucht und
+dokumentiert und werden hier **nicht** behandelt. Diese Variante ändert weder
+`runs.start` noch Watcher, Migrationen oder Player-Logik; einzige Änderung an
+den Sperren: die Browser-Aktionen „Pause", „Abbrechen", „Stopp" und
+„Fortsetzen" nehmen jetzt ebenfalls die Lauf-Sperre (siehe unten);
+`accounts.open_session` bekommt nur einen optionalen Parameter für die
+Kontoprüfung (ohne ihn verhält es sich wie bisher).
+
+### Anfrage
+
+`POST /api/integrations/ha/resume`, Header `Authorization: Bearer <HA_RESUME_KEY>`,
+Body (alles optional):
+
+```json
+{"device_name": "Wohnzimmer"}
+{"spotify_device_id": "abc123…"}
+{}
+```
+
+`device_name` wird über `GET /me/player/devices` aufgelöst: erst exakt (ohne
+Groß/Klein), sonst ein **eindeutiger** Teiltreffer. Ohne Gerät gilt wie im
+Player das gespeicherte Gerät des Laufs; ist es gerade nicht in der
+Geräteliste, kommt `404 device_not_found` (mit `available_devices`). Ein
+gestoppter Lauf hat kein Gerät mehr — dann wird das gerade **aktive**
+Spotify-Gerät genommen. Manche Player meldet Spotify mit `id: null`; sie fehlen
+in der Geräteliste. Ist dort keins aktiv, wird deshalb der Wiedergabestand
+(`GET /me/player`) gelesen: meldet er das Gerät als aktiv
+(`is_active: true`) **und** nicht eingeschränkt (`is_restricted: false`), geht
+der Play-Befehl **ohne** `device_id` raus und Spotify spielt dort. Sonst kommt
+`409 no_active_device`. Ein eingeschränktes Gerät aus der Geräteliste — per
+Name/ID gewählt, gespeichert oder aktiv — wird mit `409 device_restricted`
+abgelehnt, bevor irgendetwas geschrieben wird. Die Geräteliste wird deshalb bei jedem Aufruf einmal
+gelesen.
+
+### Antworten
+
+Erfolg, `200`:
+
+```json
+{"ok": true, "status": "playing", "run_id": 12, "run_name": "Alles · 2",
+ "playlist_name": "Alles", "cursor": 41, "total": 812,
+ "track": {"id": "…", "name": "…", "artist": "…"},
+ "device": {"id": "…", "name": "Wohnzimmer"}}
+```
+
+Fehler immer `{"ok": false, "error": "<code>", "message": "<fester deutscher Satz>"}`
+— nie Spotify-Rohtext:
+
+| HTTP | `error` | Bedeutung |
+|---|---|---|
+| 503 | `disabled` | `HA_RESUME_KEY` oder `HA_RESUME_SPOTIFY_USER` nicht gesetzt |
+| 401 | `unauthorized` | Schlüssel fehlt/falsch |
+| 400 | `bad_request` | Body kein JSON-Objekt / Feld kein Text |
+| 404 | `account_not_found` | das eingestellte Spotify-Konto ist nicht (mehr) verbunden |
+| 404 | `no_run` | kein fortsetzbarer, schon einmal gespielter Live-Modus-Lauf |
+| 404 | `device_not_found` | Gerät nicht sichtbar; zusätzlich `available_devices` (nur nach erfolgreicher Anmeldung) |
+| 409 | `device_ambiguous` | Name passt auf mehrere Geräte; `available_devices` |
+| 409 | `run_conflict` | die bestehende Logik lehnt ab (anderer Lauf aktiv, Lauf beendet) |
+| 409 | `run_completed` | die letzte Karte war schon gespielt — neu mischen |
+| 409 | `run_changed` | der Lauf wurde während der Prüfung in der App geändert — nichts gestartet |
+| 409 | `spotify_reauth_required` | Spotify-Anmeldung ungültig/abgelaufen; beim Erneuern OAuth-Feld `error` = `invalid_grant` → in der App neu verbinden |
+| 503 | `spotify_app_config_error` | beim Erneuern OAuth-Feld `error` = `invalid_client`/`unauthorized_client` → App-Zugangsdaten (Client-ID/Redirect) bei Spotify prüfen |
+| 409 | `no_active_device` | kein Gerät angegeben und keins aktiv |
+| 402 | `spotify_premium_required` | kein Premium |
+| 429 | `spotify_rate_limited` | Spotify bremst / Kontingent erschöpft |
+| 503 | `spotify_busy` | Zeitbudget überschritten |
+| 502 | `spotify_error` | sonstiger Spotify-Fehler |
+
+Scheitert der Aufruf **nachdem** die Zustandsänderung begonnen hat (siehe
+unten), enthält die Fehlerantwort zusätzlich:
+
+```json
+{"maybe_sent": true,
+ "run_state": {"status": "active", "device_id": "…", "cursor": 41},
+ "hint": "Der Lauf steht jetzt auf aktiv. In der App pausieren oder erneut starten."}
+```
+
+**Zeitbudget:** Token-Erneuerung, Geräteliste, Warten auf die Lauf-Sperre und
+der Start teilen sich `HA_RESUME_BUDGET_SECONDS` (Standard 15 s). Das Anwerfen
+des Watchers wartet höchstens bis zum Ende des Budgets und läuft danach im
+Hintergrund weiter.
+
+**Fehlgeschlagener Start — keine Rücknahme:** Sind alle Vorbedingungen
+erfüllt, führt der Endpunkt unter derselben Lauf-Sperre „Fortsetzen"
+(`runs.resume_run`, nur bei gestoppten Läufen) und „Start" (`runs.start`) aus.
+Scheitert es ab hier (Spotify lehnt den Play-Befehl ab, Zeitüberschreitung,
+Netzfehler), wird **nichts zurückgesetzt** und kein `GET /me/player`-Abgleich
+gemacht. Das ist bewusst dasselbe Verhalten wie bei den Klicks im Dashboard auf
+`main`: Ein Fehlschlag kann den Lauf `active` (mit dem neuen Gerät) stehen
+lassen, obwohl keine Musik läuft — der Watcher wird dann nicht angeworfen. Die
+Antwort sagt das ehrlich: `run_state` (Status, Gerät, Cursor nach dem Versuch)
+und der feste `hint` „Der Lauf steht jetzt auf <Status>. In der App pausieren
+oder erneut starten." Eine schon verbuchte, gehörte Karte bleibt verbucht.
+
+`maybe_sent` ist nur ein Hinweis: `true`, sobald der Play-Request auf der
+Leitung zu schreiben begonnen wurde (httpcore-Ereignis
+`send_request_headers`), sonst `false` — ein Fehlschlag beim
+TCP-/TLS-Verbindungsaufbau, ein Connect-Timeout oder das `CONNECT` eines
+HTTPS-Proxys zählt **nicht** als gesendet — nur der `PUT /me/player/play`
+selbst. `true` heißt nicht, dass Spotify den Befehl angenommen hat.
+
+„Pause", „Abbrechen", „Stopp" und „Fortsetzen" im Browser nehmen dieselbe
+Lauf-Sperre wie „Start", „Weiter", Gerätewechsel und der Watcher und lesen den
+Lauf darunter frisch. Klick während eines HA-Versuchs: er wartet (höchstens
+Budget + 2 s des HA-Versuchs) und gewinnt danach — die Pause ist der letzte
+Befehl an das Gerät. Klick vorher: der HA-Aufruf wartet und sieht danach den
+neuen Status (`run_changed`, nichts gestartet). „Pause", „Abbrechen" und
+„Stopp" brechen den Watcher **vor** dem Warten auf die Sperre ab; „Fortsetzen"
+auf einem schon aktiven Lauf antwortet ohne Sperre — kein Knopf wartet auf
+einen Watcher-Schritt, der in Spotify-Wiederholungen hängt. Ohne laufenden
+HA-Aufruf ist die Sperre frei, die Klicks verhalten sich wie bisher.
+
+Das Lesen von `run_state` nach einem Fehlschlag darf bis zu 2 s über das
+Budget hinaus dauern. Der `timeout` des `rest_command` muss **größer** sein als
+Budget + 2 s + 3 s Titelauskunft: `25` s.
+
+### Beispiel `rest_command` (Home Assistant)
+
+Optionen laut <https://www.home-assistant.io/integrations/rest_command/>
+(`url`, `method`, `headers`, `content_type`, `payload`, `timeout`).
+
+```yaml
+# configuration.yaml — der Schlüssel gehört in secrets.yaml:
+#   true_shuffle_auth: "Bearer <HA_RESUME_KEY>"
+rest_command:
+  true_shuffle_fortsetzen:
+    url: "https://<app>.fly.dev/api/integrations/ha/resume"
+    method: POST
+    headers:
+      Authorization: !secret true_shuffle_auth
+    content_type: "application/json"
+    payload: '{"device_name": "Wohnzimmer"}'
+    timeout: 25   # > HA_RESUME_BUDGET_SECONDS (15)
+```
+
+Im Skript kann die Antwort ausgewertet werden (`response_variable: ts`, dann
+`ts.status`, `ts.content.error`, `ts.content.message` für eine Push-Meldung).
+
+---
+
 ## Betrieb
 
 ```bash

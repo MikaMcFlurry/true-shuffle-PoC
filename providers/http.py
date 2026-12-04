@@ -7,10 +7,13 @@ retry policy lives here once instead of in each connector.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
-from typing import Any, Dict, Optional
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any, Dict, Iterator, Optional
 
 import httpx
 
@@ -46,6 +49,75 @@ def sequential_lock(key: str) -> asyncio.Lock:
         lock = asyncio.Lock()
         _locks[key] = lock
     return lock
+
+
+# ---------------------------------------------------------------------------
+# Did a request start to go out? (opt-in, per task)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class WireLog:
+    """What happened on the wire while :func:`watch_wire` was active.
+
+    ``sent`` turns ``True`` the moment the transport STARTS writing a request
+    (httpcore's ``send_request_headers`` trace event, HTTP/1.1 or HTTP/2) —
+    i.e. after the connection is up.  Waiting for a lock, the throttle or the
+    connection pool, a TCP/TLS connect failure and a connect timeout never
+    count: nothing of the request was written then.  Purely informative; it
+    says nothing about whether the service accepted the request.
+
+    Only the watched request ITSELF counts: the trace event must carry that
+    request (same method), so the ``CONNECT`` of an HTTPS proxy tunnel — also
+    written through the same trace hook — never does.  With *path* set, only
+    ``PUT``/``POST`` requests whose URL path ends with it are watched at all.
+    """
+
+    sent: bool = False
+    path: Optional[str] = None
+
+
+_wire_log: ContextVar[Optional[WireLog]] = ContextVar("http_wire_log", default=None)
+
+#: httpcore trace events that mean "the request itself is being written".
+_WRITE_EVENTS = ("http11.send_request_headers.started",
+                 "http2.send_request_headers.started")
+
+
+@contextlib.contextmanager
+def watch_wire(log: WireLog) -> Iterator[WireLog]:
+    """Record into *log* every :func:`request` this task makes meanwhile."""
+    token = _wire_log.set(log)
+    try:
+        yield log
+    finally:
+        _wire_log.reset(token)
+
+
+def _trace_extensions(method: str, url: str) -> Optional[Dict[str, Any]]:
+    """The ``trace`` extension for a watched request, else ``None``."""
+    log = _wire_log.get()
+    if log is None:
+        return None
+    method = method.upper()
+    if log.path is not None and (
+            method not in ("PUT", "POST")
+            or not httpx.URL(url).path.endswith(log.path)):
+        return None
+
+    async def trace(event: str, info: Dict[str, Any]) -> None:
+        if event in _WRITE_EVENTS and _written_method(info) == method:
+            log.sent = True
+
+    return {"trace": trace}
+
+
+def _written_method(info: Dict[str, Any]) -> Optional[str]:
+    """The method of the request a trace event is about (``CONNECT`` for a
+    proxy tunnel), or ``None`` when the event names none."""
+    m = getattr(info.get("request"), "method", None)
+    if isinstance(m, bytes):
+        m = m.decode("ascii", "replace")
+    return m.upper() if isinstance(m, str) else None
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +196,7 @@ async def request(
             resp = await active.request(
                 method, url, headers=headers, params=params,
                 json=json_body, data=data,
+                extensions=_trace_extensions(method, url),
             )
         except httpx.HTTPError as exc:
             last_error = str(exc)
@@ -168,7 +241,7 @@ async def request(
             continue
 
         if resp.status_code in (401, 403):
-            raise _tagged(_auth_error(provider, resp), resp.status_code)
+            raise _tagged(_auth_error(provider, resp), resp.status_code, resp)
 
         if resp.status_code >= 400:
             # ERR-01: the one 4xx the listener can fix in seconds — say so
@@ -179,11 +252,11 @@ async def request(
                     ProviderNoActiveDevice(
                         f"{provider}: no active device — {_snippet(resp)}"
                     ),
-                    resp.status_code,
+                    resp.status_code, resp,
                 )
             raise _tagged(
                 ProviderError(f"{provider}: HTTP {resp.status_code} — {_snippet(resp)}"),
-                resp.status_code,
+                resp.status_code, resp,
             )
 
         if not expect_json:
@@ -199,14 +272,24 @@ async def request(
                         f"({last_error or 'unknown error'})")
 
 
-def _tagged(exc: ProviderError, status: int) -> ProviderError:
-    """Record the service's own status code on the error before it travels.
+def _tagged(exc: ProviderError, status: int,
+            resp: Optional[httpx.Response] = None) -> ProviderError:
+    """Record the service's own status code and body on the error.
 
     Connectors need to tell "you may not read this" from "this is broken", and
     grepping the message for a number is the kind of check that survives right
-    up until someone rewords the message.
+    up until someone rewords the message.  The body is kept parsed and
+    complete (``error_body``): the message only carries a shortened snippet,
+    and a field read from a cut-off text can silently go missing.
     """
     exc.http_status = status
+    if resp is not None:
+        try:
+            exc.error_body = json.loads(resp.text or "")
+        except (ValueError, TypeError, RecursionError):
+            # RecursionError: deeply nested JSON — an error path must not
+            # grow a new way to fail.
+            exc.error_body = None
     return exc
 
 
@@ -228,7 +311,7 @@ def error_reason(resp: httpx.Response) -> str:
     """
     try:
         body = json.loads(resp.text or "")
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return ""
     if not isinstance(body, dict):
         return ""

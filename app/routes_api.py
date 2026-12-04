@@ -888,8 +888,13 @@ async def run_pause(request: Request, run_id: int):
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
     await watcher.stop(run_id)
-    await runs.pause(session, runs._to_state(run))
-    return JSONResponse({"status": "paused", "cursor": run["cursor"]})
+    # Under the run lock, like „Start": a start already under way (browser or
+    # Home Assistant) finishes first, so this pause is the LAST command the
+    # device gets.  The wait is bounded by that start's own time budget.
+    async with runs.advance_lock(run_id):
+        state = await _fresh_state(run_id, run["user_id"])
+        await runs.pause(session, state)
+    return JSONResponse({"status": "paused", "cursor": state.cursor})
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -897,7 +902,9 @@ async def run_cancel(request: Request, run_id: int):
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
     await watcher.stop(run_id)
-    await runs.cancel(session, runs._to_state(run))
+    async with runs.advance_lock(run_id):          # see run_pause
+        state = await _fresh_state(run_id, run["user_id"])
+        await runs.cancel(session, state)
     return JSONResponse({"status": "cancelled"})
 
 
@@ -907,7 +914,15 @@ async def run_stop(request: Request, run_id: int):
     fully resumable.  Illegal states answer 409 via the RunError handler."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
-    state = await runs.stop_run(session, runs._to_state(run))
+    # As in run_pause: the watcher is cancelled BEFORE waiting for the run
+    # lock, so a watcher step hanging in Spotify retries does not hold the
+    # click up.  stop_run stops it once more under the lock (a watcher armed
+    # by a start that finished meanwhile; watcher.stop never takes the run
+    # lock, so that cannot deadlock).
+    await watcher.stop(run_id)
+    async with runs.advance_lock(run_id):
+        state = await runs.stop_run(
+            session, await _fresh_state(run_id, run["user_id"]))
     return JSONResponse({"status": state.status.value, "cursor": state.cursor})
 
 
@@ -919,10 +934,28 @@ async def run_resume(request: Request, run_id: int):
     device.  Completed/cancelled answer 409 (RunError handler)."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
-    state = await runs.resume_run(session, run_id)
+    current = await runs.get_state(run_id, run["user_id"])
+    if current is not None and current.status is RunStatus.ACTIVE:
+        # Nothing to resume — resume_run would write nothing either.  Answer
+        # without the run lock: an active run's watcher step (possibly hanging
+        # in Spotify retries) must not hold the click up, and stopping that
+        # watcher is not this button's job.
+        return JSONResponse({"status": current.status.value,
+                             "cursor": current.cursor})
+    async with runs.advance_lock(run_id):          # see run_pause
+        state = await runs.resume_run(session, run_id)
     if state is None:
         raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
     return JSONResponse({"status": state.status.value, "cursor": state.cursor})
+
+
+async def _fresh_state(run_id: int, user_id: int):
+    """The run as it is NOW — read under the run lock by the caller, so a
+    start that held the lock until a moment ago is already visible."""
+    state = await runs.get_state(run_id, user_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
+    return state
 
 
 async def _reassert_after_replan(
@@ -1148,12 +1181,25 @@ async def run_delete(request: Request, run_id: int, confirm: bool = False):
     The imported library (playlist, snapshots, tracks) stays untouched
     (RUN-12); only the run and its own history go."""
     user_id = await require_user_id(request)
+    # Ownership first: only the owner's click may cancel the run's watcher.
+    if await db.get_run(run_id, user_id=user_id) is None:
+        raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
+    # As in run_stop: the watcher is cancelled BEFORE waiting for the run
+    # lock (a hanging watcher step must not hold the click up); under the
+    # lock a start already under way (browser or Home Assistant) finishes
+    # first and then sees the archive mark — never the other way round.
+    # delete_run/hard_delete_run stop the watcher once more under the lock;
+    # watcher.stop never takes the run lock, so that cannot deadlock.
+    await watcher.stop(run_id)
+    async with runs.advance_lock(run_id):
+        if confirm:
+            deleted = await runs.hard_delete_run(user_id, run_id)
+        else:
+            archived = await runs.delete_run(user_id, run_id)
     if confirm:
-        deleted = await runs.hard_delete_run(user_id, run_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
         return JSONResponse({"status": "deleted", "run_id": run_id})
-    archived = await runs.delete_run(user_id, run_id)
     if not archived:
         raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
     return JSONResponse({"status": "archived", "run_id": run_id})

@@ -27,6 +27,10 @@ class AccountNotConnected(ProviderAuthError):
     """The user has not connected this service (or the link was removed)."""
 
 
+class AccountMismatch(AccountNotConnected):
+    """The stored account is not the one the caller expected (see open_session)."""
+
+
 @dataclass
 class Session:
     """A connector plus a currently-valid token for one user."""
@@ -43,8 +47,17 @@ class Session:
         return self.provider.capabilities.id
 
 
-async def open_session(user_id: int, provider_id: str) -> Session:
-    """Load credentials for *user_id* on *provider_id*, refreshing if stale."""
+async def open_session(
+    user_id: int, provider_id: str, *, expect_provider_user_id: Optional[str] = None,
+) -> Session:
+    """Load credentials for *user_id* on *provider_id*, refreshing if stale.
+
+    ``expect_provider_user_id`` (optional, used by the Home Assistant entry
+    point only): the service account id must match the one stored on the very
+    row the token is read from, checked BEFORE any refresh — otherwise
+    :class:`AccountMismatch` and no request leaves.  Every other caller passes
+    nothing and behaves exactly as before.
+    """
     provider = get_provider(provider_id)
     try:
         account = await db.get_provider_account(user_id, provider_id)
@@ -59,6 +72,12 @@ async def open_session(user_id: int, provider_id: str) -> Session:
     if account is None:
         raise AccountNotConnected(
             f"{provider.capabilities.display_name} is not connected for this user"
+        )
+
+    if expect_provider_user_id is not None and \
+            str(account.get("provider_user_id") or "") != expect_provider_user_id:
+        raise AccountMismatch(
+            f"{provider.capabilities.display_name}: a different account is connected"
         )
 
     token = TokenBundle.from_dict(account["token"])
