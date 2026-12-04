@@ -20,6 +20,10 @@ export interface Env {
 	LASTFM_API_KEY?: string;
 	/** Optional comma-separated Spotify user ids allowed to sign in. */
 	ALLOWED_SPOTIFY_IDS?: string;
+	/** Secret (>= 32 characters): Home Assistant's Bearer key for /api/integrations/ha/resume. Unset = endpoint off. */
+	HA_RESUME_KEY?: string;
+	/** The one Spotify account id Home Assistant may resume (var or secret). Unset = endpoint off. */
+	HA_RESUME_ACCOUNT?: string;
 	/** Optional canonical origin, e.g. https://true-shuffle.example.workers.dev */
 	PUBLIC_URL?: string;
 

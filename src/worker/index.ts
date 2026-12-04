@@ -13,6 +13,7 @@ import type { ObservedTarget, RemoteAction, RemoteKeyView, StationSource } from 
 import { RELEASE } from "../shared/release";
 import { type Env, endpoints } from "./env";
 import type { Occurrence } from "./hub/hub";
+import { HA_RESUME_PATH, handleHaResume, readHaBody } from "./integrations/ha-resume";
 import { Keys, randomToken, sha256b64url } from "./lib/crypto";
 import { readRemoteKey, remoteKeyFor } from "./lib/remote-key";
 import {
@@ -244,8 +245,42 @@ app.get("/api/health", (c) =>
 	}),
 );
 
+// ---------------------------------------------------------------------------
+// Home Assistant: the last cassette, at its saved place (1.4.1)
+// ---------------------------------------------------------------------------
+
+app.post(HA_RESUME_PATH, async (c) => {
+	const missing = configured(c.env);
+	if (missing)
+		return c.json(
+			{
+				ok: false,
+				error: { code: "not_configured", message: "true-shuffle ist nicht eingerichtet." },
+			},
+			503,
+			{ "cache-control": "no-store" },
+		);
+	const r = await handleHaResume({
+		env: c.env,
+		authorization: c.req.header("authorization"),
+		// Read only after the key passed, and at most HA_BODY_LIMIT bytes of it.
+		readBody: () => readHaBody(c.req.raw),
+		allowed: (uid) => allowed(c.env, uid),
+		hubFor: (uid) => hubFor(c.env, uid),
+	});
+	return c.json(r.body, r.status as ContentfulStatusCode, { "cache-control": "no-store" });
+});
+
+app.all(HA_RESUME_PATH, (c) =>
+	c.json({ ok: false, error: { code: "method", message: "Bitte als POST senden." } }, 405, {
+		"cache-control": "no-store",
+	}),
+);
+
 app.use("/api/*", async (c, next) => {
 	if (c.req.path === "/api/health") return next();
+	// Home Assistant brings its own key (above), never a session cookie.
+	if (c.req.path === HA_RESUME_PATH) return next();
 	const missing = configured(c.env);
 	if (missing) return c.json({ error: { code: "setup", message: missing } }, 503);
 	// Mutations must carry a custom header: a cross-site form cannot set one.

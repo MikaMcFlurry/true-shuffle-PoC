@@ -39,6 +39,8 @@ Worker → **Settings** → **Variables and Secrets** → **Add**:
 | `ANTHROPIC_API_KEY` | Secret, optional | für KI-Vorschläge mit Claude (siehe unten); ohne Schlüssel nutzt true-shuffle kostenlos Workers AI |
 | `ANTHROPIC_MODEL` | Text, optional | Standard: `claude-sonnet-5` |
 | `PUBLIC_URL` | Text, optional | nur bei eigener Domain, z. B. `https://radio.example.de` |
+| `HA_RESUME_KEY` | Secret, optional | Home-Assistant-Anbindung: mindestens 32 zufällige Zeichen (`openssl rand -base64 48`). Ohne: Endpunkt aus. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md). |
+| `HA_RESUME_ACCOUNT` | Text oder Secret, optional | die eine Spotify-Konto-ID, für die Home Assistant fortsetzen darf. Ohne: Endpunkt aus. |
 
 Mit **Deploy** übernehmen. Deploys aus Git überschreiben diese Werte nicht, dafür sorgt `keep_vars` in `wrangler.jsonc`.
 
