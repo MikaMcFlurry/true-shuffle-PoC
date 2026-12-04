@@ -43,12 +43,13 @@ background.  When it runs out, the answer is 503 ``spotify_busy``.
 Order of a request (round 4 — there is NO take-back of a failed start):
 
 1. **Preconditions, nothing written.**  Key and account binding, run choice
-   — status, cursor and device are held HERE, before any network call
-   (round 6) —, token refresh, device list; then, under
-   :func:`app.runs.advance_lock`, the run read fresh: differs from the held
-   state (a dashboard „Stopp", „Pause", „Abbrechen", „Weiter" or device
-   change during the refresh, the device list or the lock wait) → 409
-   ``run_changed``.  Then ``run_completed`` (no card left, or the last card
+   — status, cursor, device and ``archived_at`` are held HERE, read in the
+   choosing statement itself, before any network call (rounds 6/7) —, token
+   refresh, device list; then, under :func:`app.runs.advance_lock`, the run
+   read fresh: differs from the held state or is archived (a dashboard
+   „Stopp", „Pause", „Abbrechen", „Weiter", device change or
+   „Archivieren"/„Löschen" during the refresh, the device list or the lock
+   wait) → 409 ``run_changed``.  Then ``run_completed`` (no card left, or the last card
    already played out), ``run_conflict`` (another run holds the one playing
    slot), device (``device_not_found`` / ``device_ambiguous`` /
    ``device_restricted`` / ``no_active_device``; with no device given and
@@ -250,13 +251,19 @@ async def last_played_run(user_ids: List[int]) -> Optional[Dict[str, Any]]:
     ``run_events.id`` is an AUTOINCREMENT key, so the newest play event is
     ordered exactly, also within the same second.  Runs without any play event
     (freshly dealt decks) never qualify.
+
+    Round 7: status, cursor, device and ``archived_at`` come from the SAME
+    statement as the choice — one atomic snapshot (see :class:`_Picked`).  A
+    second read after the choice would let a dashboard „Stopp" in between
+    become the held state, and the HA request would resume it.
     """
     if not user_ids:
         return None
     marks = ",".join("?" * len(user_ids))
     cur = await db.get_db().execute(
         f"""
-        SELECT r.id, r.user_id, MAX(e.id) AS last_play
+        SELECT r.id, r.user_id, r.status, r.cursor, r.device_id, r.archived_at,
+               r.name, r.playlist_name, MAX(e.id) AS last_play
         FROM runs r JOIN run_events e ON e.run_id = r.id
         WHERE r.user_id IN ({marks}) AND r.provider = ? AND r.mode = 'controller'
           AND r.status IN ({",".join("?" * len(_RESUMABLE))})
@@ -269,9 +276,7 @@ async def last_played_run(user_ids: List[int]) -> Optional[Dict[str, Any]]:
         (*user_ids, PROVIDER_ID, *_RESUMABLE, *_PLAY_EVENTS),
     )
     row = await cur.fetchone()
-    if row is None:
-        return None
-    return await db.get_run(int(row[0]), user_id=int(row[1]))
+    return dict(row) if row is not None else None
 
 
 def match_device(devices: List[Device], *, device_id: Optional[str],
@@ -518,40 +523,50 @@ async def _after_change(err: HAError, run_id: int, user_id: int,
 
 @dataclass(frozen=True)
 class _Picked:
-    """Status, cursor and device of the run as it was when it was CHOSEN —
-    before the first network call (token refresh, device list, lock wait).
+    """Status, cursor, device and archive mark of the run as it was when it
+    was CHOSEN — read in the choosing statement itself, before the first
+    network call (token refresh, device list, lock wait).
 
     A dashboard click in between (Stopp, Pause, Abbrechen, Weiter, device
-    change) changes one of them; the HA request then starts nothing.
+    change, Archivieren/Löschen) changes one of them; the HA request then
+    starts nothing.
     """
 
     status: RunStatus
     cursor: int
     device_id: Optional[str]
+    archived_at: Optional[str]
 
     @classmethod
     def of(cls, run: Dict[str, Any]) -> _Picked:
         return cls(RunStatus(run["status"]), int(run["cursor"]),
-                   run.get("device_id"))
+                   run.get("device_id"), run.get("archived_at"))
 
 
-def _same(picked: _Picked, state: Optional[RunState],
+def _same(picked: _Picked, state: Optional[RunState], archived_at: Optional[str],
           status: Optional[RunStatus] = None) -> RunState:
     """*state*, unless it differs from *picked* → :func:`_run_changed`.
 
-    *status* overrides the expected status (after „Fortsetzen": active).
+    *archived_at* is the run row's archive mark read with (or after) *state*;
+    an archived run is never started.  *status* overrides the expected status
+    (after „Fortsetzen": active).
     """
     if (state is None or state.status is not (status or picked.status)
             or state.cursor != picked.cursor
-            or state.device_id != picked.device_id):
+            or state.device_id != picked.device_id
+            or archived_at != picked.archived_at or archived_at is not None):
         raise _run_changed()
     return state
 
 
 async def _unchanged(picked: _Picked, run_id: int, user_id: int,
                      status: Optional[RunStatus] = None) -> RunState:
-    """The run read fresh and compared with the state it was chosen in."""
-    return _same(picked, await runs.get_state(run_id, user_id), status)
+    """The run read fresh (one row: state + archive mark) and compared with
+    the state it was chosen in."""
+    row = await db.get_run(run_id, user_id=user_id)
+    if row is None:                              # hard-deleted meanwhile
+        raise _run_changed()
+    return _same(picked, runs._to_state(row), row.get("archived_at"), status)
 
 
 async def _start_locked(run_id: int, user_id: int, picked: _Picked,
@@ -585,7 +600,13 @@ async def _start_locked(run_id: int, user_id: int, picked: _Picked,
                 resumed = await runs.resume_run(session, run_id)
                 if resumed is None:
                     raise _no_run()
-                state = _same(picked, resumed, RunStatus.ACTIVE)
+                # Third comparison: the resumed state, with the row's
+                # archive mark read again (archiving takes the run lock, so it
+                # cannot land here — checked anyway, it is one cheap read).
+                row = await db.get_run(run_id, user_id=user_id)
+                state = _same(picked, resumed,
+                              row.get("archived_at") if row else "deleted",
+                              RunStatus.ACTIVE)
             # The player's „Start" on the resolved device.  Same session; its
             # connector's play calls watched on the wire.
             decision = await runs.start(

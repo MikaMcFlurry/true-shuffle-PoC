@@ -1181,12 +1181,25 @@ async def run_delete(request: Request, run_id: int, confirm: bool = False):
     The imported library (playlist, snapshots, tracks) stays untouched
     (RUN-12); only the run and its own history go."""
     user_id = await require_user_id(request)
+    # Ownership first: only the owner's click may cancel the run's watcher.
+    if await db.get_run(run_id, user_id=user_id) is None:
+        raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
+    # As in run_stop: the watcher is cancelled BEFORE waiting for the run
+    # lock (a hanging watcher step must not hold the click up); under the
+    # lock a start already under way (browser or Home Assistant) finishes
+    # first and then sees the archive mark — never the other way round.
+    # delete_run/hard_delete_run stop the watcher once more under the lock;
+    # watcher.stop never takes the run lock, so that cannot deadlock.
+    await watcher.stop(run_id)
+    async with runs.advance_lock(run_id):
+        if confirm:
+            deleted = await runs.hard_delete_run(user_id, run_id)
+        else:
+            archived = await runs.delete_run(user_id, run_id)
     if confirm:
-        deleted = await runs.hard_delete_run(user_id, run_id)
         if not deleted:
             raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
         return JSONResponse({"status": "deleted", "run_id": run_id})
-    archived = await runs.delete_run(user_id, run_id)
     if not archived:
         raise HTTPException(status_code=404, detail="Diesen Lauf gibt es nicht.")
     return JSONResponse({"status": "archived", "run_id": run_id})

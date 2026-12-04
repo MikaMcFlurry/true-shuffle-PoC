@@ -1366,3 +1366,148 @@ def test_no_dashboard_button_waits_for_a_hanging_watcher_step(
     assert r.status_code == 200, r.text
     assert took < 3, f"{action} waited {took:.1f} s for the watcher step"
     assert status_of(client, run_id) == expected
+
+
+# -- Round 7 (Sol review of 561709f) ------------------------------------------------------------
+
+def test_a_stop_between_choosing_and_reading_the_run_is_run_changed(
+        client, spotify, ha_on, monkeypatch):
+    """Round 7 / P1: the choice and the held state are ONE snapshot.  The
+    dashboard stops the run exactly where the choosing statement used to be
+    followed by a second read (``db.get_run``) → that read must not become the
+    held state: 409 ``run_changed``, no play, the run stays stopped."""
+    from app import db, routes_ha
+    from app.watcher import watcher
+
+    run_id = active_run(client)
+    client.portal.call(watcher.stop, run_id)     # no reads but the request's
+    real_get_run = db.get_run
+    real_choose = routes_ha.last_played_run
+    armed: list = []
+    stopped: list = []
+
+    async def last_played_run(user_ids):
+        armed.append(True)                       # the choice begins
+        return await real_choose(user_ids)
+
+    async def get_run(rid, *args, **kwargs):
+        if rid == run_id and armed and not stopped:
+            # The dashboard „Stopp", landed between choice and read.
+            stopped.append(True)
+            await db.update_run(run_id, status="stopped", clear_device=True)
+        return await real_get_run(rid, *args, **kwargs)
+
+    monkeypatch.setattr(db, "get_run", get_run)
+    monkeypatch.setattr(routes_ha, "last_played_run", last_played_run)
+    plays = len(spotify.played)
+    r = client.post(URL, json={}, headers=AUTH)
+    monkeypatch.setattr(db, "get_run", real_get_run)
+    assert stopped == [True]
+    assert r.status_code == 409, r.text
+    assert r.json() == RUN_CHANGED
+    assert len(spotify.played) == plays
+    assert status_of(client, run_id) == "stopped"
+
+
+def _archived_at(client, run_id):
+    from app import db
+
+    async def read():
+        return (await db.get_run(run_id))["archived_at"]
+
+    return client.portal.call(read)
+
+
+def test_archiving_while_ha_loads_the_device_list_is_run_changed(
+        client, spotify, ha_on, monkeypatch):
+    """Round 7 / P1: HA chose a run; while it loads the device list the
+    dashboard moves the run to the bin → 409 ``run_changed``, no play, the
+    run stays archived and does not become active."""
+    run_id = played_and_stopped(client)
+    reached, go = _hold_ha_at(spotify, monkeypatch, "device_list")
+    plays = len(spotify.played)
+    with ThreadPoolExecutor(1) as pool:
+        ha = pool.submit(client.post, URL, json={}, headers=AUTH)
+        assert reached.wait(10)
+        d = client.delete(f"/api/runs/{run_id}")
+        assert d.status_code == 200 and d.json()["status"] == "archived", d.text
+        go.set()
+        ha_r = ha.result(30)
+    assert ha_r.status_code == 409, ha_r.text
+    assert ha_r.json() == RUN_CHANGED
+    assert len(spotify.played) == plays
+    assert status_of(client, run_id) == "stopped"
+    assert _archived_at(client, run_id) is not None
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_archiving_waits_for_a_start_under_way_and_stops_the_watcher_first(
+        client, spotify, confirm):
+    """Round 7 / P1 b: „Archivieren"/„Löschen" run under the run lock — a
+    start holding it finishes first — and cancel a hanging watcher step
+    BEFORE waiting (no deadlock, no long wait)."""
+    from app import db, runs
+    from app.watcher import WatchHandle, watcher
+
+    run_id = active_run(client)
+
+    async def owner():
+        return (await db.get_run(run_id))["user_id"]
+
+    user_id = client.portal.call(owner)
+    lock = runs.advance_lock(run_id)
+
+    async def hang_a_watcher_step():
+        await watcher.stop(run_id)
+
+        async def step():
+            async with lock:
+                await asyncio.sleep(6)
+
+        task = asyncio.ensure_future(step())
+        watcher._handles[run_id] = WatchHandle(run_id=run_id, user_id=user_id,
+                                               task=task)
+        while not lock.locked():
+            await asyncio.sleep(0.01)
+
+    client.portal.call(hang_a_watcher_step)
+    started = time.monotonic()
+    r = client.delete(f"/api/runs/{run_id}", params={"confirm": confirm})
+    took = time.monotonic() - started
+    assert r.status_code == 200, r.text
+    assert took < 3, f"delete waited {took:.1f} s for the watcher step"
+    assert not lock.locked()
+
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+def test_archiving_waits_for_a_start_holding_the_run_lock(client, spotify, confirm):
+    """Round 7 / P1 b: a start (browser or HA) that holds the run lock
+    finishes first; „Archivieren"/„Löschen" lands only after it."""
+    from app import db, runs
+
+    run_id = active_run(client)
+    lock = runs.advance_lock(run_id)
+    seen: list = []
+    held = threading.Event()
+
+    async def start_holding_the_lock():
+        async with lock:
+            held.set()
+            await asyncio.sleep(0.5)
+            row = await db.get_run(run_id)
+            seen.append(row is not None and row["archived_at"] is None)
+
+    async def begin():
+        return asyncio.ensure_future(start_holding_the_lock())
+
+    task = client.portal.call(begin)
+    assert held.wait(10)
+    r = client.delete(f"/api/runs/{run_id}", params={"confirm": confirm})
+    assert r.status_code == 200, r.text
+
+    async def finish():
+        await task
+
+    client.portal.call(finish)
+    assert seen == [True]

@@ -286,9 +286,13 @@ async def test_watcher_reasserts_a_missing_window_while_the_expected_track_plays
     watcher = Watcher()
     try:
         assert await watcher.ensure(run_id, user_id) is True
+        # Wait for the LEDGER entry, not only the play: the re-assert books
+        # ``window_reasserted`` after the play went out, and stopping the
+        # watcher between the two would cancel that commit (flaky test).
         deadline = asyncio.get_event_loop().time() + 3.0
         while (
-            len(fake_provider.play_windows) == windows_before
+            "window_reasserted"
+            not in [e["type"] for e in await db.list_events(run_id)]
             and asyncio.get_event_loop().time() < deadline
         ):
             await asyncio.sleep(0.02)
