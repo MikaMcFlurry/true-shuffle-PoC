@@ -1,0 +1,350 @@
+/**
+ * Home Assistant „letzte Kassette fortsetzen“ (1.4.1): the endpoint's edge
+ * (src/worker/integrations/ha-resume.ts, imported as is), the actual UserHub
+ * methods `exclusive`, `session`, `play` and `haResume` (their source run as is,
+ * as in observed-player-userhub.test.ts) and the real HubCore against the
+ * Spotify fake. HA resumes the last true-shuffle cassette at its saved place on
+ * one named device, through the app's own resume path, or writes nothing.
+ */
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { ScriptTarget, transpileModule } from "typescript";
+import { describe, expect, it } from "vitest";
+import { NativeError } from "../../src/worker/controllers/native";
+import { HubError, matchHaDevice } from "../../src/worker/hub/hub";
+import {
+	type HaResumeHub,
+	handleHaResume,
+	parseHaSelector,
+	sameSecret,
+} from "../../src/worker/integrations/ha-resume";
+import { RequestBudget, SpotifyError } from "../../src/worker/spotify/client";
+import { onboarded } from "../hub/harness";
+
+const KEY = "ha-key-ha-key-ha-key-ha-key-ha-key-0042";
+const ENV = { HA_RESUME_KEY: KEY, HA_RESUME_ACCOUNT: "mika" };
+
+const hubSource = transpileModule(readFileSync("src/worker/userhub.ts", "utf8"), {
+	compilerOptions: { target: ScriptTarget.ES2022 },
+}).outputText;
+function method(name: string) {
+	const start = hubSource.search(new RegExp(`\\n {4}(async )?${name}\\(`));
+	if (start < 0) throw new Error(`UserHub ${name} not found`);
+	const end = hubSource.slice(start + 1).search(/\n {4}\}/);
+	return hubSource.slice(start + 1, start + 1 + end + 6);
+}
+const real = runInNewContext(
+	`({${["exclusive", "session", "play", "haResume"].map(method).join(",")}})`,
+	{ HubError, NativeError, SpotifyError, console },
+) as Record<string, (this: unknown, ...args: unknown[]) => Promise<unknown>>;
+
+type H = Awaited<ReturnType<typeof onboarded>>;
+
+/** The UserHub shell around the harness's HubCore: the real lock and methods. */
+function userHub(h: H) {
+	const s: Record<string, unknown> = { chain: Promise.resolve(), hub: () => h.hub };
+	for (const name of ["exclusive", "session"]) s[name] = real[name]!.bind(s);
+	return {
+		haResume: (account: string, selector: unknown) => real.haResume!.call(s, account, selector),
+		play: (epoch: number, stationId: number, deviceId: string | null, opts: unknown) =>
+			real.play!.call(s, epoch, stationId, deviceId, opts),
+	};
+}
+
+/** The endpoint as the route calls it, bound to the harness. */
+function call(
+	h: H | null,
+	body: unknown,
+	opts: { auth?: string; env?: Record<string, string | undefined>; allowed?: boolean } = {},
+) {
+	const hub = h ? userHub(h) : null;
+	return handleHaResume({
+		env: opts.env ?? ENV,
+		authorization: opts.auth ?? `Bearer ${KEY}`,
+		body,
+		allowed: () => opts.allowed ?? true,
+		hubFor: () => {
+			if (!hub) throw new Error("the hub must not be reached");
+			return hub as HaResumeHub;
+		},
+	});
+}
+
+const deckIds = (h: H, id: number): string[] =>
+	JSON.parse(
+		h.sql.first<{ deck: string }>("SELECT deck FROM stations WHERE id = ?", id)!.deck,
+	).items.map((it: { id: string }) => it.id);
+
+const plays = (h: H) => h.fake.calls.filter((c) => c === "PUT /v1/me/player/play").length;
+const saved = (h: H) =>
+	h.sql.all<{ station_id: number; data: string }>(
+		"SELECT station_id, data FROM playback_sessions ORDER BY station_id",
+	);
+const look = (h: H) => h.hub.sync(new RequestBudget(25), { force: true });
+
+/** A listener who played station `sid` for a few songs and paused. */
+async function listened(songs = 4) {
+	const h = await onboarded({ tracks: 200, playlists: [100, 100], durationMs: 180_000 });
+	const u = h.fake.user("mika");
+	u.devices.push(
+		{ id: "wz-box", name: "Wohnzimmer", type: "Speaker", restricted: false },
+		{ id: "wz-tv", name: "Wohnzimmer TV", type: "TV", restricted: false },
+		{ id: "kueche", name: "Küche Echo", type: "Speaker", restricted: false },
+		{ id: "auto", name: "Auto", type: "Automobile", restricted: true },
+	);
+	const sid = h.stationIds[0]!;
+	expect(await h.hub.play(sid)).toMatchObject({ ok: true });
+	await h.listen(songs * 180_000 + 30_000);
+	await look(h);
+	expect(await h.hub.playerAction("pause")).toMatchObject({ ok: true });
+	await h.listen(60_000);
+	await look(h);
+	const s = h.hub.savedSession(sid)!;
+	expect(s.currentIndex).toBeGreaterThanOrEqual(songs);
+	return { h, sid, place: s.currentIndex, progress: s.progressMs };
+}
+
+describe("edge", () => {
+	it("is off without both settings, and with a short key", async () => {
+		for (const env of [
+			{},
+			{ HA_RESUME_KEY: KEY },
+			{ HA_RESUME_ACCOUNT: "mika" },
+			{ HA_RESUME_KEY: "short-key", HA_RESUME_ACCOUNT: "mika" },
+			{ HA_RESUME_KEY: KEY, HA_RESUME_ACCOUNT: "  " },
+		]) {
+			const r = await call(null, { device_name: "Wohnzimmer" }, { env });
+			expect(r.status).toBe(503);
+			expect(r.body).toMatchObject({ ok: false, error: { code: "not_configured" } });
+		}
+	});
+
+	it("refuses a missing, wrong or differently shaped key before the hub is reached", async () => {
+		for (const auth of [
+			"",
+			"Bearer",
+			`Bearer ${KEY}x`,
+			`Bearer ${KEY.slice(0, -1)}`,
+			`Basic ${KEY}`,
+			KEY,
+			`Bearer ${KEY} extra`,
+		]) {
+			const r = await call(null, { device_name: "Wohnzimmer" }, { auth });
+			expect(r.status).toBe(401);
+			expect(r.body).toMatchObject({
+				ok: false,
+				error: { code: "unauthorized", message: expect.stringContaining("Schlüssel") },
+			});
+		}
+		expect(await sameSecret(KEY, KEY)).toBe(true);
+		expect(await sameSecret(`${KEY}`, `${KEY} `)).toBe(false);
+		expect(await sameSecret("", KEY)).toBe(false);
+	});
+
+	it("takes exactly one of device_name and spotify_device_id", async () => {
+		expect(parseHaSelector({ device_name: "Wohnzimmer" })).toEqual({ name: "Wohnzimmer" });
+		expect(parseHaSelector({ spotify_device_id: "abc" })).toEqual({ id: "abc" });
+		for (const bad of [
+			undefined,
+			null,
+			[],
+			{},
+			{ device_name: "" },
+			{ device_name: "   " },
+			{ device_name: 5 },
+			{ device_name: "x".repeat(201) },
+			{ device_name: "a", spotify_device_id: "b" },
+			{ spotify_device_id: null },
+		]) {
+			expect(parseHaSelector(bad)).toBeNull();
+			const r = await call(null, bad);
+			expect(r.status).toBe(400);
+			expect(r.body).toMatchObject({ error: { code: "bad_request" } });
+		}
+	});
+
+	it("is bound to the configured account: off the allowlist, or another hub's account, nothing moves", async () => {
+		const r = await call(null, { device_name: "Wohnzimmer" }, { allowed: false });
+		expect(r).toMatchObject({ status: 403, body: { error: { code: "account" } } });
+
+		const { h } = await listened(2);
+		const before = JSON.stringify(saved(h));
+		const calls = h.fake.calls.length;
+		const other = await call(
+			h,
+			{ device_name: "Wohnzimmer" },
+			{ env: { HA_RESUME_KEY: KEY, HA_RESUME_ACCOUNT: "someone-else" } },
+		);
+		expect(other).toMatchObject({ status: 403, body: { error: { code: "account" } } });
+		expect(JSON.stringify(saved(h))).toBe(before);
+		expect(h.fake.calls.length).toBe(calls);
+	});
+});
+
+describe("device by name", () => {
+	const list = [
+		{ id: "1", name: "Wohnzimmer", type: "Speaker", active: false, restricted: false },
+		{ id: "2", name: "Wohnzimmer TV", type: "TV", active: false, restricted: false },
+		{ id: "3", name: "Küche Echo", type: "Speaker", active: false, restricted: false },
+	];
+	it("exact first, then ignoring case, then one partial hit; two partial hits are ambiguous", () => {
+		expect(matchHaDevice(list, { name: "Wohnzimmer" })).toMatchObject({ device: { id: "1" } });
+		expect(matchHaDevice(list, { name: "wohnzimmer tv" })).toMatchObject({ device: { id: "2" } });
+		expect(matchHaDevice(list, { name: "küche" })).toMatchObject({ device: { id: "3" } });
+		expect(matchHaDevice(list, { name: "zimmer" })).toEqual({
+			kind: "ambiguous",
+			names: ["Wohnzimmer", "Wohnzimmer TV"],
+		});
+		expect(matchHaDevice(list, { name: "Bad" })).toEqual({ kind: "none" });
+		expect(matchHaDevice(list, { id: "2" })).toMatchObject({ device: { id: "2" } });
+		expect(matchHaDevice(list, { id: "Wohnzimmer" })).toEqual({ kind: "none" });
+	});
+});
+
+describe("resume through true-shuffle", () => {
+	it("resumes the last cassette at its saved place on the named device", async () => {
+		const { h, sid, place, progress } = await listened();
+		const st = (await h.hub.state()).stations.find((s) => s.id === sid)!;
+		const r = await call(h, { device_name: "wohnzimmer" });
+		expect(r.status).toBe(200);
+		const ids = deckIds(h, sid);
+		expect(h.fake.current()).toBe(ids[place]);
+		const p = h.fake.user("mika").player;
+		expect(p.deviceId).toBe("wz-box");
+		expect(p.isPlaying).toBe(true);
+		expect(p.index).toBe(place);
+		expect(p.progressMs).toBe(progress ?? 0);
+		const heard = st.poolSize! - st.freshRemaining!;
+		expect(r.body).toMatchObject({
+			ok: true,
+			cassette: { id: sid, name: st.name },
+			position: { song: heard + 1, of: st.poolSize, heard, round: 1, progressMs: progress },
+			track: { id: ids[place], title: expect.any(String) },
+			device: { id: "wz-box", name: "Wohnzimmer" },
+		});
+		expect((r.body as { message: string }).message).toContain(`„${st.name}“ läuft weiter`);
+		// Saved as the app's own start: the same occurrence, now under Spotify.
+		const s = h.hub.savedSession(sid)!;
+		expect(s).toMatchObject({ currentIndex: place, controller: "spotify", pending: null });
+		// Never touches the volume.
+		expect(h.fake.calls.some((c) => c.includes("/me/player/volume"))).toBe(false);
+	});
+
+	it("resumes the cassette, not the other Spotify playback that came after it", async () => {
+		const { h, sid, place } = await listened();
+		const sessionId = h.hub.savedSession(sid)!.sessionId;
+		// Mika plays another playlist and a single song in Spotify itself.
+		const other = h.fake.addPlaylist("mika", "Fremd", [...h.fake.tracks.keys()].slice(0, 5));
+		h.fake.startContext("mika", `spotify:playlist:${other.id}`, 2, "kueche", false);
+		await h.listen(200_000);
+		await look(h);
+		h.fake.playSong("mika", [...h.fake.tracks.keys()][7]!);
+		await h.listen(40_000);
+		await look(h);
+		expect(h.hub.savedSession(sid)!.status).toBe("external");
+
+		const r = await call(h, { spotify_device_id: "wz-box" });
+		expect(r.status).toBe(200);
+		expect(r.body).toMatchObject({ cassette: { id: sid }, device: { id: "wz-box" } });
+		const p = h.fake.user("mika").player;
+		expect(p.contextUri).toBe(h.hub.savedSession(sid)!.contextUri);
+		expect(p.index).toBe(place);
+		expect(h.fake.current()).toBe(deckIds(h, sid)[place]);
+		expect(h.hub.savedSession(sid)!.sessionId).toBe(sessionId);
+	});
+
+	it("without a cassette ever played: refused, nothing sent", async () => {
+		const h = await onboarded({ tracks: 20, playlists: [10, 10] });
+		const before = JSON.stringify(saved(h));
+		const n = plays(h);
+		const r = await call(h, { device_name: "iPhone" });
+		expect(r).toMatchObject({ status: 409, body: { error: { code: "no_cassette" } } });
+		expect(JSON.stringify(saved(h))).toBe(before);
+		expect(plays(h)).toBe(n);
+	});
+
+	it("a saved place past the cassette's last song: refused as finished, nothing written", async () => {
+		const { h, sid } = await listened(1);
+		const s = h.hub.savedSession(sid)!;
+		h.sql.run(
+			"UPDATE playback_sessions SET data = ? WHERE station_id = ?",
+			JSON.stringify({ ...s, currentIndex: s.entryIds.length }),
+			sid,
+		);
+		const before = JSON.stringify(saved(h));
+		const n = plays(h);
+		const r = await call(h, { device_name: "Wohnzimmer" });
+		expect(r).toMatchObject({ status: 409, body: { error: { code: "finished" } } });
+		expect(JSON.stringify(saved(h))).toBe(before);
+		expect(plays(h)).toBe(n);
+	});
+
+	it("an unknown, ambiguous or restricted device: refused before anything is written", async () => {
+		const { h } = await listened(2);
+		const before = JSON.stringify(saved(h));
+		const n = plays(h);
+		const unknown = await call(h, { device_name: "Badezimmer" });
+		expect(unknown).toMatchObject({ status: 404, body: { error: { code: "device_not_found" } } });
+		expect((unknown.body as { devices: string[] }).devices).toContain("Wohnzimmer TV");
+		const ambiguous = await call(h, { device_name: "zimmer" });
+		expect(ambiguous).toMatchObject({
+			status: 409,
+			body: { error: { code: "device_ambiguous" }, devices: ["Wohnzimmer", "Wohnzimmer TV"] },
+		});
+		const restricted = await call(h, { device_name: "Auto" });
+		expect(restricted).toMatchObject({
+			status: 409,
+			body: { error: { code: "device_restricted" } },
+		});
+		const byId = await call(h, { spotify_device_id: "gone-device" });
+		expect(byId).toMatchObject({ status: 404, body: { error: { code: "device_not_found" } } });
+		expect(JSON.stringify(saved(h))).toBe(before);
+		expect(plays(h)).toBe(n);
+		for (const r of [unknown, ambiguous, restricted, byId])
+			expect(JSON.stringify(r.body)).not.toMatch(/Spotify meldet|Player command failed/);
+	});
+
+	it("a device that appeared within the cached minute is found by one fresh look", async () => {
+		const { h, sid, place } = await listened(2);
+		await h.hub.devices();
+		h.fake
+			.user("mika")
+			.devices.push({ id: "bad", name: "Badezimmer", type: "Speaker", restricted: false });
+		const r = await call(h, { device_name: "Badezimmer" });
+		expect(r).toMatchObject({ status: 200, body: { device: { id: "bad" } } });
+		expect(h.fake.current()).toBe(deckIds(h, sid)[place]);
+	});
+
+	it("a provider refusal is answered with the fixed text, never Spotify's own", async () => {
+		const { h } = await listened(2);
+		h.fake.user("mika").premium = false;
+		const r = await call(h, { device_name: "Wohnzimmer" });
+		expect(r).toMatchObject({
+			status: 409,
+			body: { error: { code: "premium", message: "Spotify erlaubt das Starten nur mit Premium." } },
+		});
+	});
+
+	it("a tap in the app at the same moment: both run one after the other, one occurrence, same place", async () => {
+		const { h, sid, place } = await listened();
+		const hub = userHub(h);
+		const sessionId = h.hub.savedSession(sid)!.sessionId;
+		const epoch = h.hub.sessionEpoch();
+		const n = plays(h);
+		const [app, ha] = await Promise.all([
+			hub.play(epoch, sid, null, { sessionId }),
+			call(h, { device_name: "Wohnzimmer" }),
+		]);
+		expect(app).toMatchObject({ ok: true, value: { ok: true } });
+		expect(ha).toMatchObject({ status: 200, body: { cassette: { id: sid } } });
+		const s = h.hub.savedSession(sid)!;
+		expect(s.sessionId).toBe(sessionId);
+		expect(s.pending).toBeNull();
+		expect(s.currentIndex).toBe(place);
+		expect(h.fake.current()).toBe(deckIds(h, sid)[place]);
+		expect(h.fake.user("mika").player.deviceId).toBe("wz-box");
+		// Each command reached Spotify once at most; none replaced the occurrence.
+		expect(plays(h) - n).toBeLessThanOrEqual(2);
+		expect(saved(h).filter((r) => r.station_id === sid)).toHaveLength(1);
+	});
+});

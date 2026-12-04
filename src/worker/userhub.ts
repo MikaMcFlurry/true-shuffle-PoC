@@ -27,7 +27,7 @@ import {
 } from "./controllers/native";
 import { type Env, hubEnv } from "./env";
 import { type GenreAnswer, requestGenres } from "./hub/genres";
-import { HubCore, HubError, type Occurrence } from "./hub/hub";
+import { type HaDeviceSelector, HubCore, HubError, type Occurrence } from "./hub/hub";
 import { Keys } from "./lib/crypto";
 import type { SqlDb, SqlValue } from "./lib/sql";
 import {
@@ -592,6 +592,13 @@ export class UserHub extends DurableObject<Env> {
 	}
 	dropRemoteKey(epoch: number) {
 		return this.session(epoch, () => this.hub().dropRemoteKey());
+	}
+	/**
+	 * Home Assistant: no session; the Worker proved the HA key and that `account`
+	 * is the one bound account. In the listener's own lock, like every app tap.
+	 */
+	haResume(account: string, selector: HaDeviceSelector) {
+		return this.exclusive(() => this.hub().haResume(account, selector));
 	}
 	/** A command from a personal key: no session, the key's id is the proof. */
 	remote(kid: string, action: RemoteAction) {

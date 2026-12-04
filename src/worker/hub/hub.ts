@@ -762,6 +762,64 @@ interface SyncState {
 
 type StepResult = { done: true } | { done: false; state: unknown; delayMs?: number };
 
+/** Which Spotify Connect device Home Assistant names: its id, or its name. */
+export type HaDeviceSelector = { id: string } | { name: string };
+
+export type HaResumeCode =
+	| "account"
+	| "not_connected"
+	| "no_cassette"
+	| "finished"
+	| "device_not_found"
+	| "device_ambiguous"
+	| "device_restricted"
+	| "unconfirmed"
+	| PlayErrorCode;
+
+export type HaResumeResult =
+	| {
+			ok: true;
+			cassette: { id: number; name: string };
+			position: {
+				/** The app's counter plus one: the song of this pass that plays now. */
+				song: number | null;
+				of: number | null;
+				heard: number | null;
+				round: number;
+				progressMs: number | null;
+			};
+			track: { id: string; title: string | null; artists: string[] };
+			device: { id: string; name: string };
+	  }
+	| { ok: false; code: HaResumeCode; devices?: string[] };
+
+/**
+ * A device by id (exact), or by name: exact, then exact ignoring case, then
+ * the one name containing the text (ignoring case). Two or more such names
+ * are ambiguous; nothing is guessed.
+ */
+export function matchHaDevice(
+	devices: readonly DeviceView[],
+	selector: HaDeviceSelector,
+): { kind: "one"; device: DeviceView } | { kind: "none" } | { kind: "ambiguous"; names: string[] } {
+	if ("id" in selector) {
+		const d = devices.find((x) => x.id === selector.id);
+		return d ? { kind: "one", device: d } : { kind: "none" };
+	}
+	const want = selector.name.trim();
+	const lower = want.toLocaleLowerCase("de");
+	const tiers = [
+		devices.filter((d) => d.name === want),
+		devices.filter((d) => d.name.trim().toLocaleLowerCase("de") === lower),
+		devices.filter((d) => d.name.toLocaleLowerCase("de").includes(lower)),
+	];
+	for (const hits of tiers) {
+		if (hits.length === 1) return { kind: "one", device: hits[0]! };
+		if (hits.length > 1) return { kind: "ambiguous", names: hits.map((d) => d.name) };
+	}
+	return { kind: "none" };
+}
+
 export class HubError extends Error {
 	constructor(
 		readonly code: string,
@@ -5483,6 +5541,92 @@ export class HubCore {
 		const task = this.commandTail.then(() => this.resumeSession(stationId, deviceId, opts));
 		this.commandTail = task.catch(() => undefined);
 		return task;
+	}
+
+	/**
+	 * Home Assistant (1.4.1): the last cassette played from true-shuffle, at
+	 * its saved place, on one named Spotify Connect device. The cassette is
+	 * `active_session_station` — set only by a true-shuffle start or a look
+	 * that saw the player inside that cassette's own playlist, never by other
+	 * Spotify playback. Runs in the same command line as „Fortsetzen“ in the
+	 * app and then takes exactly its path (`resumeSession` with the saved
+	 * occurrence's id); every check below runs first and writes nothing to the
+	 * cassette when it fails.
+	 */
+	haResume(account: string, selector: HaDeviceSelector): Promise<HaResumeResult> {
+		const task = this.commandTail.then(() => this.performHaResume(account, selector));
+		this.commandTail = task.catch(() => undefined);
+		return task;
+	}
+
+	private async performHaResume(
+		account: string,
+		selector: HaDeviceSelector,
+	): Promise<HaResumeResult> {
+		const refuse = (code: HaResumeCode, devices?: string[]): HaResumeResult => ({
+			ok: false,
+			code,
+			...(devices ? { devices } : {}),
+		});
+		if (this.kvGet<{ id: string }>("profile")?.id !== account) return refuse("account");
+		if (!this.isConnected() || this.kvGet("suspended")) return refuse("not_connected");
+		const stationId = this.kvGet<number>("active_session_station");
+		const session = stationId == null ? null : this.savedSession(stationId);
+		const st = session ? this.stationRow(session.stationId) : null;
+		const deck = st ? this.deckOf(st) : null;
+		if (!session || !st || !deck) return refuse("no_cassette");
+		const at = deck.items[session.currentIndex];
+		if (!at || session.currentIndex >= session.entryIds.length) return refuse("finished");
+
+		// The device: the cached list of the last minute, read once more on a miss.
+		const cached = this.kvGet<{ at: number; devices: DeviceView[] }>("spotify_devices");
+		let list =
+			cached && this.now() - cached.at < 60_000 && cached.devices.length
+				? cached.devices
+				: await this.readDevices(this.client(new RequestBudget(3)));
+		let match = matchHaDevice(list, selector);
+		if (match.kind !== "one" && list === cached?.devices) {
+			list = await this.readDevices(this.client(new RequestBudget(3)));
+			match = matchHaDevice(list, selector);
+		}
+		if (match.kind === "ambiguous") return refuse("device_ambiguous", match.names);
+		if (match.kind === "none")
+			return refuse(
+				"device_not_found",
+				list.map((d) => d.name),
+			);
+		if (match.device.restricted) return refuse("device_restricted");
+
+		const result = await this.resumeSession(session.stationId, match.device.id, {
+			sessionId: session.sessionId,
+		});
+		if (!result.ok)
+			return {
+				ok: false,
+				code: result.uncertain ? "unconfirmed" : (result.error?.code ?? "unknown"),
+			};
+		const now = this.savedSession(session.stationId) ?? session;
+		const row = this.stationRow(session.stationId) ?? st;
+		const playing = (this.deckOf(row) ?? deck).items[now.currentIndex] ?? at;
+		const track = this.lookupTracks([playing.id], this.usedSources()).get(playing.id) ?? null;
+		const total = row.pool_size;
+		const heard =
+			total !== null && row.fresh_remaining !== null ? total - row.fresh_remaining : null;
+		return {
+			ok: true,
+			cassette: { id: row.id, name: row.name },
+			position: {
+				song: heard !== null && total !== null ? Math.min(heard + 1, total) : null,
+				of: total,
+				heard,
+				round: row.round_no || 1,
+				progressMs: now.progressMs,
+			},
+			track: track
+				? { id: track[0], title: track[1], artists: track[2].map(([, name]) => name) }
+				: { id: playing.id, title: null, artists: [] },
+			device: { id: match.device.id, name: result.deviceName ?? match.device.name },
+		};
 	}
 
 	public savedSession(stationId?: number): SavedSession | null {
