@@ -1,0 +1,104 @@
+{
+  "observed_at": "2026-12-04T14:22:51.562Z",
+  "source": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "previous_source": "75a917e546946821672f84a88db2e712ca098932",
+  "deployment": {
+    "id": "43c0d79c-2960-48bc-85cd-be6291a3595e",
+    "source": "wrangler",
+    "strategy": "percentage",
+    "author_email": "mikahertler@gmail.com",
+    "annotations": {
+      "workers/message": "true-shuffle 1.4.1 from cf81500 (release/1.3.0, PR #48: HA-Fortsetzen); secrets HA_RESUME_KEY/HA_RESUME_ACCOUNT gesetzt; rollback: 69f59aa4 (1.4.0)",
+      "workers/triggered_by": "deployment"
+    },
+    "versions": [
+      {
+        "version_id": "664e6a8a-2338-4df6-acda-fe8911dcbd6f",
+        "percentage": 100
+      }
+    ],
+    "created_on": "2026-12-04T14:10:39.254174Z"
+  },
+  "version": "c24d741e12768ce962958b1d3931fac62e2c584d615745fc955288c5cc708561",
+  "runtime_equal": true,
+  "existing_bindings_preserved": true,
+  "added_bindings": [
+    {
+      "name": "HA_RESUME_ACCOUNT",
+      "type": "secret_text"
+    },
+    {
+      "name": "HA_RESUME_KEY",
+      "type": "secret_text"
+    }
+  ],
+  "secret_values": "NOT_READ; names/types only; no assertion about value equality",
+  "runtime": {
+    "migration_tag": "v1",
+    "assets": {
+      "not_found_handling": "single-page-application",
+      "headers": {
+        "version": 2,
+        "rules": {
+          "/*": {
+            "set": {
+              "content-security-policy": "default-src 'self'; img-src 'self' https://i.scdn.co https://*.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://*.spotifycdn.com data:; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src https://cdnt-preview.dzcdn.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+              "permissions-policy": "camera=(), microphone=(), geolocation=()",
+              "referrer-policy": "strict-origin-when-cross-origin",
+              "x-content-type-options": "nosniff"
+            },
+            "unset": []
+          },
+          "/assets/*": {
+            "set": {
+              "cache-control": "public, max-age=31536000, immutable"
+            },
+            "unset": []
+          },
+          "/build.json": {
+            "set": {
+              "cache-control": "no-cache, no-store"
+            },
+            "unset": []
+          }
+        }
+      },
+      "raw_headers": "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n  Content-Security-Policy: default-src 'self'; img-src 'self' https://i.scdn.co https://*.scdn.co https://mosaic.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://*.spotifycdn.com data:; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src https://cdnt-preview.dzcdn.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n/build.json\n  Cache-Control: no-cache, no-store\n",
+      "static_routing": {
+        "user_worker": [
+          "/api/*",
+          "/auth/*",
+          "/remote/*"
+        ]
+      },
+      "serve_directly": true,
+      "raw_run_worker_first": [
+        "/api/*",
+        "/auth/*",
+        "/remote/*"
+      ],
+      "base_path": "/"
+    },
+    "compatibility_date": "2026-09-20",
+    "compatibility_flags": [
+      "nodejs_compat"
+    ],
+    "usage_model": "standard"
+  },
+  "namespace_bindings": [
+    {
+      "class_name": "Registry",
+      "name": "REGISTRY",
+      "namespace_id": "2ccba352966f46a3b289eb159ccb3bc4",
+      "type": "durable_object_namespace"
+    },
+    {
+      "class_name": "UserHub",
+      "name": "USER_HUB",
+      "namespace_id": "59222ef9f3a642d4b90776fafa0eac84",
+      "type": "durable_object_namespace"
+    }
+  ],
+  "reviewer_deployed": false,
+  "reviewer_merged": false
+}

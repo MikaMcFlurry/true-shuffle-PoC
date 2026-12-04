@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "source": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "pr": 48,
+  "review": "docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json",
+  "verdict": "BLOCKED",
+  "next": "Re-read author comments/head/target/runtime; fixes require fresh independent review. Do not merge/deploy unchanged or duplicate findings.",
+  "reviewer_merged": false,
+  "reviewer_deployed": false,
+  "not_run": [
+    "Physical iPhone/Safari/PWA",
+    "Real Spotify latency/quota/transport",
+    "Private Home Assistant/MA",
+    "Authenticated owner production journeys",
+    "Populated production restore/rollback-forward"
+  ]
+}

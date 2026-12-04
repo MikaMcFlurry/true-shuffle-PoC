@@ -1,0 +1,128 @@
+{
+  "/api/health GET": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "/build.json GET": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "/api/state GET": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "/api/player/pause POST": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "/api/integrations/ha/resume POST": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "/api/integrations/ha/resume POST invalidkey": {
+    "status": 403,
+    "body": "error code: 1010\n"
+  },
+  "assets": [
+    {
+      "path": "index.html",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "_headers",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "apple-touch-icon.png.json",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "build.json",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "icon-512.png",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "icon.svg",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "icon-192.png",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "icon-512.png.json",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "icon-192.png.json",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "apple-touch-icon.png",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/archivo-latin-ext-standard-normal-7khWdh9v.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-cyrillic-ext-wght-normal-EocZY2iu.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/index-T3rJKPPQ.js",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/permanent-marker-latin-400-normal-BnZj5c41.woff",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/archivo-vietnamese-standard-normal-rJmnGBSt.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/permanent-marker-latin-400-normal-BF23djCy.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/archivo-latin-standard-normal-DY7AcnAa.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/index-BpEQDmtK.css",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/index-T3rJKPPQ.js.map",
+      "error": "HTTP Error 403: Forbidden"
+    },
+    {
+      "path": "assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2",
+      "error": "HTTP Error 403: Forbidden"
+    }
+  ]
+}

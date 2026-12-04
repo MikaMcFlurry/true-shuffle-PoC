@@ -1,0 +1,71 @@
+{
+  "schema_version": "review-scope-1",
+  "observed_at": "2026-12-04T14:22:10.079Z",
+  "subject": {
+    "revision": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+    "url": "https://true-shuffle.mikahertler-72c.workers.dev/",
+    "live_version": "1.4.1",
+    "live_build": "cf81500d3700"
+  },
+  "independence": "FRESH",
+  "verdict": "READY",
+  "scope": "Anonymous public UI and exact client assets only; not full functional/release acceptance",
+  "open_findings": [],
+  "direct_evidence": [
+    "public-results.json",
+    "degraded-results.json",
+    "public-readback.json",
+    "public-390-day.png",
+    "public-1440-night.png",
+    "offline-390-day.png",
+    "error-1440-night.png"
+  ],
+  "checks": {
+    "render": "390x844 and1440x1000; day/night; actual screenshots and computed nooverflow; no pageerrors",
+    "keyboard": "Tab -> Zum Inhalt, Enter -> signin H1 after animationframe",
+    "degraded": "browser-local API pending/error, retry, offline, anonymous history navigation; all4 size/theme combinations",
+    "security_readback": "health/build200,anonymousstate401,hostileOriginpause403csrf,HA missing/wrongBearer401,HA GET405",
+    "assets": "24/24 delivered bytes exactly match localdist SHA256; _headers excluded as configuration"
+  },
+  "source_changes": [
+    ".impeccable/review/desktop-dark.png",
+    ".impeccable/review/desktop.png",
+    ".impeccable/review/mobile-light.png",
+    ".impeccable/review/mobile-offline.png",
+    ".impeccable/review/mobile.png",
+    ".impeccable/review/spotify-pending.png",
+    ".impeccable/review/spotify-usage-dark.png",
+    ".impeccable/review/spotify-usage-light.png",
+    "docs/HOME_ASSISTANT.md",
+    "docs/SETUP.md",
+    "docs/releases/1.4.1.md",
+    "e2e/ha-resume.spec.ts",
+    "package-lock.json",
+    "package.json",
+    "src/shared/release.ts",
+    "src/worker/env.ts",
+    "src/worker/hub/hub.ts",
+    "src/worker/index.ts",
+    "src/worker/integrations/ha-resume.ts",
+    "src/worker/spotify/client.ts",
+    "src/worker/userhub.ts",
+    "test/worker/ha-resume.test.ts",
+    "wrangler.e2e.jsonc",
+    "wrangler.jsonc"
+  ],
+  "source_ui_summary": "GitHub actual compare75a917e...cf81500 shows no src/client change. Only shared release record and packageversion affect rendered client.",
+  "not_run": [
+    "Authenticated owner UI including release notice and realcassette metadata",
+    "Physical iPhone/Safari/PWA",
+    "Real Spotify writes/latency/quota",
+    "Private HomeAssistant",
+    "Populated restore"
+  ],
+  "harness_notes": [
+    "Initial immediate desktop focus snapshot ran before requestAnimationFrame; followup waits for actual H1 focus and passes all4.",
+    "Initial degraded script expected English Offline, but product correctly emits German Keine Verbindung. Corrected harness and reranall4; original retained.",
+    "Playwright APIRequestContext bypassed browser proxy and failed ENETUNREACH/ECONNREFUSED; in-page browser fetch succeeded. No productfailure inferred."
+  ],
+  "application_modified": false,
+  "production_mutated": false
+}
