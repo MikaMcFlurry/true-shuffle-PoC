@@ -594,6 +594,7 @@ class SpotifyProvider(MusicProvider):
                 kind=d.get("type", "unknown"),
                 is_active=bool(d.get("is_active")),
                 volume_percent=d.get("volume_percent"),
+                is_restricted=bool(d.get("is_restricted")),
             )
             for d in (data or {}).get("devices", [])
             if d.get("id")
@@ -751,6 +752,12 @@ class SpotifyProvider(MusicProvider):
             duration_ms=int(item.get("duration_ms") or 0),
             device_id=device.get("id"),
             device_name=device.get("name", ""),
+            device_is_active=(
+                bool(device["is_active"]) if "is_active" in device else None
+            ),
+            device_is_restricted=(
+                bool(device["is_restricted"]) if "is_restricted" in device else None
+            ),
             is_idle=not item,
             # A `uris` list produces no context at all, a playlist does — which
             # is precisely why the context_playlist strategy can tell "still

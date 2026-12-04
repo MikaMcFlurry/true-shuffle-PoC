@@ -779,8 +779,9 @@ def test_a_browser_cancel_while_ha_waits_for_the_lock_stays_cancelled(
         cancel_r, ha_r = cancel.result(30), ha.result(30)
     assert cancel_r.status_code == 200, cancel_r.text
     assert ha_waited == [True]
-    assert ha_r.status_code == 404
-    assert ha_r.json()["error"] == "no_run"
+    # Round 6: compared with the run as it was CHOSEN (paused) → run_changed.
+    assert ha_r.status_code == 409
+    assert ha_r.json()["error"] == "run_changed"
     assert len(spotify.played) == plays
     assert status_of(client, run_id) == "cancelled"
 
@@ -855,9 +856,9 @@ def test_browser_actions_without_ha_work_as_before(client, spotify):
 
 def test_an_active_player_without_device_id_is_played_without_one(
         client, spotify, ha_on, monkeypatch):
-    """Round 5 / P3: Spotify lists a restricted active player with
-    ``id: null`` — ``list_devices`` drops it.  The playback state still names
-    it, so the play goes out WITHOUT a device id (Spotify picks it)."""
+    """Round 5 / P3: Spotify lists an active player with ``id: null`` —
+    ``list_devices`` drops it.  The playback state names it as active and
+    NOT restricted (round 6), so the play goes out WITHOUT a device id."""
     from core.models import PlaybackState
 
     run_id = played_and_stopped(client)
@@ -871,7 +872,8 @@ def test_an_active_player_without_device_id_is_played_without_one(
 
     async def playback(token):
         return PlaybackState(is_playing=False, device_id=None,
-                             device_name="Auto-Radio")
+                             device_name="Auto-Radio", device_is_active=True,
+                             device_is_restricted=False)
 
     monkeypatch.setattr(spotify, "play", play)
     monkeypatch.setattr(spotify, "get_playback_state", playback)
@@ -1091,3 +1093,276 @@ def test_a_failing_watcher_start_does_not_turn_success_into_an_error(
     assert r.json()["ok"] is True
     assert r.json()["run_id"] == run_id
     assert status_of(client, run_id) == "active"
+
+
+# -- Round 6 (Sol review of 5e041d7) ------------------------------------------------------------
+
+RUN_CHANGED = {
+    "ok": False, "error": "run_changed",
+    "message": "Der Lauf wurde gerade in true-shuffle geändert (z. B. "
+               "pausiert, gestoppt oder abgebrochen) — nichts gestartet."}
+
+
+def active_run(client) -> int:
+    connect(client, "spotify")
+    run_id = deal(client)
+    assert client.post(f"/api/runs/{run_id}/start",
+                       json={"device_id": "dev1"}).status_code == 200
+    return run_id
+
+
+def _hold_ha_at(spotify, monkeypatch, where):
+    """Let the HA request stop at *where* (a network call BEFORE the run
+    lock) until the test says go.  Returns (reached, go)."""
+    from app import accounts
+
+    reached, go = threading.Event(), threading.Event()
+    held: list = []
+
+    async def wait_for_go():
+        reached.set()
+        for _ in range(1000):
+            if go.is_set():
+                return
+            await asyncio.sleep(0.01)
+
+    if where == "token_refresh":
+        real_open = accounts.open_session
+
+        async def open_session(*args, **kwargs):
+            # Only the HA request binds the Spotify id (dashboard routes don't).
+            if kwargs.get("expect_provider_user_id") and not held:
+                held.append(True)
+                await wait_for_go()
+            return await real_open(*args, **kwargs)
+
+        monkeypatch.setattr(accounts, "open_session", open_session)
+    else:
+        real_list = spotify.list_devices
+
+        async def list_devices(token):
+            if not held:
+                held.append(True)
+                await wait_for_go()
+            return await real_list(token)
+
+        monkeypatch.setattr(spotify, "list_devices", list_devices)
+    return reached, go
+
+
+@pytest.mark.parametrize("where", ["token_refresh", "device_list"])
+@pytest.mark.parametrize("action, expected", [
+    ("stop", "stopped"), ("pause", "paused"), ("cancel", "cancelled"),
+    ("advance", "active"),
+])
+def test_a_dashboard_click_during_a_network_call_before_the_lock_wins(
+        client, spotify, ha_on, monkeypatch, where, action, expected):
+    """Round 6 / P1: status, cursor and device are held when the run is
+    CHOSEN.  A dashboard „Stopp"/„Pause"/„Abbrechen"/„Weiter" while the HA
+    request still refreshes the token or loads the device list → 409
+    ``run_changed``, nothing written by HA, no play — the click stays."""
+    run_id = active_run(client)
+    cursor = _run_row(client, run_id)["cursor"]
+    reached, go = _hold_ha_at(spotify, monkeypatch, where)
+    with ThreadPoolExecutor(1) as pool:
+        ha = pool.submit(client.post, URL, json={}, headers=AUTH)
+        assert reached.wait(10)
+        body = {"reason": "user_skip"} if action == "advance" else None
+        click = client.post(f"/api/runs/{run_id}/{action}", json=body)
+        assert click.status_code == 200, click.text
+        after_click = _everything(client, spotify, run_id)
+        go.set()
+        ha_r = ha.result(30)
+    assert ha_r.status_code == 409, ha_r.text
+    assert ha_r.json() == RUN_CHANGED
+    assert _everything(client, spotify, run_id) == after_click
+    row = _run_row(client, run_id)
+    assert row["status"] == expected
+    assert row["cursor"] == (cursor + 1 if action == "advance" else cursor)
+
+
+def test_a_dashboard_pause_while_ha_waits_for_the_lock_wins(client, spotify, ha_on):
+    """Round 6 / P1, the lock wait: „Pause" holds the lock first; HA waits,
+    then sees ``paused`` ≠ ``active`` (as chosen) → run_changed, no play."""
+    from app import runs
+
+    run_id = active_run(client)
+    in_pause = threading.Event()
+    ha_waited = []
+    real_pause = spotify.pause
+
+    async def slow_pause(*args, **kwargs):
+        in_pause.set()
+        lock = runs.advance_lock(run_id)
+        for _ in range(500):
+            if lock._waiters:
+                break
+            await asyncio.sleep(0.01)
+        ha_waited.append(bool(lock._waiters))
+        return await real_pause(*args, **kwargs)
+
+    spotify.pause = slow_pause
+    plays = len(spotify.played)
+    with ThreadPoolExecutor(2) as pool:
+        pause = pool.submit(client.post, f"/api/runs/{run_id}/pause")
+        assert in_pause.wait(10)
+        ha = pool.submit(client.post, URL, json={}, headers=AUTH)
+        pause_r, ha_r = pause.result(30), ha.result(30)
+    assert pause_r.status_code == 200
+    assert ha_waited == [True]
+    assert ha_r.status_code == 409 and ha_r.json() == RUN_CHANGED
+    assert len(spotify.played) == plays
+    assert status_of(client, run_id) == "paused"
+
+
+def test_a_change_during_the_playback_state_read_is_run_changed(
+        client, spotify, ha_on, monkeypatch):
+    """Round 6 / P1, the one network call UNDER the lock (device fallback):
+    a write past the lock meanwhile is seen before the first write."""
+    from app import db
+    from core.models import PlaybackState
+
+    run_id = played_and_stopped(client)
+    two_devices(spotify, monkeypatch)            # none active → fallback
+
+    async def playback(token):
+        await db.update_run(run_id, status="paused")
+        return PlaybackState(device_id=None, device_name="Auto-Radio",
+                             device_is_active=True, device_is_restricted=False)
+
+    monkeypatch.setattr(spotify, "get_playback_state", playback)
+    plays = len(spotify.played)
+    events = client.get(f"/api/runs/{run_id}/events").json()["events"]
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 409 and r.json() == RUN_CHANGED
+    assert len(spotify.played) == plays
+    assert client.get(f"/api/runs/{run_id}/events").json()["events"] == events
+
+
+@pytest.mark.parametrize("active, restricted", [
+    (True, True), (False, False), (None, None), (True, None),
+])
+def test_the_id_less_fallback_needs_an_active_unrestricted_player(
+        client, spotify, ha_on, monkeypatch, active, restricted):
+    """Round 6 / P2: ``id: null`` plus ``is_restricted: true`` (or not
+    active, or not reported) is no target — 409 ``no_active_device`` before
+    the run is touched."""
+    from core.models import PlaybackState
+
+    run_id = played_and_stopped(client)
+    two_devices(spotify, monkeypatch)
+
+    async def playback(token):
+        return PlaybackState(device_id=None, device_name="Auto-Radio",
+                             device_is_active=active,
+                             device_is_restricted=restricted)
+
+    monkeypatch.setattr(spotify, "get_playback_state", playback)
+    before = _everything(client, spotify, run_id)
+    r = client.post(URL, json={}, headers=AUTH)
+    assert r.status_code == 409
+    assert r.json()["error"] == "no_active_device"
+    assert _everything(client, spotify, run_id) == before
+
+
+@pytest.mark.parametrize("how", ["name", "id", "stored", "active"])
+def test_a_restricted_device_is_refused_before_any_change(
+        client, spotify, ha_on, monkeypatch, how):
+    """Round 6 / P2: chosen by name or id, the run's own device, or the
+    active one from the list — restricted → 409 ``device_restricted``."""
+    if how == "stored":
+        run_id = active_run(client)
+        assert client.post(f"/api/runs/{run_id}/pause").status_code == 200
+    else:
+        run_id = played_and_stopped(client)
+
+    async def devices(token):
+        return [Device(id="dev1", name="Auto-Radio", is_active=True,
+                       is_restricted=True),
+                Device(id="dev-kitchen", name="Küche")]
+
+    monkeypatch.setattr(spotify, "list_devices", devices)
+    body = {"name": {"device_name": "Auto-Radio"},
+            "id": {"spotify_device_id": "dev1"}}.get(how, {})
+    before = _everything(client, spotify, run_id)
+    r = client.post(URL, json=body, headers=AUTH)
+    assert r.status_code == 409
+    assert r.json() == {
+        "ok": False, "error": "device_restricted",
+        "message": "Dieses Spotify-Gerät lässt sich nicht fernsteuern "
+                   "(eingeschränkt) — anderes Gerät angeben."}
+    assert _everything(client, spotify, run_id) == before
+
+
+def test_spotify_reports_is_active_and_is_restricted():
+    """Round 6 / P2: the connector carries both flags through."""
+    from providers.spotify import SpotifyProvider
+
+    provider = SpotifyProvider()
+
+    async def player(token, method, path, **kwargs):
+        if path == "/me/player/devices":
+            return {"devices": [
+                {"id": "a", "name": "A", "is_active": True, "is_restricted": True},
+                {"id": "b", "name": "B"},
+                {"id": None, "name": "C", "is_restricted": True},
+            ]}
+        return {"device": {"id": None, "name": "C", "is_active": True,
+                           "is_restricted": True}, "item": None}
+
+    provider._player = player
+    devices = asyncio.run(provider.list_devices(None))
+    assert [(d.id, d.is_restricted) for d in devices] == [("a", True), ("b", False)]
+    state = asyncio.run(provider.get_playback_state(None))
+    assert (state.device_is_active, state.device_is_restricted) == (True, True)
+    provider._player = lambda *a, **k: _async({"device": {"name": "D"}})
+    state = asyncio.run(provider.get_playback_state(None))
+    assert (state.device_is_active, state.device_is_restricted) == (None, None)
+
+
+async def _async(value):
+    return value
+
+
+@pytest.mark.parametrize("action, expected", [
+    ("stop", "stopped"), ("pause", "paused"), ("cancel", "cancelled"),
+    ("resume", "active"),
+])
+def test_no_dashboard_button_waits_for_a_hanging_watcher_step(
+        client, spotify, action, expected):
+    """Round 6 / P3: a watcher step holding the run lock (e.g. in Spotify
+    retries) is cancelled BEFORE the click waits for the lock — or, for
+    „Fortsetzen" on an active run, not waited for at all."""
+    from app import runs
+    from app.watcher import WatchHandle, watcher
+
+    run_id = active_run(client)
+    from app import db
+
+    async def owner():
+        return (await db.get_run(run_id))["user_id"]
+
+    user_id = client.portal.call(owner)
+
+    async def hang_a_watcher_step():
+        await watcher.stop(run_id)
+        lock = runs.advance_lock(run_id)
+
+        async def step():
+            async with lock:
+                await asyncio.sleep(6)
+
+        task = asyncio.ensure_future(step())
+        watcher._handles[run_id] = WatchHandle(run_id=run_id, user_id=user_id,
+                                               task=task)
+        while not lock.locked():
+            await asyncio.sleep(0.01)
+
+    client.portal.call(hang_a_watcher_step)
+    started = time.monotonic()
+    r = client.post(f"/api/runs/{run_id}/{action}")
+    took = time.monotonic() - started
+    client.portal.call(watcher.stop, run_id)
+    assert r.status_code == 200, r.text
+    assert took < 3, f"{action} waited {took:.1f} s for the watcher step"
+    assert status_of(client, run_id) == expected

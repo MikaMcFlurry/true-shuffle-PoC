@@ -914,8 +914,12 @@ async def run_stop(request: Request, run_id: int):
     fully resumable.  Illegal states answer 409 via the RunError handler."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
-    # see run_pause; stop_run stops the watcher itself (watcher.stop never
-    # takes the run lock, so calling it under the lock cannot deadlock).
+    # As in run_pause: the watcher is cancelled BEFORE waiting for the run
+    # lock, so a watcher step hanging in Spotify retries does not hold the
+    # click up.  stop_run stops it once more under the lock (a watcher armed
+    # by a start that finished meanwhile; watcher.stop never takes the run
+    # lock, so that cannot deadlock).
+    await watcher.stop(run_id)
     async with runs.advance_lock(run_id):
         state = await runs.stop_run(
             session, await _fresh_state(run_id, run["user_id"]))
@@ -930,6 +934,14 @@ async def run_resume(request: Request, run_id: int):
     device.  Completed/cancelled answer 409 (RunError handler)."""
     run = await require_run(request, run_id)
     session = await _session(run["user_id"], run["provider"])
+    current = await runs.get_state(run_id, run["user_id"])
+    if current is not None and current.status is RunStatus.ACTIVE:
+        # Nothing to resume — resume_run would write nothing either.  Answer
+        # without the run lock: an active run's watcher step (possibly hanging
+        # in Spotify retries) must not hold the click up, and stopping that
+        # watcher is not this button's job.
+        return JSONResponse({"status": current.status.value,
+                             "cursor": current.cursor})
     async with runs.advance_lock(run_id):          # see run_pause
         state = await runs.resume_run(session, run_id)
     if state is None:
