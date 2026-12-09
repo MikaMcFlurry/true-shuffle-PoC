@@ -1,0 +1,401 @@
+{
+  "schema_version": "1.2",
+  "generated_at": "2026-11-09T11:54:07.510759+00:00",
+  "project": "true-shuffle1.3.2 integrated independent review",
+  "subject": {
+    "revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+    "artifact_ref": "https://true-shuffle.mikahertler-72c.workers.dev/",
+    "environment": "Externallydeployed1.3.2; exact isolatedNode24/SQLite/Worker/FakeSpotify/Chromium and publicreadback; noauthenticatedlivejourney",
+    "environment_class": "PRODUCTION"
+  },
+  "mode": "AUTONOMOUS_BUILD",
+  "delivery_target": "PRODUCTION_LIVE",
+  "claim": "BLOCKED",
+  "material_release": true,
+  "change_profiles": [
+    "USER_FACING",
+    "PERSISTENT_STATE_CHANGE",
+    "AUTHORIZATION_OR_SENSITIVE_DATA",
+    "PERFORMANCE_CRITICAL"
+  ],
+  "independent_review_level": "FRESH",
+  "independent_review_verdict": "BLOCKED",
+  "required_categories": [
+    "accessibility",
+    "browser",
+    "build",
+    "critical_journey",
+    "data_invariants",
+    "deployment",
+    "independent_review",
+    "live_provider",
+    "migration",
+    "performance_reliability",
+    "recovery",
+    "security_privacy",
+    "static",
+    "ui_runtime",
+    "unit_worker"
+  ],
+  "external_blockers": [
+    {
+      "id": "B-LIVE-PROVIDER",
+      "type": "CREDENTIAL",
+      "description": "PhysicaliPhone/privateHA/populatedrestore access unavailable",
+      "evidence_ref": "docs/ai-dev/evidence/PR39_INTEGRATED_REVIEW.json"
+    }
+  ],
+  "requirements_snapshot": {
+    "source_ref": "docs/ai-dev/MISSION.md",
+    "source_revision": "d360bafa639df3bfcb65c6d00f8c87e6c28c63952f22beb22934bc9c73fb823a",
+    "non_negotiable_ids": [
+      "NN-01",
+      "NN-02",
+      "NN-03",
+      "NN-04",
+      "NN-05",
+      "NN-06",
+      "NN-07",
+      "NN-08",
+      "NN-09",
+      "NN-10",
+      "NN-11"
+    ]
+  },
+  "protected_requirements": [
+    {
+      "id": "NN-01",
+      "statement": "Continue the actual Cloudflare application; establish source and deployment identity before live changes.",
+      "gate_ids": [
+        "G-DEPLOY"
+      ]
+    },
+    {
+      "id": "NN-02",
+      "statement": "Preserve the existing listener history, memory, stations, preferences and account isolation.",
+      "gate_ids": [
+        "G-SECURITY",
+        "G-DATA",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-03",
+      "statement": "Normal Play resumes the same durable session and ordered queue; a new queue requires a distinct explicit action.",
+      "gate_ids": [
+        "G-JOURNEY",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-04",
+      "statement": "Preserve the unfinished queue occurrence and latest observed position; if position is unavailable, replay that occurrence from its beginning.",
+      "gate_ids": [
+        "G-JOURNEY",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-05",
+      "statement": "Recognize Spotify-side Play of the same session, including after leaving the car; do not commandeer unrelated playback.",
+      "gate_ids": [
+        "G-JOURNEY",
+        "G-REVIEW"
+      ]
+    },
+    {
+      "id": "NN-06",
+      "statement": "The same Spotify identity can resume on another browser/device; stale UI and stale device selection cannot replace its session.",
+      "gate_ids": [
+        "G-SECURITY",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-07",
+      "statement": "The ordered queue can continue across rounds, app closure, pauses and restarts without losing its unfinished occurrence.",
+      "gate_ids": [
+        "G-DATA",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-08",
+      "statement": "Keep discovery, old playlist resurfacing, history import, mix controls, advanced rules, favourites, bans and guest/private behavior.",
+      "gate_ids": [
+        "G-DATA",
+        "G-UI",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-09",
+      "statement": "Handle Spotify rate/quota limits truthfully, respect provider cooldowns on every path, and reduce measured request pressure.",
+      "gate_ids": [
+        "G-PERF",
+        "G-LIVE"
+      ]
+    },
+    {
+      "id": "NN-10",
+      "statement": "Support and verify Spotify Connect through Music Assistant plus a separate capability-based route for native HA/MA players.",
+      "gate_ids": [
+        "G-LIVE",
+        "G-BROWSER"
+      ]
+    },
+    {
+      "id": "NN-11",
+      "statement": "Build an independent calm music-player UI in German, retaining true-shuffle branding and making resume, device and queue state legible on mobile and desktop.",
+      "gate_ids": [
+        "G-UI",
+        "G-A11Y",
+        "G-BROWSER"
+      ]
+    }
+  ],
+  "open_findings": [
+    {
+      "id": "B9341-02",
+      "severity": "P1",
+      "blocking": true,
+      "title": "Queued continue-after starts despite a newer explicitly observed unrelated song (due-state race)"
+    },
+    {
+      "id": "R132B-LIKES-UNKNOWN-RETRY",
+      "severity": "P2",
+      "blocking": true,
+      "title": "Explicit Likes retry after append429 without deadline cannot probe/recover the held endpoint and truncates partial playlist"
+    }
+  ],
+  "gates": [
+    {
+      "id": "G-BUILD",
+      "category": "build",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-BUILD",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/build.log",
+          "result": "Exact integrated build/dryrun succeed; no upload",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Exact integrated build/dryrun succeed; no upload"
+    },
+    {
+      "id": "G-STATIC",
+      "category": "static",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-STATIC",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/check.log",
+          "result": "Typecheck and Biome pass",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Typecheck and Biome pass"
+    },
+    {
+      "id": "G-UNIT",
+      "category": "unit_worker",
+      "required": true,
+      "status": "FAIL",
+      "evidence": [
+        {
+          "id": "EV-G-UNIT",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/check.log",
+          "result": "Raw1331PASS/3knownL2/L7FAIL; knownwrapper separatePASS",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Raw1331PASS/3knownL2/L7FAIL; knownwrapper separatePASS"
+    },
+    {
+      "id": "G-JOURNEY",
+      "category": "critical_journey",
+      "required": true,
+      "status": "FAIL",
+      "evidence": [
+        {
+          "id": "EV-G-JOURNEY",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/backend-review.md",
+          "result": "Queued continue-after ignores newer alreadyobserved outside playback",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Queued continue-after ignores newer alreadyobserved outside playback"
+    },
+    {
+      "id": "G-DATA",
+      "category": "data_invariants",
+      "required": true,
+      "status": "FAIL",
+      "evidence": [
+        {
+          "id": "EV-G-DATA",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/backend-review.md",
+          "result": "Explicit retry after unknowndeadlinePOST429 loses partialplaylist without reachable operationprobe",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Explicit retry after unknowndeadlinePOST429 loses partialplaylist without reachable operationprobe"
+    },
+    {
+      "id": "G-SECURITY",
+      "category": "security_privacy",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-SECURITY",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/public/comparison.json",
+          "result": "Scoped account/command regressions; publicauth401/CSRF403; authenticatedliveNOT_RUN",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Scoped account/command regressions; publicauth401/CSRF403; authenticatedliveNOT_RUN"
+    },
+    {
+      "id": "G-UI",
+      "category": "ui_runtime",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-UI",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/ui-review.md",
+          "result": "Fresh realHub/Preact changedflow review and4publicrenders; scopedonly",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Fresh realHub/Preact changedflow review and4publicrenders; scopedonly"
+    },
+    {
+      "id": "G-A11Y",
+      "category": "accessibility",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-A11Y",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/ui-review.md",
+          "result": "Fresh keyboard/mobile/desktop/daynight/longcontent checks; scope inreport",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Fresh keyboard/mobile/desktop/daynight/longcontent checks; scope inreport"
+    },
+    {
+      "id": "G-REVIEW",
+      "category": "independent_review",
+      "required": true,
+      "status": "FAIL",
+      "evidence": [
+        {
+          "id": "EV-G-REVIEW",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/backend-review.md",
+          "result": "Fresh independent backend materialfindings remain",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Fresh independent backend materialfindings remain"
+    },
+    {
+      "id": "G-PERF",
+      "category": "performance_reliability",
+      "required": true,
+      "status": "FAIL",
+      "evidence": [
+        {
+          "id": "EV-G-PERF",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/backend-review.md",
+          "result": "Unknown429explicitretry recovery stalls; confirmedendpointdeadlines tested separatelyPASS",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Unknown429explicitretry recovery stalls; confirmedendpointdeadlines tested separatelyPASS"
+    },
+    {
+      "id": "G-MIGRATION",
+      "category": "migration",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": [],
+      "rationale": "No populated production migration/rollback-forward acceptance; newkvkey reviewed only"
+    },
+    {
+      "id": "G-RECOVERY",
+      "category": "recovery",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": [],
+      "rationale": "No populatedproductionrestore"
+    },
+    {
+      "id": "G-LIVE",
+      "category": "live_provider",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": [],
+      "rationale": "PhysicaliPhone/liveSpotify/privateHA unavailable; simulatedruntime not provideracceptance"
+    },
+    {
+      "id": "G-DEPLOY",
+      "category": "deployment",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-DEPLOY",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/cloudflare-resources.json",
+          "result": "Read-only external6e3a9e8f/6125571b at100%;19assetsmatch andresources/runtimeequal",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Read-only external6e3a9e8f/6125571b at100%;19assetsmatch andresources/runtimeequal"
+    },
+    {
+      "id": "G-BROWSER",
+      "category": "browser",
+      "required": true,
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "EV-G-BROWSER",
+          "kind": "direct runtime/review evidence",
+          "ref": "docs/ai-dev/evidence/pr39-c70e309-runtime/playwright-full.log",
+          "result": "Full unchanged Worker/FakeSpotify suite exactintegratedsource",
+          "subject_revision": "c70e309a2893891d918bd061e3165a4d19071d90",
+          "observed_at": "2026-11-09T11:54:07.510759+00:00"
+        }
+      ],
+      "rationale": "Full unchanged Worker/FakeSpotify suite exactintegratedsource"
+    }
+  ]
+}

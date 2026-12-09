@@ -1,0 +1,437 @@
+[
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/README.md",
+    "sha256": "0a8524a6093b3853b697369af7114ba82ab1cf1ea495030e0a02b6a420242320",
+    "bytes": 446
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/boundaries.test.ts.txt",
+    "sha256": "b4de911478528caad8ce9e3d8aa497568487ce851716799ad8610eff21c81099",
+    "bytes": 4590
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/client-protected.log",
+    "sha256": "7e198619d71acb37cd0acdf497e6d65181249fa697aee8d26b208056357ff516",
+    "bytes": 401
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/npm-ci.log",
+    "sha256": "2e33aedc27d2db33d0fe67b6e16f9c27d45c22f23bb718316fac5fed7d93d0c9",
+    "bytes": 26
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/original.test.ts.txt",
+    "sha256": "488013d3b1cb682922d8908fc02418b4fd20d5462882e74ce5a7c39777f9bf61",
+    "bytes": 3949
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/prior.test.ts.txt",
+    "sha256": "339df33ac7a8d2f1d60d104e7f4b27fbb73978a2615e3ad84af65a548f48a3df",
+    "bytes": 3575
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/probes.log",
+    "sha256": "03c0fbcfad627a0772b8dc6f5ce3c31b296a7300911c8752851520a9f42c0ca6",
+    "bytes": 52302
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/backend/report.md",
+    "sha256": "c3e429c1d802c5e6bce8a3d763a8888138168e3b69d5d4380cbe13e76d8d21ca",
+    "bytes": 5860
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/desktop-dark.png",
+    "sha256": "9abb4f933bbfedbdd589dd603491c8a0b67b3dd42a065eb3fe9a9b499bd822b4",
+    "bytes": 299922
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/desktop.png",
+    "sha256": "a9e62539de33a71d78357a17cc2add1d15ada1500d7d0a4833ca5d220dfcbcb0",
+    "bytes": 299820
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/mobile-light.png",
+    "sha256": "2392512b807bda33b6e08d65802b2a0956fa4dc6f19ae82ad1c3d046f8f8eb4c",
+    "bytes": 258151
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/mobile-offline.png",
+    "sha256": "96e02884de8aa7bfc7a0d1f819f382d4fa5c7cf6a48da7294a5ecf9123e95b37",
+    "bytes": 271706
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/mobile.png",
+    "sha256": "d3ecc10d220e58b375dd78969d6e94d3c54bd0835c80f1683ef213f53a1007e4",
+    "bytes": 260073
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/spotify-pending.png",
+    "sha256": "0d288a0b8454719740cb4826691b180cfa8b2557f423b64635159ba56a1a1dff",
+    "bytes": 328819
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/spotify-usage-dark.png",
+    "sha256": "135f49c5d83d2a04fbaa04dda3251dbcf1e25e6cc2fd9f580cdb99d226bcf636",
+    "bytes": 471330
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser-screens/spotify-usage-light.png",
+    "sha256": "63925bc769ce54142bc50211572fcb63166d5439cebbc6db1dfbf857accaca9c",
+    "bytes": 463345
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/browser.log",
+    "sha256": "57cd65187df46a50c25646f1cf8666290e5bec91bf1a9d36a44d7e4120287e9d",
+    "bytes": 33443
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/build.log",
+    "sha256": "ed0e3bea46dc244e1ea11bfcdba2f65889483df33b0468da7c7b0c39aeb30753",
+    "bytes": 1638
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/check.log",
+    "sha256": "9427cbaa73e4335293c5e8ed2e44b09407ae01f436f7e1de2f1f246e19257d1c",
+    "bytes": 19547
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/cloudflare-build-failures.json",
+    "sha256": "aad7a15ee95a60052a39d2af442604beb69136467d1fc1026888742273c7808b",
+    "bytes": 895
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/cloudflare-version-comparison.json",
+    "sha256": "3fe883b33b29647657911d50725420a076515e410b91d758993f79cd756330e3",
+    "bytes": 4307
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/dry-run.log",
+    "sha256": "44ab21f004534b4556de7fa3e0af86d26bf71af464f91721dd53662c17c4ef18",
+    "bytes": 692
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/generated-test-output-D/Codex/Temp/history-ui/screens/verlauf-on-1280px.png",
+    "sha256": "95c4ef5a9b02eb8f7b136129d904dc2966e80e6ab48805a3d498e0642627f841",
+    "bytes": 76527
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/generated-test-output-D/Codex/Temp/history-ui/screens/verlauf-on-320px.png",
+    "sha256": "88e4e45f313a76fa858818897986f2bd7957d413df568d59e9bb1ead0e7749a7",
+    "bytes": 41075
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/generated-test-output-D/Codex/Temp/history-ui/screens/verlauf-on-390px.png",
+    "sha256": "775f77a2d5019fc67e08a96cffd1dfa4c04a6e33dce10db46fe23e1efc9132fc",
+    "bytes": 58701
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/generated-test-output-D/Codex/Temp/history-ui/screens/verlauf-on-640px.png",
+    "sha256": "fcaf2b91e6c77d3060bba4cf57963480595b74dbedf3ea680967e5a91b4868ab",
+    "bytes": 30312
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/github-current.json",
+    "sha256": "467a36258d9454897d00a605405870b2506467b3b0efb524e0ae01deef316b61",
+    "bytes": 31952
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/github-metadata.json",
+    "sha256": "e1da54929fdc5a18b6e231ab95622a994c37ca6b810b3db84d784f4570c1656e",
+    "bytes": 193631
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/github-runtime-final-readback.json",
+    "sha256": "cd72034f03f596175cd5c91ab97e55786844e96870354af49ab8c6d26420469c",
+    "bytes": 17885
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/npm-ci.log",
+    "sha256": "2e33aedc27d2db33d0fe67b6e16f9c27d45c22f23bb718316fac5fed7d93d0c9",
+    "bytes": 26
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/browser.json",
+    "sha256": "a889e39a1817bc96a947ccdecb18f48d62277562eea22e20dac78a9b134cd604",
+    "bytes": 467
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/comparison.json",
+    "sha256": "946d698d9e6960ac3c272809633da1e08851cdd6b7cdc5a19c74dbcf8870db8c",
+    "bytes": 7716
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/csrf.headers.json",
+    "sha256": "bcedc6766cb032d3901bdc027f742973ecca5c1308ea9d5fe080735e23e914f6",
+    "bytes": 666
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/health.headers.json",
+    "sha256": "3eff8211befafc8cc7ef0f6aec0449b26a9170acb3e137649d2f5e4ab5fd1a57",
+    "bytes": 658
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/public-1440-dark.png",
+    "sha256": "a9cb08fd70ab9775f4d69e2c37bbc2ffa66c38122b95cd7eca04cc4dd0073e1b",
+    "bytes": 86226
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/public-1440-light.png",
+    "sha256": "e6d2c8f9146a6aa86b8592c804bea8a8d05f2c61d9ed8ea5ffee1f3369f33be0",
+    "bytes": 85595
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/public-390-dark.png",
+    "sha256": "3347787fc5354c495de8048ed6f32f36ec2dc502aedb3224f13309abce385dd3",
+    "bytes": 70428
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/public-390-light.png",
+    "sha256": "2c742638bf6e276ea88d299365d2953430138356c1e2c3fbee2ba971a0d7da20",
+    "bytes": 69624
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public/state.headers.json",
+    "sha256": "0669d44486dc907e36da2a818faae47f8b4d4b00ddd1aede15650e21e61fed19",
+    "bytes": 670
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public-assets.log",
+    "sha256": "9f935ece2fa2436c1ba7885f7ecc51a01edeed968becba3a9519a0083c8d6aa1",
+    "bytes": 392
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public-browser.cjs.txt",
+    "sha256": "697b64552a29eb861964aa5a7e7eac786f5a03152d316e3186128667535a63ed",
+    "bytes": 1322
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public-browser.log",
+    "sha256": "302e17a5a44e5df86e4797cfc969459dfc1cad15fe5897cb2ebc73624bd23a08",
+    "bytes": 322
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/public-readback.py.txt",
+    "sha256": "8e681555572579336ff99b85bfdda7a7befbdb7dcc0447ea646bf855346b1485",
+    "bytes": 2049
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/.review-ui-wrangler.jsonc.txt",
+    "sha256": "b979c213afd62eed429b8a42b5eebeb07e5e72b5713c9e0c8f1496f4fde4250c",
+    "bytes": 1124
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/.review-ui.config.ts.txt",
+    "sha256": "69a2869456a2ab0a1ce415d502951e5d98b588a6f42c1b268f4dd87cbae8912e",
+    "bytes": 806
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-day-dialog.png",
+    "sha256": "225daa06437583b65870bd27ec547ff8849b3376b23569cfa17370da9d63db51",
+    "bytes": 277404
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-day-long-viewport.png",
+    "sha256": "2e711110e26d2e359ef5419e66b81320a681eab5cdd8802e87c65f80b9466345",
+    "bytes": 323004
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-day-long.png",
+    "sha256": "43fe9ad4f474ae0797a9b84157d62e6a70056919f01e70528962880eeaa54b15",
+    "bytes": 726800
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-day-offline.png",
+    "sha256": "103c9711fe912d876b73d7771881153f879e3644b085bf9997bc2d79e941b5d8",
+    "bytes": 32428
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-day-paused.png",
+    "sha256": "f0890e9ae1d9e29f6cbe8c03227c8c40dc0403995480308c876427421fec2a52",
+    "bytes": 268640
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-night-dialog.png",
+    "sha256": "bf3340cad562dd52103b40baca1db32fb01b5e78805e042002f2711bd5557c33",
+    "bytes": 272272
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-night-long-viewport.png",
+    "sha256": "918adbb5f247c86b5614841638b4e59ac23beef171bcd6c343c1132c48077ae0",
+    "bytes": 326490
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-night-long.png",
+    "sha256": "2028c435c91eddc1177f759ca59794205d9b3238df1b9b03a5e0821620a30dc8",
+    "bytes": 731689
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-night-offline.png",
+    "sha256": "a02a16ed4296d1f2499641f5b5a66c9bec28a9a2dcf64509db202e9b59a22de8",
+    "bytes": 32674
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/1440-night-paused.png",
+    "sha256": "5565efb60eabd8bea148b49a35f951cd72f08bb0e219cf8df4c2d7d3e3579f1e",
+    "bytes": 268760
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-day-dialog.png",
+    "sha256": "7c2b128e74d9b46499a70cecc6a1dc6165695b3261ae3f7218bc6ee4c8c3ee6d",
+    "bytes": 257474
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-day-long-viewport.png",
+    "sha256": "1efabba071164b959988e970b980283f2bea9a0955cb19408c777619fe112ba2",
+    "bytes": 54764
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-day-long.png",
+    "sha256": "8e2b2bd8887f926f273169c1dca15c3b84f316bfac713c8ac0601e5409196841",
+    "bytes": 697090
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-day-offline.png",
+    "sha256": "9321a98dab1d5afe937b67d58c71b1f02e76b7eab1dec7004d9f7b2e62762d2e",
+    "bytes": 23412
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-day-paused.png",
+    "sha256": "cac9e49e114c5b5c5fd699ea0e753df5f6872498e1a76ede964e41e30c6398e4",
+    "bytes": 249533
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-failed.png",
+    "sha256": "252450d42f1db4468548f1476a4f37298ebec0e322d22bf8774e78de8b7addd1",
+    "bytes": 48931
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-night-dialog.png",
+    "sha256": "597789c42e02230ace206a45157d21787e97e4e1b20adf34027a403f215c07de",
+    "bytes": 257267
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-night-long-viewport.png",
+    "sha256": "4c850425fa0ae17f614a0b599341e8052b52d639f5edd4ba3289a5d87b3dbb9f",
+    "bytes": 57241
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-night-long.png",
+    "sha256": "fcc95848a13ab415b41483ef431a56c4a7568be34c4d2870a26621bb91799ce3",
+    "bytes": 710270
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-night-offline.png",
+    "sha256": "fd5c5864ba42c76599ee0ceabf18fbe7f5e4f0f43d3595a8690e8df30c547f2f",
+    "bytes": 24060
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-night-paused.png",
+    "sha256": "ea51e286b4e46a35a8ab124bdce49802c416fde15d6012accee8506be7a4cf28",
+    "bytes": 251915
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/320-pending.png",
+    "sha256": "def426a123ca605d93943de9e4e29a35b73ea0873d040a2f840d41c2ae27c96c",
+    "bytes": 47830
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-day-dialog.png",
+    "sha256": "4da63299c79e4a9ab1f2bc6f924b038015eda2192e2f27b307670e826223f12d",
+    "bytes": 245890
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-day-long-viewport.png",
+    "sha256": "d08ae637fbb01ff767fb75b1bebbd7eb7991eaf52f9c29943bb16c5fbeafeed9",
+    "bytes": 81541
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-day-long.png",
+    "sha256": "e7fad27628cdd6d16f9f529c0b3703ae44cd6fcab6b9d02bb1b3e36a74ec0219",
+    "bytes": 661605
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-day-offline.png",
+    "sha256": "b0651a1ffaa8b3fd04328b173186b2e7aea0715ef158ee092858cdb1c9bcb24b",
+    "bytes": 33852
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-day-paused.png",
+    "sha256": "9d609d5ce51d2e51fb3af3c0d1f37bd1e74abebf1e39b8112d50ba8df1e845f1",
+    "bytes": 237108
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-night-dialog.png",
+    "sha256": "45fafd5652ee1d40d5913890b6eb1c98ae0c7389bbec2a9e1fc40be6524e8bb4",
+    "bytes": 245391
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-night-long-viewport.png",
+    "sha256": "04de2202d95241783e1021abdc20a9042493f18ce52ac28d73d55e42a694368d",
+    "bytes": 84634
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-night-long.png",
+    "sha256": "845909ae22ce90128fa39bf2bfa73b6cbaa7ce2d0e7765ea7fb23349c25cab91",
+    "bytes": 672557
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-night-offline.png",
+    "sha256": "35206a88b0e10f5f337946c52bb6021931374c05bac8f6acd59a7b09406bf16d",
+    "bytes": 25807
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/390-night-paused.png",
+    "sha256": "b9003a9680b90435d5e47ba9f478c55265da64c576eb62009298f51439bf8c65",
+    "bytes": 262069
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/browser-corrected.log",
+    "sha256": "e01ff94291a7f968ddb742792de89c1084525804a215a4797b16af9997f4954c",
+    "bytes": 4231
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/browser-first-attempt.log",
+    "sha256": "f078f2ea8d351ba3a38b66380f3b63a8f32939652ea558ff9e46bf1d6e14082e",
+    "bytes": 18423
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/browser-observed-retry.log",
+    "sha256": "6c26435da83992af6bfc0af6627e89f21ff12bb1c84d7f6d75e16d8908ce2afd",
+    "bytes": 872
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/browser.log",
+    "sha256": "f078f2ea8d351ba3a38b66380f3b63a8f32939652ea558ff9e46bf1d6e14082e",
+    "bytes": 18423
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/build.log",
+    "sha256": "9a91f16556208444cef3b063480b67d03b6986b6b730a4cc21c092640e661339",
+    "bytes": 1638
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/detector.json",
+    "sha256": "bd0537af29155e275211a15bd7741132466b6f9afddfbe7e6a426f8df0b7784b",
+    "bytes": 9887
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/npm-ci.log",
+    "sha256": "d3e994006636b9b6b23c8e5224bfbdabc9fad6bde737895203bf54ae6e1ce12f",
+    "bytes": 26
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/report.md",
+    "sha256": "e53a0bb35302b614bbc20633c5695815684d3832730ef8cd1355da0b40ce7507",
+    "bytes": 4895
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/ui/review-ui.spec.ts.txt",
+    "sha256": "4aa03815e20b4af03014646936c94c7a431177e2064b717ddd37825b745a8beb",
+    "bytes": 9437
+  },
+  {
+    "path": "docs/ai-dev/evidence/pr43-75a917e-runtime/validators.log",
+    "sha256": "b1bb2eb3e425f4635c9ee47f616ff18f15c27055a74432d3cb564c5db8fb318c",
+    "bytes": 986
+  }
+]

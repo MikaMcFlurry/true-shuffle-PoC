@@ -1,0 +1,12 @@
+{
+  "date": "Sat, 28 Nov 2026 15:24:19 GMT",
+  "content-type": "application/json",
+  "content-length": "71",
+  "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=Cd0E7flfgk4bB%2FqLLjBkX%2FU0m0lLuSr3P0h5dw716jLe2ddWS0nWogsmA5irhR5dbCD36X28VhMOBG2jg9Xgc4m61HJ69mBmfc8gYyJW8iourVBCMzFwTuXsFijaz59fwJSejQGDepVeeSDMjc%2Bv%2BCtYUKkSM5DtsSz6\"}]}",
+  "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+  "server": "envoy",
+  "cf-ray": "a61a60fd1b81e234-ORD",
+  "alt-svc": "h3=\":443\"; ma=86400",
+  "x-envoy-upstream-service-time": "57",
+  "connection": "close"
+}

@@ -1,0 +1,30 @@
+
+> true-shuffle@1.4.0 build
+> npm run build:client
+
+
+> true-shuffle@1.4.0 build:client
+> vite build
+
+vite v8.3.1 building client environment for production...
+transforming...
+✓ 1932 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/client/build.json                                                       0.04 kB │ gzip:  0.06 kB
+dist/client/index.html                                                       0.91 kB │ gzip:  0.45 kB
+dist/client/assets/jetbrains-mono-cyrillic-ext-wght-normal-EocZY2iu.woff2    2.02 kB
+dist/client/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2      7.50 kB
+dist/client/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2           9.00 kB
+dist/client/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2       12.10 kB
+dist/client/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2      15.19 kB
+dist/client/assets/permanent-marker-latin-400-normal-BF23djCy.woff2         29.56 kB
+dist/client/assets/archivo-vietnamese-standard-normal-rJmnGBSt.woff2        34.46 kB
+dist/client/assets/permanent-marker-latin-400-normal-BnZj5c41.woff          36.11 kB
+dist/client/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2          40.40 kB
+dist/client/assets/archivo-latin-ext-standard-normal-7khWdh9v.woff2         86.24 kB
+dist/client/assets/archivo-latin-standard-normal-DY7AcnAa.woff2             90.10 kB
+dist/client/assets/index-BpEQDmtK.css                                       73.12 kB │ gzip: 15.25 kB
+dist/client/assets/index-Drc2VNmo.js                                       254.24 kB │ gzip: 79.57 kB │ map: 886.99 kB
+
+✓ built in 321ms

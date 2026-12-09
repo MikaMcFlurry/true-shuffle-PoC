@@ -1,0 +1,278 @@
+[WebServer] (node:85261) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:85305) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+
+Running 12 tests using 1 worker
+
+(node:85394) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/mixtape.spec.ts:69:2 › mixtape on a touch phone › paused state reads at a glance; the swap takes three taps and sends nothing (37.4s)
+  ✓   2 e2e/mixtape.spec.ts:123:2 › mixtape on a touch phone › every control on Jetzt and in the cases is a real touch target (1.0s)
+  ✓   3 e2e/mixtape.spec.ts:150:2 › mixtape from the cassette page › another tape is inserted on Jetzt first, never started from its page (1.1s)
+  ✓   4 e2e/mixtape.spec.ts:170:2 › mixtape on a small phone › the state and the key that acts on it stay above the tab bar (986ms)
+  ✓   5 e2e/mixtape.spec.ts:192:2 › mixtape by keyboard › open, close, pick and start without a pointer (4.1s)
+  ✘   6 e2e/review-ui.spec.ts:69:2 › review matrix 320 day: rendered navigation, long metadata, offline/error/pending (19.9s)
+(node:86949) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   7 e2e/review-ui.spec.ts:69:2 › review matrix 320 night: rendered navigation, long metadata, offline/error/pending (17.5s)
+(node:87264) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   8 e2e/review-ui.spec.ts:69:2 › review matrix 390 day: rendered navigation, long metadata, offline/error/pending (17.5s)
+(node:87548) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   9 e2e/review-ui.spec.ts:69:2 › review matrix 390 night: rendered navigation, long metadata, offline/error/pending (18.6s)
+(node:87914) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  10 e2e/review-ui.spec.ts:69:2 › review matrix 1440 day: rendered navigation, long metadata, offline/error/pending (17.7s)
+(node:88082) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  11 e2e/review-ui.spec.ts:69:2 › review matrix 1440 night: rendered navigation, long metadata, offline/error/pending (17.6s)
+(node:88692) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  12 e2e/review-ui.spec.ts:97:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection (17.5s)
+
+
+  1) e2e/review-ui.spec.ts:69:2 › review matrix 320 day: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.unroute('**/api/state*');await page.goto('/');
+      90 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+    > 91 |  await expect(page.getByText(/Offline/).first()).toBeVisible();
+         |                                                  ^
+      92 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+      93 |  await context.setOffline(false);await page.evaluate(()=>dispatchEvent(new Event('online')));
+      94 |  expect(errors).toEqual([]);
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-2ff1c-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-2ff1c-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-2ff1c-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) e2e/review-ui.spec.ts:69:2 › review matrix 320 night: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.unroute('**/api/state*');await page.goto('/');
+      90 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+    > 91 |  await expect(page.getByText(/Offline/).first()).toBeVisible();
+         |                                                  ^
+      92 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+      93 |  await context.setOffline(false);await page.evaluate(()=>dispatchEvent(new Event('online')));
+      94 |  expect(errors).toEqual([]);
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-d77e7-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-d77e7-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-32-d77e7-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) e2e/review-ui.spec.ts:69:2 › review matrix 390 day: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.unroute('**/api/state*');await page.goto('/');
+      90 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+    > 91 |  await expect(page.getByText(/Offline/).first()).toBeVisible();
+         |                                                  ^
+      92 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+      93 |  await context.setOffline(false);await page.evaluate(()=>dispatchEvent(new Event('online')));
+      94 |  expect(errors).toEqual([]);
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-1b0e2-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-1b0e2-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-1b0e2-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) e2e/review-ui.spec.ts:69:2 › review matrix 390 night: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.unroute('**/api/state*');await page.goto('/');
+      90 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+    > 91 |  await expect(page.getByText(/Offline/).first()).toBeVisible();
+         |                                                  ^
+      92 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+      93 |  await context.setOffline(false);await page.evaluate(()=>dispatchEvent(new Event('online')));
+      94 |  expect(errors).toEqual([]);
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-e8fe5-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-e8fe5-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-39-e8fe5-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) e2e/review-ui.spec.ts:69:2 › review matrix 1440 day: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.unroute('**/api/state*');await page.goto('/');
+      90 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+    > 91 |  await expect(page.getByText(/Offline/).first()).toBeVisible();
+         |                                                  ^
+      92 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+      93 |  await context.setOffline(false);await page.evaluate(()=>dispatchEvent(new Event('online')));
+      94 |  expect(errors).toEqual([]);
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-2f3ef-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-2f3ef-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-2f3ef-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) e2e/review-ui.spec.ts:69:2 › review matrix 1440 night: rendered navigation, long metadata, offline/error/pending 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText(/Offline/).first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText(/Offline/).first() with timeout 15000ms
+      - waiting for getByText(/Offline/).first()
+
+
+      89 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-long.png`,fullPage:true});
+      90 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-long-viewport.png`});
+    > 91 |  await page.unroute('**/api/state*');await page.goto('/');
+         |                                                  ^
+      92 |  await context.setOffline(true);await page.evaluate(()=>dispatchEvent(new Event('offline')));
+      93 |  await expect(page.getByText(/Keine Verbindung/).first()).toBeVisible();
+      94 |  await page.screenshot({path:`${OUT}/${size.width}-${theme}-offline.png`,fullPage:true});
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:91:50
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-0350d-adata-offline-error-pending/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-0350d-adata-offline-error-pending/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-matrix-14-0350d-adata-offline-error-pending/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) e2e/review-ui.spec.ts:97:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection 
+
+    Error: expect(locator).toBeEnabled() failed
+
+    Locator: getByRole('button', { name: 'Pause', exact: true })
+    Expected: enabled
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeEnabled" getByRole('button', { name: 'Pause', exact: true }) with timeout 15000ms
+      - waiting for getByRole('button', { name: 'Pause', exact: true })
+
+
+      107 |  await expect.poll(()=>sent.filter(x=>x.url.includes('/play')).length).toBeGreaterThan(0);
+      108 |  expect(sent.find(x=>x.url.includes('/play')).url).toContain(`/api/stations/${saved.stationId}/play`);
+    > 109 |  expect(sent.find(x=>x.url.includes('/play')).body.sessionId).toBe(saved.sessionId);
+          |                                                                   ^
+      110 |  await page.unroute('**/api/state*');await page.goto('/');
+      111 |  await expect(page.getByRole('button',{name:'Pause',exact:true})).toBeEnabled();
+      112 |  const mark=(await fake('status') as any).calls;
+        at /workspace/true-shuffle-ui-review-140-mixtape/e2e/review-ui.spec.ts:109:67
+
+    Error Context: ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/trace.zip
+    Usage:
+
+        npx playwright show-trace ../review-evidence-140-mixtape/ui/results/review-ui-review-saved-A-p-190ca--without-write-on-selection/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    e2e/review-ui.spec.ts:69:2 › review matrix 320 day: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:69:2 › review matrix 320 night: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:69:2 › review matrix 390 day: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:69:2 › review matrix 390 night: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:69:2 › review matrix 1440 day: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:69:2 › review matrix 1440 night: rendered navigation, long metadata, offline/error/pending 
+    e2e/review-ui.spec.ts:97:1 › review saved A pending + inserted B retries A; playing A returns to Pause A without write on selection 
+  5 passed (3.0m)

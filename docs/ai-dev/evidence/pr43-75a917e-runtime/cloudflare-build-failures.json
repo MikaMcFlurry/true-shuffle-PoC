@@ -1,0 +1,10 @@
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "[\n  {\n    \"build\": \"1af6a500-17a6-45ac-9f6b-2c3efde46191\",\n    \"success\": true,\n    \"errors\": [],\n    \"logs\": [\n      \"[[1795876537678,\\\"Initializing build environment...\\\"],[1795876573104,\\\"Success: Finished initializing build environment\\\"],[1795876573251,\\\"Cloning repository...\\\"],[1795876576381,\\\"Failed: root directory not found\\\"]]\"\n    ]\n  },\n  {\n    \"build\": \"786a28a5-8859-4d03-8115-7865646e7465\",\n    \"success\": true,\n    \"errors\": [],\n    \"logs\": [\n      \"[[1795877950432,\\\"Initializing build environment...\\\"],[1795877962467,\\\"Success: Finished initializing build environment\\\"],[1795877962789,\\\"Cloning repository...\\\"],[1795877972187,\\\"Failed: root directory not found\\\"]]\"\n    ]\n  }\n]"
+    }
+  ],
+  "structuredContent": null,
+  "isError": false
+}
