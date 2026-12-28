@@ -670,6 +670,10 @@ export class UserHub extends DurableObject<Env> {
 	historySearch(epoch: number, since?: number) {
 		return this.session(epoch, () => this.hub().historySearch(since));
 	}
+	/** The listener's own plays as a file for the local Verlauf reconciliation (scripts/history-audit.ts). */
+	historyExport(epoch: number) {
+		return this.session(epoch, () => this.hub().historyExport());
+	}
 	/** Lookups of listening samples in the last minute (see historyPreview). */
 	private previewTimes: number[] = [];
 	/**

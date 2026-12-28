@@ -319,6 +319,15 @@ const LIKES_REMAKE_GAP_MS = 24 * HOUR_MS;
 const LIKES_FRESH_MS = 10 * MINUTE_MS;
 
 /** Spotify refused a Likes write before doing anything: no need to ask what arrived. */
+/** What Jetzt needs from Spotify: a confirmed hold on any of these is said on Jetzt (1.4.2). */
+const PLAYER_HOLD_OPERATIONS = [
+	"PUT /me/player/play",
+	"PUT /me/player/pause",
+	"POST /me/player/next",
+	"GET /me/player",
+	"GET /me/player/devices",
+] as const;
+
 const LIKES_WRITE_REFUSED: ReadonlySet<string> = new Set([
 	"auth",
 	"rate",
@@ -1565,9 +1574,14 @@ export class HubCore {
 				this.now(),
 			);
 			if (!job) return;
+			// „Erneut abgleichen“ after an unknown wait: exactly one step may try the
+			// held write once (bounded); every other job never probes on its own.
+			const explicit =
+				job.key === "likes-sync" && this.kvGet<number>("likes_sync_explicit") !== null;
+			if (explicit) this.kvDel("likes_sync_explicit");
 			let result: StepResult;
 			try {
-				result = await this.step(job, client, budget);
+				result = await this.step(job, explicit ? this.client(budget, false, true) : client, budget);
 			} catch (err) {
 				if (err instanceof SpotifyError && err.kind === "budget") {
 					return; // resume on the next invocation
@@ -5080,13 +5094,33 @@ export class HubCore {
 	 */
 	private noteContinueAfter(snap: PlayerSnapshot): void {
 		const c = this.kvGet<ContinueAfter>("continue_after");
-		if (!c || c.due) return;
+		if (!c) return;
 		const obs = snap.obs;
 		const st = this.stationRow(c.stationId);
 		const settle = (result: NonNullable<ContinueAfterView["result"]>): void => {
 			this.kvDel("continue_after");
 			this.kvSet("continue_after_result", result);
 		};
+		if (c.due) {
+			// Due, but not yet resumed: a newer look that contradicts the end
+			// (another song, or anything playing) is the listener's and wins.
+			// Only the same song still stopped at its end, or no answer at all,
+			// leaves the resume standing (1.4.1 review R132B-DUE).
+			const stillAtEnd =
+				obs?.trackId === c.trackId &&
+				!obs.isPlaying &&
+				obs.durationMs > 0 &&
+				obs.progressMs >= obs.durationMs;
+			if (!obs || stillAtEnd) return;
+			settle({
+				ok: false,
+				at: this.now(),
+				message: obs.isPlaying
+					? `${obs.trackId === c.trackId ? "Der Song läuft wieder" : "Jetzt läuft ein anderer Song"}; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.`
+					: "Die Wiedergabe steht; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+			});
+			return;
+		}
 		if (!st || this.savedSession(c.stationId)?.sessionId !== c.sessionId) {
 			settle({ ok: false, at: this.now(), message: "Die TrueShuffle-Stelle hat sich geändert." });
 			return;
@@ -5278,16 +5312,38 @@ export class HubCore {
 		// waiting with its old offset would otherwise append from there onto a
 		// playlist that already holds more (PR39 re-review R132-LIKES-RETRY).
 		// A replacing first write makes it exactly the Likes whatever it holds.
-		this.kvDel("likes_sync_progress");
+		// Exception: the last write was refused outright (a 429, an auth or quota
+		// refusal), so what Spotify confirmed up to its offset is known and
+		// stays; the retry goes on from there instead of shrinking the playlist
+		// back to its first hundred (1.4.1 review R132B-LIKES-UNKNOWN-RETRY).
+		const progress = this.kvGet<LikesSyncProgress>("likes_sync_progress");
+		const refusedAt =
+			progress && !progress.sent && progress.rev === (this.likesList().rev ?? 0)
+				? progress.offset
+				: null;
+		if (refusedAt === null) this.kvDel("likes_sync_progress");
 		this.kvSet("likes_sync", { ...this.likesSync(), pending: true });
 		// Never sooner than a wait Spotify asked for (a 429): the retry waits too.
 		// Kept until it has passed: pressing again never shortens it (PR39 re-review F2).
 		const waitUntil = this.kvGet<number | null>("likes_sync_wait_until") ?? 0;
 		if (waitUntil <= this.now()) this.kvDel("likes_sync_wait_until");
 		const delay = Math.max(0, waitUntil - this.now());
+		// An unknown wait (a 429 without Retry-After) parked the job for good:
+		// this press is the one explicit attempt the background never makes.
+		const paused = this.kvGet<Record<string, string>>("spotify_unknown_jobs") ?? {};
+		const unknown = paused["likes-sync"] !== undefined;
+		if (unknown) {
+			delete paused["likes-sync"];
+			this.kvSet("spotify_unknown_jobs", paused);
+			this.kvSet("likes_sync_explicit", this.now());
+		}
 		this.enqueue("likes-sync", "likes-sync", {}, 2, delay);
 		this.db.run(
-			`UPDATE jobs SET state = '{}', attempts = 0, run_after = MAX(run_after, ?) WHERE key = 'likes-sync'`,
+			// A known wait is in `delay`; an unknown one must not keep its parked run_after.
+			`UPDATE jobs SET state = ?, attempts = 0, run_after = ? WHERE key = 'likes-sync'`,
+			JSON.stringify(
+				refusedAt === null ? {} : { rev: this.likesList().rev ?? 0, offset: refusedAt },
+			),
 			this.now() + delay,
 		);
 		await this.scheduleSoon(0);
@@ -8865,16 +8921,24 @@ export class HubCore {
 				code: "auth",
 				message: "Spotify-Anmeldung abgelaufen — bitte neu verbinden.",
 			});
-		const backoff = this.kvGet<{ until: number; kind: string }>("backoff");
-		if (backoff && backoff.until > this.now()) {
+		// A wait Spotify confirmed (a 429) on what Jetzt needs: said there, at the
+		// keys, with its time or plainly as unknown. Since the per-operation policy
+		// (v2) the old global "backoff" is never written, so this reads the holds
+		// themselves; jobs and Likes keep their own notices (1.4.2).
+		const held = PLAYER_HOLD_OPERATIONS.map((op) => this.operationStates()[op]?.cooldown).filter(
+			(c): c is SpotifyCooldown => !!c && (c.until === null || c.until > this.now()),
+		);
+		if (held.length > 0) {
+			const quota = held.some((c) => c.kind === "quota");
+			const unknown = held.some((c) => c.until === null);
+			const until = Math.max(...held.map((c) => c.until ?? 0));
 			warnings.push({
-				code: backoff.kind,
-				message:
-					backoff.kind === "quota"
-						? this.providerCooldown()?.until === null
-							? "Spotify-Kontingent aufgebraucht — die Warteschlange bleibt gespeichert; der Freigabezeitpunkt ist unbekannt."
-							: "Spotify-Kontingent aufgebraucht — die Warteschlange bleibt gespeichert; weitere Anfragen warten bis zur gemeldeten Freigabe."
-						: "Spotify bremst gerade — die Warteschlange bleibt gespeichert; true-shuffle wartet auf die Freigabe.",
+				code: quota ? "quota" : "rate",
+				message: `${quota ? "Spotify-Kontingent für die Wiedergabe aufgebraucht" : "Spotify bremst die Wiedergabe gerade"} — deine Stelle bleibt gespeichert. ${
+					unknown
+						? "Wann Spotify wieder annimmt, hat es nicht gesagt; „Spotify-Freigabe prüfen“ fragt einmal nach."
+						: `Spotify nimmt ab ${new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }).format(until)} Uhr wieder an.`
+				}`,
 			});
 		}
 		if (this.inPrivateNow())
@@ -9817,6 +9881,33 @@ export class HubCore {
 			Math.min(200, Math.max(1, limit)),
 		);
 		return this.historyEntries(rows);
+	}
+
+	/**
+	 * Every stored play, bare (time, song id, context, station, guest flag), for
+	 * the listener's own local reconciliation with their Spotify download
+	 * (scripts/history-audit.ts, 1.4.2). Read on an explicit tap only, never
+	 * by a poll; changes nothing. No names, no meta: the file is for matching.
+	 */
+	historyExport(): {
+		schema: "ts-plays-export/1";
+		exportedAt: string;
+		rows: [number, string, string | null, number | null, number][];
+	} {
+		const rows = this.db.all<{
+			played_at: number;
+			track_id: string;
+			context_uri: string | null;
+			station_id: number | null;
+			ignored: number;
+		}>(
+			`SELECT played_at, track_id, context_uri, station_id, ignored FROM plays ORDER BY played_at, track_id`,
+		);
+		return {
+			schema: "ts-plays-export/1",
+			exportedAt: new Date(this.now()).toISOString(),
+			rows: rows.map((r) => [r.played_at, r.track_id, r.context_uri, r.station_id, r.ignored]),
+		};
 	}
 
 	/**

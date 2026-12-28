@@ -26,10 +26,12 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-12-04",
+	date: "2026-12-28",
 	changes: Object.freeze([
-		"Home Assistant kann deine zuletzt gespielte Kassette genau an ihrer Stelle fortsetzen, auf einem Spotify-Gerät deiner Wahl.",
-		"Lief dazwischen etwas anderes in Spotify, setzt Home Assistant trotzdem deine Kassette fort, nicht das andere.",
+		"„Nach diesem Song fortsetzen“ startet nichts mehr, wenn du inzwischen selbst etwas anderes angemacht hast.",
+		"„Erneut abgleichen“ bei den Likes macht nach einer Spotify-Sperre dort weiter, wo Spotify aufgehört hat, statt neu zu beginnen.",
+		"Ist deine Spotify-Anmeldung abgelaufen, steht auf Jetzt direkt „Neu mit Spotify verbinden“; alles Gespeicherte bleibt.",
+		"Bremst Spotify die Wiedergabe, sagt Jetzt das wieder an der Taste, mit Uhrzeit oder ehrlich „unbekannt“.",
 	]),
 	known:
 		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer.",

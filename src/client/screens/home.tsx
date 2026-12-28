@@ -944,6 +944,12 @@ export function Home({ state }: { state: AppState }) {
 								>
 									Spotify-Freigabe prüfen
 								</button>
+							) : w.code === "auth" ? (
+								// The same Spotify login again: tokens are replaced, the listener's
+								// data, Kassetten and saved place stay (same account, same hub).
+								<a class="key key--lit" href="/auth/login">
+									Neu mit Spotify verbinden
+								</a>
 							) : null}
 						</div>
 					))}

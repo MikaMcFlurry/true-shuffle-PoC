@@ -760,6 +760,22 @@ app.get("/api/history/search", (c) => {
 	return unwrap(c, c.var.hub.historySearch(c.var.epoch, Number.isFinite(since) ? since : 0));
 });
 
+// The listener's own plays as a download for the local reconciliation with
+// their Spotify streaming history (scripts/history-audit.ts). Own account only,
+// on a tap; nothing leaves the listener's device after that.
+app.get("/api/history/export", async (c) => {
+	const r = (await c.var.hub.historyExport(c.var.epoch)) as RpcResult<unknown>;
+	if (!r.ok)
+		return c.json(
+			{ error: { code: r.error.code, message: r.error.message } },
+			r.error.status as ContentfulStatusCode,
+		);
+	return c.json(r.value, 200, {
+		"cache-control": "no-store",
+		"content-disposition": 'attachment; filename="true-shuffle-plays.json"',
+	});
+});
+
 app.get("/api/history", (c) => {
 	const before = c.req.query("before");
 	return unwrap(

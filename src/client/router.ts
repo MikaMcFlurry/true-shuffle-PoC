@@ -93,7 +93,14 @@ export function onLink(e: MouseEvent): void {
 	const a = (e.target as HTMLElement).closest("a");
 	if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
 	const href = a.getAttribute("href");
-	if (!href?.startsWith("/") || href.startsWith("/auth/") || a.target) return;
+	if (
+		!href?.startsWith("/") ||
+		href.startsWith("/auth/") ||
+		href.startsWith("/api/") ||
+		a.hasAttribute("download") ||
+		a.target
+	)
+		return;
 	e.preventDefault();
 	navigate(href);
 }
