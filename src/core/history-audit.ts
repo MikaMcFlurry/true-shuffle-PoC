@@ -325,10 +325,20 @@ export function auditHistory(
 		const seen = new Array<number>(plays.length).fill(-1);
 		let stamp = 0;
 		const augment = (i: number, countedOnly: boolean): boolean => {
+			const usable = (k: number) =>
+				seen[k] !== stamp && !(countedOnly && plays[k]!.ms < o.thresholdMs);
+			// A free play first (no shifting needed), then a path through taken ones.
+			for (let k = lo[i]!; k < hi[i]!; k++)
+				if (matchP[k] === -1 && usable(k)) {
+					seen[k] = stamp;
+					matchP[k] = i;
+					matchR[i] = k;
+					return true;
+				}
 			for (let k = lo[i]!; k < hi[i]!; k++) {
-				if (seen[k] === stamp || (countedOnly && plays[k]!.ms < o.thresholdMs)) continue;
+				if (!usable(k)) continue;
 				seen[k] = stamp;
-				if (matchP[k] === -1 || augment(matchP[k]!, countedOnly)) {
+				if (augment(matchP[k]!, countedOnly)) {
 					matchP[k] = i;
 					matchR[i] = k;
 					return true;
