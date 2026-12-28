@@ -10132,9 +10132,10 @@ export class HubCore {
 	 * by a poll; changes nothing. No names, no meta: the file is for matching.
 	 */
 	historyExport(): {
-		schema: "ts-plays-export/1";
+		schema: "ts-plays-export/2";
 		exportedAt: string;
-		rows: [number, string, string | null, number | null, number][];
+		/** [played_at, track_id, context_uri, station_id, ignored, duration_ms | null] */
+		rows: [number, string, string | null, number | null, number, number | null][];
 	} {
 		const rows = this.db.all<{
 			played_at: number;
@@ -10142,13 +10143,33 @@ export class HubCore {
 			context_uri: string | null;
 			station_id: number | null;
 			ignored: number;
+			meta: string | null;
 		}>(
-			`SELECT played_at, track_id, context_uri, station_id, ignored FROM plays ORDER BY played_at, track_id`,
+			`SELECT played_at, track_id, context_uri, station_id, ignored, meta FROM plays ORDER BY played_at, track_id`,
 		);
+		// The length only (packed track slot 5): the local audit needs it to pair an
+		// own count, stamped from 30 s on, with Spotify's end stamp. Nothing else of
+		// the stored metadata leaves; a row without readable metadata says null.
+		const duration = (meta: string | null): number | null => {
+			if (!meta) return null;
+			try {
+				const v = (JSON.parse(meta) as unknown[])[5];
+				return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+			} catch {
+				return null;
+			}
+		};
 		return {
-			schema: "ts-plays-export/1",
+			schema: "ts-plays-export/2",
 			exportedAt: new Date(this.now()).toISOString(),
-			rows: rows.map((r) => [r.played_at, r.track_id, r.context_uri, r.station_id, r.ignored]),
+			rows: rows.map((r) => [
+				r.played_at,
+				r.track_id,
+				r.context_uri,
+				r.station_id,
+				r.ignored,
+				duration(r.meta),
+			]),
 		};
 	}
 

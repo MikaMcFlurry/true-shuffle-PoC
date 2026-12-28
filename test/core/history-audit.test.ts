@@ -210,3 +210,51 @@ describe("history audit (synthetic)", () => {
 		expect(local.cases.map((c) => c.family)).toEqual(["matched", "duplicate_of_one_spotify_play"]);
 	});
 });
+
+describe("history audit: stamp paths (own count at ≥ 30 s vs Spotify end stamp)", () => {
+	// Path 2 (own count in a private session) stamps the moment 30 s were heard,
+	// not the end: for a 5-min song Spotify's end lies ~4.5 min later.
+	const DUR = 5 * MIN;
+	it("an own-count row of a long song still pairs with its Spotify play when the length is known", () => {
+		const spotify = [sp(1, T0 + DUR - 30_000, DUR)];
+		const rows = [app(1, T0, { durationMs: DUR })];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.app.families.app_only).toBe(0);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+		expect(summary.app.stampVsSpotifyEnd.duringPlay).toBe(1);
+	});
+
+	it("listed row at the end + own-count row early in the same play = one duplicate, by path", () => {
+		const end = T0 + DUR - 30_000;
+		const spotify = [sp(1, end, DUR)];
+		const rows = [app(1, end, { durationMs: DUR }), app(1, T0, { durationMs: DUR })];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
+		expect(summary.app.stampVsSpotifyEnd.atEnd).toBe(1);
+		expect(summary.app.duplicateByStamp.duringPlay).toBe(1);
+	});
+
+	it("without a known length nothing changes (export v1): the early row stays app_only", () => {
+		const end = T0 + DUR - 30_000;
+		const { summary } = auditHistory([app(1, T0)], [sp(2, T0 - MIN, DUR), sp(1, end, DUR)]);
+		expect(summary.app.families.app_only).toBe(1);
+		expect(summary.app.stampVsSpotifyEnd.unknownDuration).toBe(0);
+	});
+
+	it("a real repeat (two Spotify plays) is two matches, not a duplicate", () => {
+		const e1 = T0 + DUR - 30_000;
+		const e2 = e1 + DUR;
+		const spotify = [sp(1, e1, DUR), sp(1, e2, DUR)];
+		const rows = [app(1, T0, { durationMs: DUR }), app(1, e1 + 30_000, { durationMs: DUR })];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(2);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
+	});
+
+	it("a play Spotify has but true-shuffle does not is counted as missing", () => {
+		const { summary } = auditHistory([], [sp(1, T0, DUR)]);
+		expect(summary.spotify.withoutAppRow).toBe(1);
+	});
+});

@@ -23,6 +23,14 @@ export interface AppPlay {
 	station: number | null;
 	/** 1 = counted as a guest's play (not the listener's). */
 	ignored: 0 | 1;
+	/**
+	 * The song's length (export v2). Rows true-shuffle counted itself in a
+	 * private session are stamped when 30 s had been heard (or at a later look),
+	 * not at the end: Spotify's end stamp then lies up to the length later. With
+	 * the length known, such a row may pair that far ahead; without it the window
+	 * stays symmetric (export v1 behaviour).
+	 */
+	durationMs?: number | null;
 }
 
 /** One entry of Spotify's extended streaming history; only these fields are ever read. */
@@ -62,8 +70,19 @@ export type Family =
 	/** an app row outside the time range the Spotify files cover. */
 	| "outside_spotify_coverage";
 
+/** Where an app stamp sits relative to the Spotify end stamp it pairs with. */
+export type StampBucket =
+	/** within ±10 s of Spotify's end: a listed row (path 1) or an own count at the very end. */
+	| "atEnd"
+	/** 10 s or more before the end, within the song's length: only an own count (path 2) stamps there. */
+	| "duringPlay"
+	/** more than 10 s after the end. */
+	| "afterEnd"
+	/** more than 10 s before the end, with the length unknown (export v1). */
+	| "unknownDuration";
+
 export interface AuditSummary {
-	schema: "ts-history-audit/1";
+	schema: "ts-history-audit/2";
 	options: Required<AuditOptions>;
 	app: {
 		rows: number;
@@ -79,6 +98,12 @@ export interface AuditSummary {
 		/** Duplicate rows by whether a context (deck/playlist) was recorded. */
 		duplicateWithContext: number;
 		duplicateWithoutContext: number;
+		/** Paired rows (matched or skip) by where their stamp sits relative to Spotify's end. */
+		stampVsSpotifyEnd: Record<StampBucket, number>;
+		/** Duplicate rows by where their stamp sits relative to the Spotify end stamp they double. */
+		duplicateByStamp: Record<StampBucket, number>;
+		/** Rows carrying a song length (export v2); without it own-count rows of long songs look app_only. */
+		rowsWithDuration: number;
 	};
 	spotify: {
 		entries: number;
@@ -268,6 +293,43 @@ export function auditHistory(
 		outside_spotify_coverage: 0,
 	};
 	const duplicateGaps = { lt10s: 0, lt1m: 0, le3m: 0 };
+	const emptyStamps = (): Record<StampBucket, number> => ({
+		atEnd: 0,
+		duringPlay: 0,
+		afterEnd: 0,
+		unknownDuration: 0,
+	});
+	const stampVsSpotifyEnd = emptyStamps();
+	const duplicateByStamp = emptyStamps();
+	const AT_END_MS = 10_000;
+	const length = (r: AppPlay) =>
+		typeof r.durationMs === "number" && Number.isFinite(r.durationMs) && r.durationMs > 0
+			? r.durationMs
+			: null;
+	// How far ahead of an app stamp Spotify's end may lie beyond the window:
+	// an own count is stamped from 30 s on, so at most the rest of the song.
+	const forward = (r: AppPlay) => {
+		const d = length(r);
+		return d === null ? 0 : Math.max(0, d - o.thresholdMs);
+	};
+	// Closeness of a stamp to a Spotify end: to the end itself, or (length
+	// known) to anywhere in the stretch an own count could have stamped.
+	const distance = (r: AppPlay, end: number) => {
+		const gap = end - r.at; // > 0: the stamp is before the end
+		// Equal stretches: the stamp nearer the end itself wins (a listed row
+		// over an own count of the same play); the fraction stays below 1 ms.
+		const tie = Math.min(Math.abs(gap), 3_600_000) / 4_000_000;
+		if (gap < 0) return -gap + tie;
+		return Math.max(0, gap - forward(r)) + tie;
+	};
+	const stampBucket = (r: AppPlay, end: number): StampBucket => {
+		const gap = end - r.at;
+		if (Math.abs(gap) <= AT_END_MS) return "atEnd";
+		if (gap < 0) return "afterEnd";
+		const d = length(r);
+		if (d === null) return "unknownDuration";
+		return "duringPlay";
+	};
 	let dupCtx = 0;
 	let dupNoCtx = 0;
 	const claimed = new Set<Sp>();
@@ -291,7 +353,7 @@ export function auditHistory(
 		if (
 			spFirst === null ||
 			spLast === null ||
-			r.at < spFirst - o.matchWindowMs ||
+			r.at + o.matchWindowMs + forward(r) < spFirst ||
 			r.at > spLast + o.matchWindowMs
 		) {
 			note("outside_spotify_coverage", r, null);
@@ -304,21 +366,29 @@ export function auditHistory(
 	for (const [track, list] of [...rowsByTrack.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
 		const plays = spByTrack.get(track) ?? [];
 		const W = o.matchWindowMs;
-		const inWindow = (r: AppPlay, p: Sp) => Math.abs(r.at - p.end) <= W;
+		const ahead = (r: AppPlay) => W + forward(r);
+		const inWindow = (r: AppPlay, p: Sp) => p.end >= r.at - W && p.end <= r.at + ahead(r);
+		const dist = (r: AppPlay, p: Sp) => distance(r, p.end);
 		// Each row may pair with any play of the song within the window. The
 		// pairing is a maximum matching (augmenting paths), first over counted
 		// plays only (≥ 30 s), then over all: as many counted pairs as possible,
 		// and then as many pairs as possible (matched plays stay matched).
 		const lo: number[] = [];
 		const hi: number[] = [];
-		let a0 = 0;
-		let b0 = 0;
+		// First play ending at or after t (plays are sorted by end).
+		const firstAt = (t: number) => {
+			let a = 0;
+			let b = plays.length;
+			while (a < b) {
+				const m = (a + b) >> 1;
+				if (plays[m]!.end < t) a = m + 1;
+				else b = m;
+			}
+			return a;
+		};
 		for (const r of list) {
-			while (a0 < plays.length && plays[a0]!.end < r.at - W) a0++;
-			if (b0 < a0) b0 = a0;
-			while (b0 < plays.length && plays[b0]!.end <= r.at + W) b0++;
-			lo.push(a0);
-			hi.push(b0);
+			lo.push(firstAt(r.at - W));
+			hi.push(Math.max(firstAt(r.at - W), firstAt(r.at + ahead(r) + 1)));
 		}
 		const matchP = new Array<number>(plays.length).fill(-1);
 		const matchR = new Array<number>(list.length).fill(-1);
@@ -380,8 +450,8 @@ export function auditHistory(
 			for (let k = lo[i]!; k < hi[i]!; k++) {
 				const p = plays[k]!;
 				const other = owner.get(p);
-				if (!other || Math.abs(other.at - p.end) <= Math.abs(r.at - p.end)) continue;
-				if (!best || Math.abs(r.at - p.end) < Math.abs(r.at - best.end)) best = p;
+				if (!other || dist(other, p) <= dist(r, p)) continue;
+				if (!best || dist(r, p) < dist(r, best)) best = p;
 			}
 			if (best) {
 				const other = owner.get(best)!;
@@ -396,9 +466,9 @@ export function auditHistory(
 			let near: Sp | null = null;
 			if (!take)
 				for (const p of plays)
-					if (inWindow(r, p) && (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end)))
-						near = p;
+					if (inWindow(r, p) && (!near || dist(r, p) < dist(r, near))) near = p;
 			if (take) {
+				bump(stampVsSpotifyEnd, stampBucket(r, take.end));
 				note(take.ms < o.thresholdMs ? "app_counts_spotify_skip" : "matched", r, take);
 				continue;
 			}
@@ -411,6 +481,7 @@ export function auditHistory(
 				continue;
 			}
 			note("duplicate_of_one_spotify_play", r, near);
+			bump(duplicateByStamp, stampBucket(r, near.end));
 			const gap = Math.abs(r.at - near.end);
 			if (gap < 10_000) duplicateGaps.lt10s++;
 			else if (gap < 60_000) duplicateGaps.lt1m++;
@@ -425,7 +496,7 @@ export function auditHistory(
 
 	return {
 		summary: {
-			schema: "ts-history-audit/1",
+			schema: "ts-history-audit/2",
 			options: o,
 			app: {
 				rows: rows.length,
@@ -437,6 +508,9 @@ export function auditHistory(
 				duplicateGaps,
 				duplicateWithContext: dupCtx,
 				duplicateWithoutContext: dupNoCtx,
+				stampVsSpotifyEnd,
+				duplicateByStamp,
+				rowsWithDuration: rows.filter((r) => length(r) !== null).length,
 			},
 			spotify: {
 				entries: seenSpotify.size,

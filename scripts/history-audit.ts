@@ -33,18 +33,27 @@ if (!appFile || spotifyPaths.length === 0) {
 
 const app = JSON.parse(readFileSync(appFile, "utf8")) as {
 	schema?: string;
-	rows?: [number, string, string | null, number | null, number][];
+	rows?: [number, string, string | null, number | null, number, (number | null)?][];
 };
-if (app.schema !== "ts-plays-export/1" || !Array.isArray(app.rows)) {
-	console.error("Die true-shuffle-Datei ist kein Export „ts-plays-export/1“.");
+// v1 (1.4.2) has no song length: own counts of long songs then look app_only.
+if (
+	(app.schema !== "ts-plays-export/1" && app.schema !== "ts-plays-export/2") ||
+	!Array.isArray(app.rows)
+) {
+	console.error("Die true-shuffle-Datei ist kein Export „ts-plays-export/1“ oder „/2“.");
 	process.exit(2);
 }
-const appRows: AppPlay[] = app.rows.map(([at, trackId, context, station, ignored]) => ({
+if (app.schema === "ts-plays-export/1")
+	console.error(
+		"Hinweis: Export v1 ohne Songlänge. Eigene Zählungen langer Songs erscheinen als „app_only“; ein neuer Export (ab 1.4.3) ordnet sie zu.",
+	);
+const appRows: AppPlay[] = app.rows.map(([at, trackId, context, station, ignored, durationMs]) => ({
 	at,
 	trackId,
 	context,
 	station,
 	ignored: ignored === 1 ? 1 : 0,
+	durationMs: typeof durationMs === "number" ? durationMs : null,
 }));
 
 const files: string[] = [];
