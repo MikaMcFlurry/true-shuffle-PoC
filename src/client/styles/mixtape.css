@@ -589,6 +589,22 @@ dialog.sheet {
 	background: var(--sunk);
 }
 
+.spotify-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-self: start;
+	min-height: 44px;
+	min-width: 44px;
+	font-size: 0.875rem;
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+.spotify-link svg {
+	flex: none;
+}
+
 /* ========================================================= THE J-CARD */
 
 .jcard {

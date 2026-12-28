@@ -18,6 +18,7 @@ import type {
 	StationKind,
 	StationSource,
 } from "../shared/api";
+import { switches } from "../shared/compliance";
 import {
 	type NativeCommand,
 	NativeController,
@@ -808,6 +809,7 @@ export class UserHub extends DurableObject<Env> {
 	override async alarm(): Promise<void> {
 		await this.exclusive(async () => {
 			await this.hub().alarm();
+			if (!switches(this.env.COMPLIANCE).home_assistant) return;
 			const transport = await this.ctx.storage.get<{ uid: string; cancelled?: boolean }>(
 				"native_transport",
 			);

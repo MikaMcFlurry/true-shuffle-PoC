@@ -46,11 +46,12 @@ import {
 import { DAY_MS, emptyMemory } from "../../core/types";
 import type { AppState, DeviceView, HistoryEntry } from "../../shared/api";
 import { api, type NativeDevice } from "../api";
+import { FeatureGate, RuleList } from "../components/compliance";
 import { buildLine, loadedLine, ReleaseNotes } from "../components/release-notes";
 import { factsOf, SongTags } from "../components/song-tags";
 import { SpotifyStatus } from "../components/spotify-availability";
 import { SpotifyFallback } from "../components/spotify-fallback";
-import { Cover, PageBar, Section } from "../components/ui";
+import { Cover, PageBar, Section, SpotifyLink } from "../components/ui";
 import { clock, DECK_PREFIX, day, num, SEP } from "../format";
 import { historyPreview, usePreview } from "../history-preview";
 import {
@@ -326,6 +327,7 @@ export function MenuScreen({ state }: { state: AppState }) {
 				</ul>
 			</Section>
 
+			<RuleList />
 			<Section title="Von außen steuern" id="mehr-remote">
 				<ul class="list">
 					<LinkRow href="/fernbedienung" icon={Watch} title="Fernbedienung">
@@ -435,7 +437,7 @@ export function HistoryScreen() {
 	useHistoryRatings();
 	usePreview(historyPreview);
 	// Leaving the Verlauf stops a listening sample; it never plays on elsewhere.
-	useEffect(() => () => historyPreview.reset(), []);
+	useEffect(() => () => historyPreview.reset(), [ready?.compliance?.deezer_preview]);
 	// The song playing now, as the app last saw it, and whether a Home Assistant
 	// player plays it (never skipped from here: see docs/HISTORY_RATINGS.md).
 	const playing = ready?.nowPlaying?.isPlaying
@@ -563,6 +565,7 @@ export function HistoryScreen() {
 			<p class="sr-only hist-preview__said" aria-live="polite">
 				{historyPreview.said}
 			</p>
+			<FeatureGate feature="deezer_preview" />
 			<search class="hist-search">
 				<label class="sr-only" for="hist-search">
 					Im Verlauf suchen
@@ -744,6 +747,7 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 						class="tags--row"
 					/>
 				)}
+				<SpotifyLink id={t.id} />
 			</span>
 			<span class="hist-row__marks">
 				{t.ignored ? (
@@ -846,7 +850,16 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 					</p>
 				) : null}
 			</fieldset>
-			<PreviewKey t={t} />
+			<FeatureGate
+				feature="deezer_preview"
+				fallback={
+					<div class="hist-preview">
+						<SpotifyFallback t={t} />
+					</div>
+				}
+			>
+				<PreviewKey t={t} />
+			</FeatureGate>
 		</li>
 	);
 }
@@ -1016,6 +1029,7 @@ function GuestDevices({ state, visible }: { state: AppState; visible: DeviceView
 }
 
 export function DevicesScreen({ state }: { state: AppState }) {
+	const ha = state.compliance?.home_assistant !== false;
 	const [devices, setDevices] = useState<DeviceView[] | null>(null);
 	const [err, setErr] = useState<string | null>(null);
 	const [native, setNative] = useState<{ configured: boolean; devices: NativeDevice[] } | null>(
@@ -1041,10 +1055,11 @@ export function DevicesScreen({ state }: { state: AppState }) {
 				.devices()
 				.then((list) => n === request.current && setDevices(list))
 				.catch((e: Error) => n === request.current && setErr(e.message)),
-			api
-				.nativeDevices()
-				.then((r) => n === request.current && setNative(r))
-				.catch((e: Error) => n === request.current && setNativeErr(e.message)),
+			ha &&
+				api
+					.nativeDevices()
+					.then((r) => n === request.current && setNative(r))
+					.catch((e: Error) => n === request.current && setNativeErr(e.message)),
 		]).finally(() => n === request.current && setLoading(false));
 	};
 	useEffect(() => {
@@ -1052,7 +1067,7 @@ export function DevicesScreen({ state }: { state: AppState }) {
 		return () => {
 			request.current++;
 		};
-	}, []);
+	}, [ha]);
 	const choose = (id: string | null, name?: string) => {
 		setChosen(id);
 		try {
@@ -1064,7 +1079,7 @@ export function DevicesScreen({ state }: { state: AppState }) {
 			/* private mode: kept for this page only */
 		}
 	};
-	const nativeList = native?.devices ?? [];
+	const nativeList = ha ? (native?.devices ?? []) : [];
 	const known =
 		!chosen ||
 		devices === null ||
@@ -1152,48 +1167,50 @@ export function DevicesScreen({ state }: { state: AppState }) {
 			<GuestDevices state={state} visible={devices ?? []} />
 
 			<Section title="Home Assistant" id="dev-home">
-				<p class="section__lead">
-					Lautsprecher, die Home Assistant oder Music Assistant steuert, auch wenn Spotify sie nicht
-					kennt. true-shuffle schickt ihnen deine Songs direkt. Music-Assistant-Lautsprecher mit
-					Spotify Connect stehen oben bei den Spotify-Geräten.
-				</p>
-				{nativeErr ? (
-					<p class="notice notice--error">Home Assistant nicht erreichbar: {nativeErr}</p>
-				) : native && !native.configured ? (
-					<p class="empty-state">
-						Für dein Konto ist keine Verbindung zu Home Assistant eingerichtet. Das richtet der
-						Betreiber von true-shuffle auf dem Server ein.
+				<FeatureGate feature="home_assistant">
+					<p class="section__lead">
+						Lautsprecher, die Home Assistant oder Music Assistant steuert, auch wenn Spotify sie
+						nicht kennt. true-shuffle schickt ihnen deine Songs direkt. Music-Assistant-Lautsprecher
+						mit Spotify Connect stehen oben bei den Spotify-Geräten.
 					</p>
-				) : native && nativeList.length === 0 ? (
-					<p class="empty-state">Home Assistant meldet gerade keinen Lautsprecher.</p>
-				) : null}
-				{nativeList.length ? (
-					<ul class="list">
-						{nativeList.map((d) => (
-							<li key={d.id}>
-								<label class="row mehr-choice">
-									<input
-										type="radio"
-										name="dev"
-										checked={chosen === `native:${d.id}`}
-										onChange={() => choose(`native:${d.id}`, d.name)}
-									/>
-									<span class="row__main">
-										<span class="row__title">{d.name}</span>
-										<span class="row__sub">
-											{d.queue
-												? "Spielt deine Warteschlange der Reihe nach."
-												: "Spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
-											{d.seek
-												? "Setzt an der gespeicherten Stelle ein."
-												: "Beginnt den Song von vorn."}
+					{nativeErr ? (
+						<p class="notice notice--error">Home Assistant nicht erreichbar: {nativeErr}</p>
+					) : native && !native.configured ? (
+						<p class="empty-state">
+							Für dein Konto ist keine Verbindung zu Home Assistant eingerichtet. Das richtet der
+							Betreiber von true-shuffle auf dem Server ein.
+						</p>
+					) : native && nativeList.length === 0 ? (
+						<p class="empty-state">Home Assistant meldet gerade keinen Lautsprecher.</p>
+					) : null}
+					{nativeList.length ? (
+						<ul class="list">
+							{nativeList.map((d) => (
+								<li key={d.id}>
+									<label class="row mehr-choice">
+										<input
+											type="radio"
+											name="dev"
+											checked={chosen === `native:${d.id}`}
+											onChange={() => choose(`native:${d.id}`, d.name)}
+										/>
+										<span class="row__main">
+											<span class="row__title">{d.name}</span>
+											<span class="row__sub">
+												{d.queue
+													? "Spielt deine Warteschlange der Reihe nach."
+													: "Spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
+												{d.seek
+													? "Setzt an der gespeicherten Stelle ein."
+													: "Beginnt den Song von vorn."}
+											</span>
 										</span>
-									</span>
-								</label>
-							</li>
-						))}
-					</ul>
-				) : null}
+									</label>
+								</li>
+							))}
+						</ul>
+					) : null}
+				</FeatureGate>
 			</Section>
 
 			<button type="button" class="key key--wide" disabled={loading} onClick={load}>
@@ -1287,9 +1304,16 @@ export function AboutScreen() {
 
 			<Section title="Woher Neues kommt" id="info-sources">
 				<p>
-					Weitere Songs deiner Künstler und ihre Neuerscheinungen, ähnliche Künstler (Last.fm,
-					Deezer), die Genre-Suche von Spotify und KI-Vorschläge. Jeder Vorschlag wird bei Spotify
-					geprüft, bevor er auf eine Kassette darf.
+					Weitere Songs deiner Künstler, ihre Neuerscheinungen und die Genre-Suche von Spotify.
+					<FeatureGate feature="external_discovery" fallback={null}>
+						{" "}
+						Last.fm und Deezer helfen, ähnliche Künstler zu finden.
+					</FeatureGate>
+					<FeatureGate feature="ai" fallback={null}>
+						{" "}
+						Auch eine KI kann Songs vorschlagen.
+					</FeatureGate>{" "}
+					Jeder Vorschlag wird bei Spotify geprüft, bevor er auf eine Kassette darf.
 				</p>
 			</Section>
 
@@ -1481,6 +1505,7 @@ function ProfileSaved({
 }
 
 export function ImportScreen({ state }: { state: AppState }) {
+	const profileEnabled = state.compliance?.profile_import_plays !== false;
 	const [phase, setPhase] = useState<"idle" | "reading" | "ready" | "upload" | "done">("idle");
 	const [effects, setEffects] = useState<Effects | null>(null);
 	const [rows, setRows] = useState<HistoryRow[]>([]);
@@ -1554,7 +1579,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 
 	// The song list, then the plays, block by block; the server switches over only at the end.
 	const saveProfile = async (importId = importIdRef.current) => {
-		if (!listens || !importId) return;
+		if (!profileEnabled || !listens || !importId) return;
 		const pages = (xs: unknown[]) =>
 			Array.from({ length: Math.ceil(xs.length / LISTEN_PAGE) }, (_, i) =>
 				xs.slice(i * LISTEN_PAGE, (i + 1) * LISTEN_PAGE),
@@ -1627,6 +1652,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 				backTo="/mehr"
 			/>
 
+			<FeatureGate feature="profile_import_plays" />
 			{hist.importedTracks > 0 && phase !== "done" ? (
 				<p class="notice">
 					Gespeichert sind {songs(hist.importedTracks)} aus deinem Spotify-Verlauf
@@ -1649,7 +1675,11 @@ export function ImportScreen({ state }: { state: AppState }) {
 						Kassetten ohne gespeicherte Warteschlange planen ab sofort damit. Eine gespeicherte
 						Warteschlange behält ihre Reihenfolge, bis du sie neu mischst.
 					</p>
-					<ProfileSaved listens={listens} state={profileState} retry={() => void saveProfile()} />
+					<ProfileSaved
+						listens={profileEnabled ? listens : null}
+						state={profileState}
+						retry={() => void saveProfile()}
+					/>
 					<a class="key key--wide" href="/">
 						Zu Jetzt
 					</a>
@@ -1701,7 +1731,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 						{effects && (phase === "ready" || phase === "upload") ? (
 							<>
 								<EffectList e={effects} done={false} />
-								{listens ? (
+								{profileEnabled && listens ? (
 									<p class="hint">
 										Hörprofil: {num(listens.plays)} Mal gehört, {date(listens.from)} bis{" "}
 										{date(listens.to)}

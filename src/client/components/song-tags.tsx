@@ -16,6 +16,7 @@ export function SongTags(props: {
 	known?: boolean;
 	/** In the Verlauf: no "not yet heard" or "not here" for a song just heard. */
 	history?: boolean;
+	neutral?: boolean;
 	class?: string;
 }) {
 	const tags = songTags(
@@ -31,7 +32,7 @@ export function SongTags(props: {
 		<ul class={`tags${props.class ? ` ${props.class}` : ""}`} aria-label="Über diesen Song">
 			{tags.map((t) => (
 				<li key={t.text} class={`tag tag--${t.tone}`}>
-					{t.text}
+					{props.neutral && t.tone === "fav" ? "Öfter" : t.text}
 				</li>
 			))}
 		</ul>

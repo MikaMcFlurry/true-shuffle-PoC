@@ -240,3 +240,122 @@ test.describe("mixtape by keyboard", () => {
 		await fake("pause");
 	});
 });
+
+test.describe("Regel-Schalter und Spotify", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+	test("Hinweise, neutrale Taste und Quellen auf 390 px", async ({ page }) => {
+		await pausedAt137(page);
+		const state = await (await page.request.get("/api/state")).json();
+		const assertNoOverflow = async () =>
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+		const link = async (type: string, id: string) => {
+			const a = page.getByRole("link", { name: "Auf Spotify öffnen", exact: true }).first();
+			await expect(a).toHaveAttribute("href", `https://open.spotify.com/${type}/${id}`);
+			const box = await a.boundingBox();
+			expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+			const contrast = await a.evaluate((element) => {
+				const light = (rgb: string) => {
+					const [r, g, b] = rgb
+						.match(/\d+/g)!
+						.map(Number)
+						.map((c) => c / 255)
+						.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+					return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+				};
+				let bg = element;
+				while (bg.parentElement && getComputedStyle(bg).backgroundColor === "rgba(0, 0, 0, 0)")
+					bg = bg.parentElement;
+				const x = light(getComputedStyle(element).color);
+				const y = light(getComputedStyle(bg).backgroundColor);
+				return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+			});
+			expect(contrast).toBeGreaterThanOrEqual(4.5);
+			await assertNoOverflow();
+		};
+		await expect(page.getByRole("button", { name: "Daumen hoch: Favorit" })).toBeVisible();
+		await link(
+			"track",
+			state.session.queue.find((q: { entryId: string }) => q.entryId === state.session.entryId)
+				.track.id,
+		);
+		await page.goto("/mehr");
+		await expect(page.getByRole("heading", { name: "Regel-Schalter" })).toBeVisible();
+		await expect(page.locator("section[aria-labelledby=mehr-rules] li")).toHaveCount(7);
+		await assertNoOverflow();
+		const blocked: string[] = [];
+		page.on("request", (r) => {
+			const path = new URL(r.url()).pathname;
+			if (/^\/api\/(profile|remote|native|history\/(preview|listens))\b/.test(path))
+				blocked.push(path);
+		});
+		await page.route("**/api/state*", async (route) => {
+			const response = await route.fetch();
+			const json = await response.json();
+			await route.fulfill({
+				response,
+				json: {
+					...json,
+					compliance: {
+						...json.compliance,
+						ai: false,
+						remote: false,
+						home_assistant: false,
+						profile_import_plays: false,
+						external_discovery: false,
+						deezer_preview: false,
+						favorite_neutral: true,
+					},
+				},
+			});
+		});
+		await page.goto("/");
+		const neutral = page.getByRole("button", { name: "Öfter auf dieser Kassette" });
+		await expect(neutral).toBeVisible();
+		await expect(neutral.locator(".lucide-heart")).toHaveCount(0);
+		await expect(neutral).toHaveText("Öfter");
+		await page.screenshot({ path: "e2e/.artifacts/switches-now.png" });
+		await assertNoOverflow();
+		for (const [path, name] of [
+			["fernbedienung", "Fernbedienung"],
+			["profil", "Hörprofil"],
+			["import", "Hörprofil"],
+			["geraete", "Home Assistant"],
+		] as const) {
+			await page.goto(`/${path}`);
+			await expect(
+				page.getByText(new RegExp(`${name}.*Daten bleiben.*wieder einschalten`)),
+			).toBeVisible();
+			await assertNoOverflow();
+		}
+		await page.goto(`/sender/${state.session.stationId}`);
+		await link(
+			"playlist",
+			state.stations.find((s: { id: number }) => s.id === state.session.stationId).playlistId,
+		);
+		await expect(page.getByText(/Last.fm.*Daten bleiben/)).toBeVisible();
+		await expect(page.getByText(/KI.*Daten bleiben/)).toBeVisible();
+		const id = "a".repeat(22);
+		await page.route("**/api/history?*", (route) =>
+			route.fulfill({
+				json: [
+					{
+						...state.session.queue[0].track,
+						id,
+						playedAt: Date.now(),
+						ignored: false,
+						stationName: null,
+					},
+				],
+			}),
+		);
+		await page.goto("/verlauf");
+		await link("track", id);
+		await expect(page.getByText(/Hörproben.*Daten bleiben/)).toBeVisible();
+		await expect(page.getByRole("button", { name: /Hörprobe/ })).toHaveCount(0);
+		expect(blocked).toEqual([]);
+		await page.screenshot({ path: "e2e/.artifacts/switches-history.png" });
+		await page.unroute("**/api/state*");
+		await page.goto("/");
+		await expect(page.getByRole("button", { name: "Daumen hoch: Favorit" })).toBeVisible();
+	});
+});

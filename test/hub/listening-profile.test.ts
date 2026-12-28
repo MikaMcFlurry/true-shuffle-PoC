@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LISTEN_FLAG, LISTEN_PAGE, type ListenRow, type ListenTrack } from "../../src/core/listens";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "../../src/core/types";
+import { DEFAULT_SWITCHES } from "../../src/shared/compliance";
 import { requestGenres } from "../../src/worker/hub/genres";
 import { onboarded } from "./harness";
 
@@ -679,4 +680,63 @@ describe("size", () => {
 			}),
 		).toThrow();
 	}, 180_000);
+});
+
+it("a suspended profile preserves completed and unfinished listen pages across a restart", async () => {
+	const h = await onboarded({ tracks: 20 });
+	const before = build([{ at: h.clock.t - DAY_MS, song: "Before", artist: "A", ms: 180000 }]);
+	const after = build([{ at: h.clock.t - DAY_MS, song: "After", artist: "B", ms: 180000 }]);
+	upload(h, before);
+	const { upload: id } = h.hub.importListens({
+		part: 0,
+		parts: 2,
+		tracks: 1,
+		kind: "tracks",
+		data: after.tracks,
+	});
+	const finish = () =>
+		h.hub.importListens({
+			upload: id,
+			part: 1,
+			parts: 2,
+			tracks: 1,
+			kind: "rows",
+			data: after.rows,
+		});
+	const pages = () => h.sql.all("SELECT * FROM listen_pages ORDER BY gen,kind,page");
+	const original = pages();
+	h.env.compliance = { ...DEFAULT_SWITCHES, profile_import_plays: false };
+	h.restart();
+	expect(() => h.hub.listeningProfile("UTC")).toThrow(/ausgeschaltet/);
+	expect(() => upload(h, after)).toThrow(/ausgeschaltet/);
+	expect(finish).toThrow(/ausgeschaltet/);
+	expect(pages()).toEqual(original);
+	h.env.compliance = DEFAULT_SWITCHES;
+	h.restart();
+	expect(h.hub.listeningProfile("UTC").topSongs[0]?.name).toBe("Before");
+	finish();
+	expect(h.hub.listeningProfile("UTC").topSongs[0]?.name).toBe("After");
+});
+
+it("AI off consumes neither a genre attempt nor a provider call", async () => {
+	let calls = 0;
+	const h = await onboarded({
+		tracks: 20,
+		ai: {
+			async run() {
+				calls++;
+				return { response: "{}" };
+			},
+		},
+	});
+	upload(h, build([{ at: h.clock.t - DAY_MS, song: "Title", artist: "A", ms: 180000 }]));
+	h.env.compliance = { ...DEFAULT_SWITCHES, ai: false };
+	expect(() => h.hub.prepareGenres()).toThrow(/ausgeschaltet/);
+	await h.hub.runGenreEstimate([{ name: "A", share: 100 }]);
+	expect(calls).toBe(0);
+	h.env.compliance = DEFAULT_SWITCHES;
+	const prepared = h.hub.prepareGenres();
+	expect(prepared.request).not.toBeNull();
+	await h.hub.runGenreEstimate(prepared.request!.artists);
+	expect(calls).toBe(1);
 });

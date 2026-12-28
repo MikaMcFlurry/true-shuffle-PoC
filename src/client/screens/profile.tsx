@@ -9,6 +9,7 @@ import { type ComponentChildren, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ListeningProfile, ProfileItem } from "../../shared/api";
 import { api } from "../api";
+import { FeatureGate } from "../components/compliance";
 import { Cover, PageBar, Section } from "../components/ui";
 import { num } from "../format";
 
@@ -224,7 +225,9 @@ export function ProfileScreen() {
 					) : (
 						<Period p={p} choice={shown} />
 					)}
-					<Genres p={p} />
+					<FeatureGate feature="ai">
+						<Genres p={p} />
+					</FeatureGate>
 					<Learned p={p} />
 				</div>
 			) : null}

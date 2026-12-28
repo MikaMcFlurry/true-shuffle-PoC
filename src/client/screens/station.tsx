@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ExternalLink, Minus, Play, Plus } from "lucide-preact";
+import { ArrowLeft, ChevronDown, Minus, Play, Plus } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type MixShares, PRESETS, sharesForRules } from "../../core/mix";
@@ -12,10 +12,11 @@ import type {
 } from "../../shared/api";
 import { api } from "../api";
 import { Cassette, shellOf } from "../components/cassette";
+import { FeatureGate } from "../components/compliance";
 import { LikesStatus } from "../components/likes";
 import { RateHit, ThumbMark } from "../components/rate";
 import { factsOf, SongTags } from "../components/song-tags";
-import { Cover, MixFine, MixScale, PageBar, Section } from "../components/ui";
+import { Cover, MixFine, MixScale, PageBar, Section, SpotifyLink } from "../components/ui";
 import { ago, DECK_PREFIX, num, pct } from "../format";
 import { back, navigate } from "../router";
 import { store } from "../store";
@@ -528,17 +529,7 @@ export function Station({
 								Einlegen
 							</button>
 						)}
-						{d.playlistId ? (
-							<a
-								class="key"
-								href={`https://open.spotify.com/playlist/${d.playlistId}`}
-								target="_blank"
-								rel="noopener"
-							>
-								<ExternalLink size={18} aria-hidden="true" />
-								In Spotify öffnen
-							</a>
-						) : null}
+						{d.playlistId ? <SpotifyLink id={d.playlistId} type="playlist" /> : null}
 					</div>
 					{!summary.ready ? (
 						<p class="hint">
@@ -720,10 +711,15 @@ export function Station({
 			<Section title="Neue Entdeckungen" id="disc">
 				<p class="section__lead">
 					Songs, die nicht in deinen Playlists stehen: mehr von Künstlern, die du magst, ihre neuen
-					Veröffentlichungen, Vorschläge von Last.fm und Deezer
-					{state.aiSource === "off" ? "" : " und von einer KI"}. Jeder Vorschlag wird vorher bei
-					Spotify geprüft.
+					Veröffentlichungen
+					{state.compliance?.external_discovery === false
+						? ""
+						: ", Vorschläge von Last.fm und Deezer"}
+					{state.compliance?.ai === false || state.aiSource === "off" ? "" : " und von einer KI"}.
+					Jeder Vorschlag wird vorher bei Spotify geprüft.
 				</p>
+				<FeatureGate feature="external_discovery" />
+				<FeatureGate feature="ai" />
 				{rules.discoveryEnabled ? null : (
 					<p class="notice">
 						Entdeckungen sind für diese Kassette ausgeschaltet. Einschalten kannst du sie unter
