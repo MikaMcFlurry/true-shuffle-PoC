@@ -231,6 +231,70 @@ describe("„Neu mischen“ whose start Spotify refuses keeps the old place too"
 		expect(await run(false)).toBe(1);
 		expect(await run(true)).toBe(1);
 	});
+
+	it.each([
+		["accepted, then the instance ends before the answer arrives", true],
+		["never reached Spotify, and the instance ends", false],
+	])("a waiting skip is booked exactly once: %s", async (_, accepted) => {
+		const { h, id } = await midway();
+		expect(await h.hub.play(id)).toMatchObject({ ok: true });
+		expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+		await h.listen(5_000);
+		const early = h.fake.current()!;
+		expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+		await h.listen(20_000);
+		const handle = h.fake.handle.bind(h.fake);
+		let hanging = false;
+		const reached = new Promise<void>((seen) => {
+			h.fake.handle = async (req) => {
+				if (req.method !== "PUT" || !req.url.includes("/me/player/play")) return handle(req);
+				if (accepted) await handle(req);
+				hanging = true;
+				seen();
+				return new Promise<Response>(() => {});
+			};
+		});
+		void h.hub.play(id, null, { newQueue: true });
+		await reached;
+		expect(hanging).toBe(true);
+		h.fake.handle = handle;
+		h.restart();
+		await h.hub.alarm();
+		await h.listen(60 * MINUTE);
+		h.restart();
+		await h.listen(60 * MINUTE);
+		expect(
+			h.sql.first<{ early_skips: number }>("SELECT early_skips FROM memory WHERE id = ?", early)
+				?.early_skips ?? 0,
+		).toBe(1);
+	});
+
+	it("a skip booked while Spotify still thinks about it is not booked again after the refusal", async () => {
+		const { h, id } = await midway();
+		expect(await h.hub.play(id)).toMatchObject({ ok: true });
+		expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+		await h.listen(5_000);
+		const early = h.fake.current()!;
+		expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+		await h.listen(20_000);
+		const handle = h.fake.handle.bind(h.fake);
+		const booked = () =>
+			h.sql.first<{ early_skips: number }>("SELECT early_skips FROM memory WHERE id = ?", early)
+				?.early_skips ?? 0;
+		let during = -1;
+		h.fake.handle = async (req) => {
+			if (req.method !== "PUT" || !req.url.includes("/me/player/play")) return handle(req);
+			h.fake.handle = handle;
+			h.clock.t += 25 * MINUTE;
+			await h.hub.alarm();
+			during = booked();
+			return Response.json({ error: { status: 403, message: "no" } }, { status: 403 });
+		};
+		await h.hub.play(id, null, { newQueue: true });
+		expect(during).toBe(1);
+		await h.listen(60 * MINUTE);
+		expect(booked()).toBe(1);
+	});
 });
 
 describe("a refused playlist write makes no new playlist", () => {
@@ -526,6 +590,50 @@ describe("a long import never leaves half a stock", () => {
 		).toBeLessThanOrEqual(6);
 	});
 
+	it("a playlist put in another order in between is read again, not mixed", async () => {
+		const { h, p, gate } = await long(1860, 1800);
+		// Same songs, same length: what was read ends up behind, the rest in front.
+		p.items = [...p.items.slice(1700), ...p.items.slice(0, 1700)];
+		p.snapshot++;
+		gate.broken = false;
+		h.restart();
+		await h.listen(3 * 60 * MINUTE);
+		expect(new Set(stock(h, p.id)).size).toBe(1860);
+		expect(stock(h, p.id)).toEqual(p.items);
+		expect(staged(h)).toEqual([]);
+	});
+
+	it("an empty page with more to come is a hole, not the end", async () => {
+		const h = await onboarded({ tracks: 120, playlists: [120] });
+		const p = [...h.fake.playlists.values()].find((x) => x.name === "Playlist 1")!;
+		const before = stock(h, p.id);
+		p.items = p.items.slice().reverse();
+		p.snapshot++;
+		const handle = h.fake.handle.bind(h.fake);
+		let holes = 2;
+		h.fake.handle = async (req) => {
+			const res = await handle(req);
+			const url = new URL(req.url);
+			if (
+				holes === 0 ||
+				req.method !== "GET" ||
+				!url.pathname.endsWith(items(p.id)) ||
+				url.searchParams.get("offset") !== "50"
+			)
+				return res;
+			holes--;
+			expect(stock(h, p.id)).toEqual(before);
+			return Response.json({ ...((await res.json()) as object), items: [] });
+		};
+		h.clock.t += 601_000;
+		await h.hub.refreshPlaylistsSoon();
+		await h.settle();
+		expect([before.length, 120]).toContain(stock(h, p.id).length);
+		await h.listen(60 * MINUTE);
+		expect(holes).toBe(0);
+		expect(stock(h, p.id)).toEqual(p.items);
+	});
+
 	it("clears waiting pages nobody will take over (left by a stay on 1.4.2)", async () => {
 		const h = await onboarded({ tracks: 60, playlists: [30, 30] });
 		const [a, b] = [...h.fake.playlists.values()].filter((x) => x.name.startsWith("Playlist"));
@@ -542,6 +650,101 @@ describe("a long import never leaves half a stock", () => {
 		await h.settle();
 		expect(stock(h, b!.id)).toEqual(b!.items);
 		expect(staged(h)).toEqual([]);
+	});
+});
+
+describe("the Likes are not read over and over", () => {
+	const DAY = 24 * 60 * MINUTE;
+	const reads = (h: Harness) => h.fake.calls.filter((c) => c === "GET /v1/me/tracks").length;
+	const stock = (h: Harness) =>
+		h.sql
+			.all<{ data: string }>("SELECT data FROM pages WHERE source = 'liked' ORDER BY page")
+			.flatMap((r) => (JSON.parse(r.data) as [string][]).map((t) => t[0]));
+	/** Likes due again, changed in the way `change` says from here on. */
+	async function due(n: number, change: (offset: number, body: { total: number }) => unknown) {
+		const h = await onboarded({ tracks: n + 10, playlists: [5], liked: n });
+		const before = stock(h);
+		expect(before.length).toBe(n);
+		const handle = h.fake.handle.bind(h.fake);
+		h.fake.handle = async (req) => {
+			const res = await handle(req);
+			const url = new URL(req.url);
+			if (req.method !== "GET" || !url.pathname.endsWith("/me/tracks")) return res;
+			const body = (await res.json()) as { total: number };
+			const out = change(Number(url.searchParams.get("offset") ?? 0), body);
+			return out instanceof Response ? out : Response.json(out);
+		};
+		h.clock.t += 4 * DAY;
+		h.fake.calls.length = 0;
+		return { h, before };
+	}
+	/** The app is open and looks every 30 s. */
+	const watch = async (h: Harness, minutes: number) => {
+		for (let i = 0; i < minutes * 2; i++) {
+			await h.hub.state({ live: true });
+			await h.listen(30_000);
+		}
+	};
+
+	it("a total that changes from page to page costs no more than 1.4.2 (3 an hour)", async () => {
+		let k = 0;
+		const { h, before } = await due(120, (offset, body) =>
+			offset > 0 ? { ...body, total: 120 + (++k % 7) + 1 } : body,
+		);
+		for (let hour = 0; hour < 3; hour++) {
+			h.fake.calls.length = 0;
+			await watch(h, 60);
+			expect(reads(h)).toBeLessThanOrEqual(hour === 0 ? 3 : 0);
+			h.restart();
+		}
+		expect(k).toBeGreaterThan(0);
+		expect(stock(h)).toEqual(before);
+		// Read again later, and taken once the list holds still.
+		await h.listen(10 * 60 * MINUTE);
+		expect(reads(h)).toBeLessThanOrEqual(3);
+	});
+
+	it("a total that is always off does not keep the Likes out", async () => {
+		const { h } = await due(120, (_, body) => ({ ...body, total: 123 }));
+		const u = h.fake.user("mika");
+		u.liked = u.liked.slice().reverse();
+		await watch(h, 60);
+		expect(stock(h)).toEqual(u.liked);
+	});
+
+	it("a wait before the next try is not cut short by the app looking", async () => {
+		const { h } = await due(120, (offset, body) =>
+			offset > 0
+				? Response.json({ error: { status: 503, message: "later" } }, { status: 503 })
+				: body,
+		);
+		// Tries after 0, 1, 3 and 7 minutes; each reads page 1 and asks twice for page 2.
+		await watch(h, 14);
+		expect(reads(h)).toBeLessThanOrEqual(12);
+		expect(reads(h)).toBeGreaterThan(0);
+	});
+
+	it("a Like added and one removed during an interruption never mix two lists", async () => {
+		let broken = true;
+		const { h, before } = await due(1860, (offset, body) =>
+			broken && offset >= 1800
+				? Response.json({ error: { status: 503, message: "later" } }, { status: 503 })
+				: body,
+		);
+		await watch(h, 1);
+		const job = h.sql.first<{ state: string }>(
+			"SELECT state FROM jobs WHERE key = 'import:liked'",
+		)!;
+		expect(JSON.parse(job.state).part.offset).toBeGreaterThan(1000);
+		const u = h.fake.user("mika");
+		const added = [...h.fake.tracks.keys()].find((id) => !u.liked.includes(id))!;
+		u.liked = [added, ...u.liked.slice(0, -1)];
+		broken = false;
+		await watch(h, 60);
+		expect([before, u.liked]).toContainEqual(stock(h));
+		await h.listen(13 * 60 * MINUTE);
+		await watch(h, 10);
+		expect(stock(h)).toEqual(u.liked);
 	});
 });
 

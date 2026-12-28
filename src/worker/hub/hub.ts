@@ -1212,6 +1212,8 @@ export class HubCore {
 	 */
 	private setSyncState(s: SyncState): void {
 		const cur = this.kvGet<SyncState>("sync");
+		// Only ever moves on: a look that began earlier must not undo it.
+		s.lastLikedAt = Math.max(s.lastLikedAt, cur?.lastLikedAt ?? 0);
 		const clocks: (keyof SyncState)[] = ["lastActivityAt", "lastRecentAt"];
 		const same =
 			cur &&
@@ -1650,13 +1652,15 @@ export class HubCore {
 	// Jobs
 	// =======================================================================
 
+	/** An import that is already waiting keeps its wait: asking again must not cut it short. */
 	private enqueue(key: string, kind: string, state: unknown, priority = 5, delayMs = 0): void {
 		const now = this.now();
 		this.db.run(
 			`INSERT INTO jobs (key, kind, state, priority, run_after, attempts, error, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?)
 			 ON CONFLICT(key) DO UPDATE SET
-			   run_after = MIN(jobs.run_after, excluded.run_after),
+			   run_after = CASE WHEN jobs.kind = 'import' THEN jobs.run_after
+			                    ELSE MIN(jobs.run_after, excluded.run_after) END,
 			   priority = MIN(jobs.priority, excluded.priority),
 			   updated_at = excluded.updated_at`,
 			key,
@@ -2078,17 +2082,25 @@ export class HubCore {
 		 * What was read is not one whole list: read it again from the top. The
 		 * stock stays as it is. Two rounds with the very same answer are the
 		 * answer (Spotify's total is simply off); a list that never holds still
-		 * is given up like any failing job, and read again when it changes.
+		 * is given up, a playlist until its next look (12 hours). Likes have no
+		 * version to wait for: with a stock to go on with they are not read
+		 * again at once, and never sooner than after those 12 hours.
 		 */
 		const again = (complete: boolean): StepResult => {
 			this.dropStagedPages(source);
 			const rounds = (part?.rounds ?? 0) + 1;
-			if (rounds > IMPORT_ROUNDS) {
+			const stocked = source === "liked" && this.kvGet("liked_import") !== null;
+			if (rounds > (stocked ? (complete ? 1 : 0) : IMPORT_ROUNDS)) {
 				this.log(
 					"warn",
 					"import",
-					`${sourceLabel(source, this)}: Liste änderte sich beim Lesen immer wieder; der bisherige Stand bleibt`,
+					`${sourceLabel(source, this)}: Liste änderte sich beim Lesen; der bisherige Stand bleibt`,
 				);
+				if (source === "liked") {
+					const s = this.syncState();
+					s.lastLikedAt = this.now() - LIKED_EVERY_MS + 12 * HOUR_MS;
+					this.setSyncState(s);
+				}
 				return { done: true };
 			}
 			return {
@@ -2157,6 +2169,8 @@ export class HubCore {
 			}
 			// Longer or shorter than a page ago: its pages no longer fit together.
 			if (offset > 0 && total !== before) return again(false);
+			// Nothing on it, yet more to come: a hole, not the end of the list.
+			if (next && items.length === 0) return again(false);
 			const packed: PackedTrack[] = [];
 			for (const t of items) {
 				const p = t ? packTrack(t) : null;
@@ -2173,9 +2187,12 @@ export class HubCore {
 			);
 			pages++;
 			offset += items.length;
-			if (!next || items.length === 0) {
+			if (!next) {
 				const read = count + skipped;
 				if (!this.stagedComplete(source, pages, count)) return again(false);
+				// Interrupted on the way: same length alone does not make it one list.
+				if ((part?.offset ?? 0) > 0 && (await this.listMoved(client, source, snapshot)))
+					return again(false);
 				if (read !== total && part?.last !== `${read}/${total}`) return again(true);
 				// The job ends with the takeover, or neither happened: started again
 				// after it, a job would replace the whole stock with its last pages.
@@ -2216,6 +2233,36 @@ export class HubCore {
 			   AND (source = ? OR 'import:' || substr(source, 7) NOT IN (SELECT key FROM jobs))`,
 			stagedSource(source),
 		);
+	}
+
+	/**
+	 * Did the list change since its first page was read? One request: a playlist
+	 * has a version; a new Like stands on the first page of the Likes (and with
+	 * the length unchanged, there is no change without a new one).
+	 */
+	private async listMoved(
+		client: SpotifyClient,
+		source: string,
+		snapshot: string | null,
+	): Promise<boolean> {
+		if (source === "liked") {
+			const row = this.db.first<{ data: string }>(
+				`SELECT data FROM pages WHERE source = ? AND page = 0`,
+				stagedSource(source),
+			);
+			const then = (JSON.parse(row?.data ?? "[]") as PackedTrack[]).map((t) => t[0]);
+			const now = ((await client.likedTracks(0))?.items ?? []).flatMap((i) => {
+				const t = packTrack(i.track);
+				return t ? [t[0]] : [];
+			});
+			return then.join() !== now.join();
+		}
+		const id = source.slice(3);
+		const live = (await client.playlist(id))?.snapshot_id;
+		if (!live || live === snapshot) return false;
+		// The next round is measured against this version.
+		this.db.run(`UPDATE playlists SET snapshot_id = ? WHERE id = ?`, live, id);
+		return true;
 	}
 
 	/** Every page read waits there, with every song counted. */
@@ -3266,8 +3313,12 @@ export class HubCore {
 				// Now the new order stands: its session takes the place of the old one.
 				const session = this.createSession(st, deck);
 				this.kvDel(`extend_intent:${st.id}`);
+				// Its waiting skips go on with the same write: whatever becomes of
+				// the start, and of this instance, they are booked once.
+				const left = old?.row ? this.deckOf(old.row) : null;
+				const carried = left ? this.carryPasses(st.id, left) : [];
 				if (old?.row && old.session)
-					replaced?.({ row: old.row, session: old.session, by: session.sessionId });
+					replaced?.({ row: old.row, session: old.session, by: session.sessionId, carried });
 			}
 			this.kvDel(intentKey);
 		});
@@ -3818,7 +3869,7 @@ export class HubCore {
 		// Housekeeping on a slow clock.
 		if (this.now() - s.lastPlaylistsAt > 12 * HOUR_MS)
 			this.enqueue("playlists", "playlists", {}, 4);
-		if (this.kvGet("onboarded") && this.now() - s.lastLikedAt > 3 * DAY_MS) {
+		if (this.kvGet("onboarded") && this.now() - s.lastLikedAt > LIKED_EVERY_MS) {
 			this.enqueue("import:liked", "import", { source: "liked", offset: 0 }, 6);
 		}
 		this.setSyncState(s);
@@ -3869,20 +3920,51 @@ export class HubCore {
 	 * A deck can be rewritten while some of its songs are still waiting for
 	 * their play to show up (the skip grace). Those waits outlive the deck.
 	 */
-	private carryPasses(stationId: number, deck: Deck): void {
-		const waiting = deck.items.filter((it) => it.state === "passed");
-		if (waiting.length === 0) return;
+	private carryPasses(stationId: number, deck: Deck): PendingSkip[] {
+		const waiting = deck.items
+			.filter((it) => it.state === "passed")
+			.map(
+				(it): PendingSkip => ({
+					id: it.id,
+					st: stationId,
+					at: it.at ?? this.now(),
+					since: it.from,
+					seen: it.seen === true,
+					...(it.unless ? { unless: it.unless } : {}),
+				}),
+			);
+		if (waiting.length > 0) {
+			const list = this.kvGet<PendingSkip[]>("pending_skips") ?? [];
+			this.kvSet("pending_skips", [...list, ...waiting].slice(-500));
+		}
+		return waiting;
+	}
+
+	/**
+	 * The deck they were carried from is back: its waiting skips are its own
+	 * again. One settled in the meantime is over there too, or it counted twice.
+	 */
+	private takeBackPasses(deck: Deck, carried: PendingSkip[]): Deck {
+		if (carried.length === 0) return deck;
+		const key = (e: PendingSkip) => `${e.st}/${e.id}/${e.at}`;
+		const mine = new Map(carried.map((e) => [key(e), e]));
 		const list = this.kvGet<PendingSkip[]>("pending_skips") ?? [];
-		for (const it of waiting)
-			list.push({
-				id: it.id,
-				st: stationId,
-				at: it.at ?? this.now(),
-				since: it.from,
-				seen: it.seen === true,
-				...(it.unless ? { unless: it.unless } : {}),
-			});
-		this.kvSet("pending_skips", list.slice(-500));
+		const open = new Set(list.map(key));
+		this.kvSet(
+			"pending_skips",
+			list.filter((e) => !mine.has(key(e))),
+		);
+		const settled = new Map(
+			carried.filter((e) => !open.has(key(e))).map((e) => [e.id, e.at] as const),
+		);
+		return {
+			...deck,
+			items: deck.items.map((it) =>
+				it.state === "passed" && settled.has(it.id)
+					? { ...it, state: "skipped" as const, booked: settled.get(it.id) }
+					: it,
+			),
+		};
 	}
 
 	/**
@@ -6910,12 +6992,10 @@ export class HubCore {
 	}
 
 	/**
-	 * The start of a new order is settled: it plays (or may play), so what the
-	 * old deck still had open goes on without it.
+	 * The start of a new order is settled: it plays (or may play), so nothing
+	 * of the old one comes back.
 	 */
 	private leaveReplaced(old: Replaced): void {
-		const prev = this.deckOf(old.row);
-		if (prev) this.carryPasses(old.row.id, prev);
 		const now = this.stationRow(old.row.id);
 		const deck = now ? this.deckOf(now) : null;
 		if (deck) this.reconcileLaneNotes(old.row.id, deck);
@@ -6936,9 +7016,10 @@ export class HubCore {
 			return;
 		}
 		this.db.transaction(() => {
+			const back = this.takeBackPasses(prev, old.carried);
 			this.db.run(
 				`UPDATE stations SET deck = ?, deck_dirty = MAX(deck_dirty, ?), fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
-				old.row.deck,
+				JSON.stringify(back),
 				old.row.deck_dirty,
 				old.row.fresh_remaining,
 				old.row.pool_size,
@@ -11060,6 +11141,8 @@ interface Replaced {
 	session: SavedSession;
 	/** The session that took the place. */
 	by: string;
+	/** Its skips still waiting for their booking, handed on with the new order. */
+	carried: PendingSkip[];
 }
 
 interface ImportState {
@@ -11081,6 +11164,9 @@ interface ImportState {
 		last?: string;
 	};
 }
+
+/** The Likes are read as a whole this often. */
+const LIKED_EVERY_MS = 3 * DAY_MS;
 
 /** A list that changes while it is read is read again this often. */
 const IMPORT_ROUNDS = 5;
