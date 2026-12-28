@@ -756,6 +756,91 @@ describe("the last look before a long import is taken over", () => {
 		expect(x.pages()).toBe(76);
 	});
 
+	/** Holds without an end that Spotify's 429 left behind, by operation. */
+	const locked = (h: Harness) =>
+		Object.entries(
+			JSON.parse(
+				h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k = 'spotify_operation_cooldowns'")?.v ??
+					"{}",
+			) as Record<string, { cooldown: { until: number | null } | null }>,
+		)
+			.filter(([, s]) => s.cooldown && s.cooldown.until === null)
+			.map(([op]) => op);
+
+	it("four 429 without a time on it do not lock the Likes for good (1.860)", async () => {
+		const fake = new FakeSpotify();
+		let nth = 0;
+		fake.failWhen = (m, path) => {
+			if (m !== "GET" || path !== "/me/tracks") return null;
+			nth++;
+			return nth > 38 && nth <= 42 ? { status: 429 } : null;
+		};
+		const h = await onboarded({ fake, tracks: 1870, playlists: [5], liked: 1860 });
+		await later(h, 10);
+		expect(nth).toBe(42);
+		const u = fake.user("mika");
+		const stock = () =>
+			h.sql
+				.all<{ data: string }>("SELECT data FROM pages WHERE source = 'liked' ORDER BY page")
+				.flatMap((r) => (JSON.parse(r.data) as [string][]).map((t) => t[0]));
+		expect(stock()).toEqual(u.liked);
+		const heart = [...fake.tracks.keys()].find((id) => !u.liked.includes(id))!;
+		u.liked = [heart, ...u.liked];
+		h.clock.t += 4 * 24 * 60 * MINUTE;
+		await later(h, 30);
+		expect(stock().length).toBe(1861);
+		expect(stock()).toEqual(u.liked);
+		expect(locked(h)).toEqual([]);
+	});
+
+	it("nor the playlists; a named wait stays in force to its end", async () => {
+		const x = await first(1860, () => ({ status: 429 }));
+		await later(x.h, 10);
+		expect(await x.ready()).toBe(true);
+		expect(locked(x.h)).toEqual([]);
+		const named = await first(1860, () => ({ status: 429, headers: { "retry-after": "30363" } }));
+		await later(named.h, 10);
+		const hold = JSON.parse(
+			named.h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k = 'spotify_operation_cooldowns'")!
+				.v,
+		)["GET /playlists/:id"].cooldown;
+		expect(hold.until - named.h.clock.t).toBeGreaterThan(8 * 60 * MINUTE);
+	});
+
+	it("five long playlists share the few looks an unknown 429 allows", async () => {
+		const fake = new FakeSpotify();
+		let looks = 0;
+		fake.failWhen = (m, path) => {
+			if (!isLook(m, path)) return null;
+			looks++;
+			return { status: 429 };
+		};
+		const h = await onboarded({ fake, tracks: 1860, playlists: [1860, 1860, 1860, 1860, 1860] });
+		await later(h, 20);
+		expect((await h.hub.state()).stations.every((s) => s.ready)).toBe(true);
+		const own = [...fake.playlists.values()].filter((p) => p.name.startsWith("Playlist "));
+		const pages = fake.calls.filter((c) => own.some((p) => c === `GET /v1${items(p.id)}`)).length;
+		expect(pages).toBe(190);
+		expect(looks).toBeLessThanOrEqual(4);
+	});
+
+	it("once Spotify answers again, every one of them is looked at", async () => {
+		const fake = new FakeSpotify();
+		const looked = new Set<string>();
+		let nth = 0;
+		fake.failWhen = (m, path) => {
+			if (!isLook(m, path)) return null;
+			if (++nth <= 2) return { status: 429 };
+			looked.add(path);
+			return null;
+		};
+		const h = await onboarded({ fake, tracks: 1860, playlists: [1860, 1860, 1860] });
+		await later(h, 20);
+		expect((await h.hub.state()).stations.every((s) => s.ready)).toBe(true);
+		expect(looked.size).toBe(3);
+		expect(nth).toBe(5);
+	});
+
 	it("a cassette waits for its import instead of asking every 30 s", async () => {
 		const fake = new FakeSpotify();
 		let broken = true;

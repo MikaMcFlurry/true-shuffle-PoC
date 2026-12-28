@@ -1299,6 +1299,8 @@ export class HubCore {
 		singleTransport = false,
 		allowUnknownRetry = true,
 		unknownRetryOperation?: string,
+		/** False: that operation's 429 without a time is the caller's to wait out, no hold for others. */
+		holdUnknown = true,
 	): SpotifyClient {
 		return new SpotifyClient({
 			singleTransport,
@@ -1314,6 +1316,12 @@ export class HubCore {
 				setCooldown: () => {},
 				getOperationSnapshot: (operation) => this.operationSnapshot(operation),
 				setOperationCooldown: async (cooldown) => {
+					if (
+						!holdUnknown &&
+						cooldown.until === null &&
+						cooldown.operation === unknownRetryOperation
+					)
+						return;
 					if (
 						cooldown.operation === "GET /artists/:id/albums" &&
 						validArtistAlbumsProbe(cooldown.probePath)
@@ -2152,21 +2160,55 @@ export class HubCore {
 		// is repeated when it fails, never the pages.
 		if (part?.looks !== undefined) {
 			if (!this.stagedComplete(source, pages, count)) return again(false);
-			try {
-				if (await this.listMoved(budget, source, snapshot)) return again(false);
-			} catch (err) {
-				if (!(err instanceof SpotifyError) || ["budget", "auth", "auth_config"].includes(err.kind))
-					throw err;
-				const looks = part.looks + 1;
-				const wait = Math.max(30_000 * 2 ** looks, err.retryAfterMs);
-				if (looks < IMPORT_LOOKS && wait <= IMPORT_LOOK_WAIT_MS)
-					return { done: false, state: progress(looks), delayMs: wait };
-				// No answer is no sign of a change, and nothing to be kept waiting for.
+			// The library was looked through meanwhile and already says so.
+			const listed = source.startsWith("pl:")
+				? this.db.first<{ snapshot_id: string | null }>(
+						`SELECT snapshot_id FROM playlists WHERE id = ?`,
+						source.slice(3),
+					)
+				: null;
+			if (listed && listed.snapshot_id !== snapshot) return again(false);
+			// No answer is no sign of a change, and nothing to be kept waiting for.
+			const unchecked = (): StepResult => {
 				this.log(
 					"warn",
 					"import",
-					`${sourceLabel(source, this)}: ohne letzte Prüfung übernommen (${err.message})`,
+					`${sourceLabel(source, this)}: ohne letzte Prüfung übernommen, Spotify antwortete nicht darauf`,
 				);
+				return takeOver();
+			};
+			// A 429 without a time counts for all imports that ask the same: one of
+			// them asks, the others wait for that answer.
+			const key = source === "liked" ? "import_look:liked" : "import_look:playlist";
+			const limited = this.kvGet<{ looks: number; until: number }>(key);
+			const shared = limited && limited.until > this.now() - HOUR_MS ? limited.looks : 0;
+			if (limited && limited.until > this.now()) {
+				if (shared < IMPORT_LOOKS)
+					return {
+						done: false,
+						state: progress(part.looks),
+						delayMs: limited.until - this.now(),
+					};
+				return unchecked();
+			}
+			try {
+				const moved = await this.listMoved(budget, source, snapshot);
+				if (limited) this.kvDel(key);
+				if (moved) return again(false);
+			} catch (err) {
+				if (!(err instanceof SpotifyError) || ["budget", "auth", "auth_config"].includes(err.kind))
+					throw err;
+				const unknown = ["rate", "quota"].includes(err.kind) && err.retryAfter === null;
+				const looks = Math.max(part.looks, unknown ? shared : 0) + 1;
+				const wait = Math.max(30_000 * 2 ** looks, err.retryAfterMs);
+				if (unknown)
+					this.kvSet(key, {
+						looks,
+						until: this.now() + (looks < IMPORT_LOOKS ? wait : HOUR_MS),
+					});
+				if (looks < IMPORT_LOOKS && wait <= IMPORT_LOOK_WAIT_MS)
+					return { done: false, state: progress(looks), delayMs: wait };
+				return unchecked();
 			}
 			return takeOver();
 		}
@@ -2262,7 +2304,8 @@ export class HubCore {
 	 * Did the list change since its first page was read? One request: a playlist
 	 * has a version; a new Like stands on the first page of the Likes (and with
 	 * the length unchanged, there is no change without a new one). It may ask
-	 * although an earlier 429 named no time: the caller asks a few times only.
+	 * although an earlier 429 named no time, and leaves no such hold behind: the
+	 * caller asks a few times only. A time Spotify names holds as always.
 	 */
 	private async listMoved(
 		budget: RequestBudget,
@@ -2274,6 +2317,7 @@ export class HubCore {
 			false,
 			false,
 			source === "liked" ? "GET /me/tracks" : "GET /playlists/:id",
+			false,
 		);
 		if (source === "liked") {
 			const row = this.db.first<{ data: string }>(
@@ -2288,12 +2332,6 @@ export class HubCore {
 			return then.join() !== now.join();
 		}
 		const id = source.slice(3);
-		// The library was looked through meanwhile and already says so.
-		const known = this.db.first<{ snapshot_id: string | null }>(
-			`SELECT snapshot_id FROM playlists WHERE id = ?`,
-			id,
-		);
-		if (known && known.snapshot_id !== snapshot) return true;
 		const live = (await client.playlist(id))?.snapshot_id;
 		if (!live || live === snapshot) return false;
 		// The next round is measured against this version.
