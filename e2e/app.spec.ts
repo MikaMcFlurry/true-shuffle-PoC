@@ -101,8 +101,8 @@ async function checkText(page: Page, where: string): Promise<void> {
 
 /** Pages whose explanations arrive after the heading: wait for them. */
 const EXPLAINED: Record<string, RegExp> = {
-	"/suchlauf": /Spotify gibt die Songs nicht heraus/,
-	"/sender/neu": /Spotify gibt die Songs nicht heraus/,
+	"/suchlauf": /Zugriff wird beim Einlesen geprüft/,
+	"/sender/neu": /Zugriff wird beim Einlesen geprüft/,
 	"/geraete": /Das gerade aktive Gerät, sonst dein Handy/,
 };
 
@@ -333,8 +333,10 @@ test.describe("a listener's day", () => {
 		await signIn(page);
 		await expect(page.getByText("Wähle, welche Playlists Kassetten werden")).toBeVisible();
 		await checkPage(page, "Sendersuchlauf");
-		// A playlist of someone else cannot be read (Spotify keeps its songs).
-		await expect(page.getByRole("checkbox", { name: /Today's Top Hits/ })).toBeDisabled();
+		// Ownership alone does not establish whether Spotify will share the items.
+		await expect(
+			page.getByRole("checkbox", { name: /Today's Top Hits.*Zugriff wird beim Einlesen geprüft/ }),
+		).toBeEnabled();
 		await page.getByRole("checkbox", { name: /Indie & Gitarren/ }).check();
 		await page.getByRole("checkbox", { name: /Lange Autofahrt/ }).check();
 		await page.getByRole("button", { name: "2 Kassetten anlegen" }).click();
@@ -1796,7 +1798,7 @@ test.describe("a listener's day", () => {
 			await checkPage(page, path);
 			await checkText(page, path);
 		}
-		// The reason a playlist cannot be chosen, or what a device setting means,
+		// The playlist access hint, or what a device setting means,
 		// is read in full on small phones too.
 		for (const w of [320, 360, 390]) {
 			await page.setViewportSize({ width: w, height: 700 });

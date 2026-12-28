@@ -132,6 +132,7 @@ import {
 	publicCooldown,
 	RequestBudget,
 	type RequestDeadline,
+	SPOTIFY_CONFIG_MESSAGE,
 	SPOTIFY_COOLDOWN_SCOPES,
 	SpotifyClient,
 	type SpotifyCooldown,
@@ -226,6 +227,13 @@ interface PendingSkip {
  * per listener-day, so five such accounts stay near a quarter of the free plan.
  */
 export const MAX_STATIONS = 30;
+
+// playlists.readable: legacy 0 was an ownership guess, not a refusal.
+// Keep the existing integer column and remember actual item responses.
+const UNKNOWN = 0;
+const READABLE = 1;
+const DENIED = -1;
+const PLAYLIST_REFUSED = "Spotify gibt diese Playlist für Apps nicht frei.";
 
 /** How far back a play may arrive late in recently-played and still count. */
 const LATE_PLAY_WINDOW_MS = 24 * HOUR_MS;
@@ -330,6 +338,7 @@ const PLAYER_COMMAND_HOLDS = [
 /** Spotify refused a Likes write before doing anything: no need to ask what arrived. */
 const LIKES_WRITE_REFUSED: ReadonlySet<string> = new Set([
 	"auth",
+	"auth_config",
 	"rate",
 	"quota",
 	"forbidden",
@@ -1120,6 +1129,19 @@ export class HubCore {
 		}
 	}
 
+	/** Read sparse flags together on a cold start. In particular a successful
+	 * refresh should not make a separate lookup for an absent app error. */
+	private primeKv(...keys: string[]): void {
+		const missing = keys.filter((k) => !this.cache.kv.has(k));
+		if (!missing.length) return;
+		const rows = this.db.all<{ k: string; v: string }>(
+			`SELECT k, v FROM kv WHERE k IN (${missing.map(() => "?").join(",")})`,
+			...missing,
+		);
+		for (const key of missing) this.cache.kv.set(key, null);
+		for (const { k, v } of rows) this.cache.kv.set(k, v);
+	}
+
 	private kvSet(k: string, v: unknown): void {
 		const text = JSON.stringify(v);
 		this.db.run(
@@ -1197,6 +1219,15 @@ export class HubCore {
 			},
 			set: async (t) => {
 				this.kvSet("tokens", await this.d.keys.encrypt(JSON.stringify(t)));
+				if (this.kvGet("auth_config") !== null) this.kvDel("auth_config");
+			},
+			refreshFailed: (kind) => {
+				if (kind === "auth") {
+					this.kvDel("tokens");
+					this.markAuthLost();
+				} else if (this.kvGet("auth_config") === null) {
+					this.kvSet("auth_config", true);
+				}
 			},
 		};
 	}
@@ -1528,6 +1559,7 @@ export class HubCore {
 	): Promise<number> {
 		await this.tokenStore().set(tokens);
 		this.kvSet("profile", profile);
+		this.kvSet("authorized_at", this.now());
 		this.kvDel("auth_lost");
 		this.kvDel("suspended");
 		if (!this.kvGet("created_at")) {
@@ -1656,8 +1688,8 @@ export class HubCore {
 				);
 				return;
 			}
-			if (err.kind === "auth") {
-				this.markAuthLost();
+			if (err.kind === "auth" || err.kind === "auth_config") {
+				if (err.kind === "auth") this.markAuthLost();
 				this.db.run(
 					`UPDATE jobs SET run_after = ?, error = ? WHERE key = ?`,
 					this.now() + HOUR_MS,
@@ -1813,7 +1845,11 @@ export class HubCore {
 					ours.has(p.id) ||
 					(p.owner?.id === profile?.id &&
 						(p.name.startsWith(DECK_NAME_PREFIX) || p.name.startsWith(LEGACY_DECK_NAME_PREFIX)));
-				const readable = p.owner?.id === profile?.id || p.collaborative === true;
+				const cur = known.get(p.id);
+				const readable =
+					p.owner?.id === profile?.id || p.collaborative === true
+						? READABLE
+						: (cur?.readable ?? UNKNOWN);
 				const next: Row = {
 					id: p.id,
 					name: p.name,
@@ -1822,11 +1858,10 @@ export class HubCore {
 					image_url: pickImage(p.images),
 					total: p.items?.total ?? null,
 					snapshot_id: p.snapshot_id ?? null,
-					readable: readable ? 1 : 0,
+					readable,
 					ours: isOurs ? 1 : 0,
 					sort: offset + i,
 				};
-				const cur = known.get(p.id);
 				// Every written row counts against the day's budget: unchanged ones stay.
 				if (cur && (Object.keys(next) as (keyof Row)[]).every((k) => cur[k] === next[k])) return;
 				this.db.run(
@@ -1858,10 +1893,12 @@ export class HubCore {
 				const used = this.usedSources();
 				const missed = this.kvGet<Record<string, number>>("sources_missed") ?? {};
 				const stillMissed: Record<string, number> = {};
-				for (const r of this.db.all<{ id: string; gone_at: number | null }>(
-					`SELECT id, gone_at FROM playlists`,
+				const denied: string[] = [];
+				for (const r of this.db.all<{ id: string; gone_at: number | null; readable: number }>(
+					`SELECT id, gone_at, readable FROM playlists`,
 				)) {
 					if (seen.has(r.id)) {
+						if (r.readable === DENIED) denied.push(r.id);
 						if (r.gone_at !== null)
 							this.db.run(`UPDATE playlists SET gone_at = NULL WHERE id = ?`, r.id);
 						continue;
@@ -1876,6 +1913,8 @@ export class HubCore {
 					}
 				}
 				this.kvSet("sources_missed", stillMissed);
+				if (JSON.stringify(this.kvGet("sources_denied") ?? []) !== JSON.stringify(denied))
+					this.kvSet("sources_denied", denied);
 				// Stations whose sources changed this way must be rewritten (when idle).
 				const goneNow = new Set(
 					this.db
@@ -1926,7 +1965,7 @@ export class HubCore {
 				imported_snapshot: string | null;
 				readable: number;
 			}>(`SELECT snapshot_id, imported_snapshot, readable FROM playlists WHERE id = ?`, id);
-			if (row?.readable && row.snapshot_id !== row.imported_snapshot) {
+			if (row && row.readable !== DENIED && row.snapshot_id !== row.imported_snapshot) {
 				this.enqueue(`import:${key}`, "import", { source: key, offset: 0 }, 2);
 			}
 		}
@@ -1952,10 +1991,11 @@ export class HubCore {
 		let snapshot = state.snapshot ?? null;
 		const startedAt = state.startedAt ?? this.now();
 		if (offset === 0 && source.startsWith("pl:")) {
-			const row = this.db.first<{ snapshot_id: string }>(
-				`SELECT snapshot_id FROM playlists WHERE id = ?`,
+			const row = this.db.first<{ snapshot_id: string; readable: number }>(
+				`SELECT snapshot_id, readable FROM playlists WHERE id = ?`,
 				source.slice(3),
 			);
+			if (row?.readable === DENIED) return { done: true };
 			snapshot = row?.snapshot_id ?? null;
 		}
 		while (budget.left > 4) {
@@ -1974,15 +2014,15 @@ export class HubCore {
 				} catch (err) {
 					if (
 						err instanceof SpotifyError &&
-						(err.kind === "forbidden" || err.kind === "not_found")
+						err.operation === "GET /playlists/:id/items" &&
+						(err.status === 403 || err.status === 404)
 					) {
-						this.db.run(`UPDATE playlists SET readable = 0 WHERE id = ?`, source.slice(3));
-						this.log(
-							"warn",
-							"import",
-							`Playlist ${source.slice(3)} ist nicht lesbar (${err.kind})`,
-						);
-						this.finishImport(source, snapshot, count, skipped, 0, startedAt);
+						const id = source.slice(3);
+						this.db.run(`UPDATE playlists SET readable = ? WHERE id = ?`, DENIED, id);
+						const denied = this.kvGet<string[]>("sources_denied") ?? [];
+						if (!denied.includes(id)) this.kvSet("sources_denied", [...denied, id]);
+						// A refusal is not an empty playlist. Leave any previous import intact.
+						this.log("warn", "import", PLAYLIST_REFUSED);
 						return { done: true };
 					}
 					throw err;
@@ -2041,7 +2081,7 @@ export class HubCore {
 			this.likedCache = null;
 		} else {
 			this.db.run(
-				`UPDATE playlists SET imported_snapshot = ?, imported_count = ?, skipped_count = ?, imported_at = ? WHERE id = ?`,
+				`UPDATE playlists SET readable = 1, imported_snapshot = ?, imported_count = ?, skipped_count = ?, imported_at = ? WHERE id = ?`,
 				snapshot,
 				count,
 				skipped,
@@ -2083,14 +2123,14 @@ export class HubCore {
 		return out;
 	}
 
-	/** A source playlist that is no longer in the listener's Spotify. */
+	/** A playlist absent from the library or refused by Spotify. */
 	private sourceGone(key: string): boolean {
 		if (key === "liked" || key === LIKES_SOURCE) return false;
-		const row = this.db.first<{ gone_at: number | null }>(
-			`SELECT gone_at FROM playlists WHERE id = ?`,
+		const row = this.db.first<{ gone_at: number | null; readable: number }>(
+			`SELECT gone_at, readable FROM playlists WHERE id = ?`,
 			key.slice(3),
 		);
-		return !row || row.gone_at !== null;
+		return !row || row.gone_at !== null || row.readable === DENIED;
 	}
 
 	/** The sources a station can still draw from. */
@@ -2425,7 +2465,25 @@ export class HubCore {
 		return sources.every((s) => this.sourceImported(sourceKey(s)));
 	}
 
-	/** Every source of this station was deleted in Spotify: nothing will come. */
+	private hasDeniedSource(st: StationRow): boolean {
+		const denied = this.kvGet<string[]>("sources_denied");
+		return (
+			st.kind !== "all" &&
+			!!denied?.length &&
+			this.sourcesOf(st).some((s) => s.type === "playlist" && denied.includes(s.id))
+		);
+	}
+
+	private noSourceError(st: StationRow): HubError {
+		return this.hasDeniedSource(st)
+			? new HubError("not_readable", PLAYLIST_REFUSED)
+			: new HubError(
+					"gone",
+					"Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. Wähle unter „Quellen“ eine andere.",
+				);
+	}
+
+	/** No accessible source remains. */
 	private stationOrphaned(st: StationRow): boolean {
 		return this.sourcesOf(st).length > 0 && this.liveSources(st).length === 0;
 	}
@@ -2514,11 +2572,8 @@ export class HubCore {
 				id,
 			);
 			if (!row) continue;
-			if (!row.readable)
-				throw new HubError(
-					"not_readable",
-					`„${row.name}“ gehört dir nicht — Spotify gibt ihre Songs nicht heraus.`,
-				);
+			if (row.readable === DENIED)
+				throw new HubError("not_readable", `„${row.name}“: ${PLAYLIST_REFUSED}`);
 			this.createStation({ name: row.name, kind: "playlist", sources: [{ type: "playlist", id }] });
 		}
 		if (!this.stations().some((s) => s.kind === "all")) {
@@ -2630,11 +2685,7 @@ export class HubCore {
 		mode: "start" | "background" = "start",
 		avoid: TrackId | null = null,
 	): Promise<Deck | null> {
-		if (this.stationOrphaned(st))
-			throw new HubError(
-				"gone",
-				"Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. Wähle unter „Quellen“ eine andere.",
-			);
+		if (this.stationOrphaned(st)) throw this.noSourceError(st);
 		if (!this.stationReady(st))
 			throw new HubError("not_ready", "Dieser Sender wird noch eingelesen.");
 		const pool = this.stationPool(st);
@@ -3746,8 +3797,8 @@ export class HubCore {
 				if (!err.scope) this.setBackoff(err.retryAfterMs, err.kind);
 				return;
 			}
-			if (err.kind === "auth") {
-				this.markAuthLost();
+			if (err.kind === "auth" || err.kind === "auth_config") {
+				if (err.kind === "auth") this.markAuthLost();
 				return;
 			}
 		}
@@ -6630,11 +6681,7 @@ export class HubCore {
 			const lateRefusal = afterSongRefusal(observed);
 			if (lateRefusal) return fail("unknown", lateRefusal);
 			const fresh = this.stationRow(stationId)!;
-			if (!session && this.stationOrphaned(fresh))
-				throw new HubError(
-					"gone",
-					"Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. Wähle unter Quellen eine andere.",
-				);
+			if (!session && this.stationOrphaned(fresh)) throw this.noSourceError(fresh);
 			let deck = this.deckOf(fresh);
 			if (
 				(opts.newQueue && !intent) ||
@@ -6899,6 +6946,8 @@ export class HubCore {
 				case "quota":
 					if (!err.scope) this.setBackoff(err.retryAfterMs, "quota");
 					return fail("quota", `Spotify-Kontingent aufgebraucht. ${waitSaid(err.retryAfterMs)}`);
+				case "auth_config":
+					return fail("unknown", SPOTIFY_CONFIG_MESSAGE);
 				case "auth":
 					this.markAuthLost();
 					return fail("auth", "Spotify-Anmeldung abgelaufen — bitte neu verbinden.");
@@ -9067,6 +9116,7 @@ export class HubCore {
 	async state(opts: { live?: boolean; refresh?: boolean } = {}): Promise<AppState> {
 		await this.reconcileSharedCooldown();
 		await this.reconcileSharedCooldown("artist-albums");
+		this.primeKv("auth_lost", "auth_config", "authorized_at", "sources_denied");
 		const profile = this.kvGet<{ id: string; name: string; imageUrl: string | null }>(
 			"profile",
 		) ?? {
@@ -9113,10 +9163,26 @@ export class HubCore {
 		const snap = this.kvGet<PlayerSnapshot>("player");
 		const stations = this.stations().map((st) => this.summary(st, snap));
 		const warnings: Warning[] = [];
-		if (this.kvGet("auth_lost"))
+		for (const st of stations) {
+			if (st.sourceDenied)
+				warnings.push({
+					code: `source_denied_${st.id}`,
+					message: `„${st.name}“: ${PLAYLIST_REFUSED} Wähle unter „Quellen“ eine andere.`,
+				});
+		}
+		const authorizedAt = this.kvGet<number>("authorized_at");
+		if (this.kvGet("auth_lost") !== null)
 			warnings.push({
 				code: "auth",
 				message: "Spotify-Anmeldung abgelaufen — bitte neu verbinden.",
+			});
+		else if (this.kvGet("auth_config"))
+			warnings.push({ code: "auth_config", message: SPOTIFY_CONFIG_MESSAGE });
+		else if (authorizedAt !== null && this.now() - authorizedAt >= 170 * DAY_MS)
+			warnings.push({
+				code: "auth_expiring",
+				message:
+					"Deine Spotify-Anmeldung läuft bald ab. Verbinde dich erneut, damit deine Musik weiterlaufen kann.",
 			});
 		// A wait Spotify confirmed (a 429) on what Jetzt needs: said there, at the
 		// keys, with its time or plainly as unknown. Since the per-operation policy
@@ -9287,7 +9353,8 @@ export class HubCore {
 					imageSource.id,
 				)?.image_url ?? null)
 			: null;
-		const importing = this.sourcesOf(st).some((s) => this.jobExists(`import:${sourceKey(s)}`));
+		const sources = this.sourcesOf(st);
+		const importing = sources.some((s) => this.jobExists(`import:${sourceKey(s)}`));
 		return {
 			id: st.id,
 			name: st.name,
@@ -9302,6 +9369,7 @@ export class HubCore {
 			playlistId: st.playlist_id,
 			ready: !!st.deck && !!st.playlist_id,
 			importing,
+			...(this.hasDeniedSource(st) ? { sourceDenied: true } : {}),
 			lastPlayedAt: st.last_played_at,
 			playing: !!(uri && snap?.obs?.contextUri === uri && snap.obs.isPlaying),
 			imageUrl: image,
@@ -9575,7 +9643,7 @@ export class HubCore {
 				ownerName: p.owner_name,
 				imageUrl: p.image_url,
 				total: p.total,
-				readable: p.readable === 1,
+				readable: p.readable === UNKNOWN ? "unknown" : p.readable === READABLE,
 				imported: p.imported_at !== null,
 				importedCount: p.imported_count,
 				skippedCount: p.skipped_count,
@@ -10281,6 +10349,7 @@ export class HubCore {
 	}
 
 	async alarm(): Promise<void> {
+		this.primeKv("suspended", "auth_lost", "auth_config");
 		if (this.kvGet("suspended")) return;
 		if (!this.isConnected() && this.kvGet("tokens") === null) return;
 		const budget = new RequestBudget(BUDGET_PER_INVOCATION);

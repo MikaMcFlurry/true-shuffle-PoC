@@ -1,3 +1,5 @@
+import type { PlaylistView } from "../shared/api";
+
 const nf = new Intl.NumberFormat("de-DE");
 
 /** Separator for short facts on one line: a middle dot, kept to what it follows. */
@@ -8,6 +10,12 @@ export const DECK_PREFIX = "true-shuffle\u00a0\u00b7\u00a0";
 
 export function num(n: number): string {
 	return nf.format(n);
+}
+
+export function playlistHint(p: PlaylistView): string {
+	if (p.readable === false) return "Spotify gibt diese Playlist für Apps nicht frei.";
+	if (p.readable === "unknown") return "Zugriff wird beim Einlesen geprüft";
+	return p.total !== null ? `${num(p.total)} Songs` : "Playlist";
 }
 
 export function pct(x: number): string {

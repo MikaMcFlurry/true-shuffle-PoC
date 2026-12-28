@@ -126,7 +126,11 @@ export class UserHub extends DurableObject<Env> {
 				if (err instanceof SpotifyError)
 					return {
 						ok: false,
-						error: { code: err.kind, message: err.message, status: err.status || 502 },
+						error: {
+							code: err.kind,
+							message: err.message,
+							status: err.kind === "auth_config" ? 502 : err.status || 502,
+						},
 					};
 				console.error("hub error", err);
 				if (isStorageLimit(err))

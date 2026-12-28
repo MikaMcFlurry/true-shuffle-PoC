@@ -39,6 +39,16 @@ export const SPOTIFY_SCOPES = [
 	"user-modify-playback-state",
 ];
 
+// Opt-in only. Playback uses /me/player, discovery uses local history and
+// the playlists we create and write are private.
+export const SPOTIFY_SCOPES_MINIMAL = SPOTIFY_SCOPES.filter(
+	(scope) =>
+		!["playlist-modify-public", "user-top-read", "user-read-currently-playing"].includes(scope),
+);
+
+export const SPOTIFY_CONFIG_MESSAGE =
+	"true-shuffle kann sich gerade nicht bei Spotify ausweisen. Deine Anmeldung bleibt gespeichert.";
+
 export interface SpotifyEndpoints {
 	accountsBase: string;
 	apiBase: string;
@@ -61,10 +71,12 @@ export interface SpotifyTokens {
 export interface TokenStore {
 	get(): Promise<SpotifyTokens | null>;
 	set(tokens: SpotifyTokens): Promise<void>;
+	refreshFailed?(kind: "auth" | "auth_config"): void;
 }
 
 export type SpotifyErrorKind =
 	| "auth" // refresh token revoked or expired — the listener must sign in again
+	| "auth_config" // the app could not authenticate, keep the listener’s grant
 	| "premium" // the player refused because the account is not Premium
 	| "no_device" // nothing to play on
 	| "restricted" // the device does not accept remote commands
@@ -243,6 +255,7 @@ export class SpotifyClient {
 	private operationRevisions = new Map<string, number>();
 	private failedOperations = new Set<string>();
 	private refreshes = 0;
+	private refreshError?: SpotifyError;
 
 	constructor(private readonly o: ClientOptions) {}
 
@@ -421,13 +434,15 @@ export class SpotifyClient {
 		redirectUri: string,
 		state: string,
 		challenge: string,
+		minimalScopes?: string,
 	): string {
 		const u = new URL(`${e.accountsBase}/authorize`);
 		u.searchParams.set("client_id", e.clientId);
 		u.searchParams.set("response_type", "code");
 		u.searchParams.set("redirect_uri", redirectUri);
 		u.searchParams.set("state", state);
-		u.searchParams.set("scope", SPOTIFY_SCOPES.join(" "));
+		const scopes = minimalScopes === "true" ? SPOTIFY_SCOPES_MINIMAL : SPOTIFY_SCOPES;
+		u.searchParams.set("scope", scopes.join(" "));
 		u.searchParams.set("code_challenge_method", "S256");
 		u.searchParams.set("code_challenge", challenge);
 		return u.toString();
@@ -519,6 +534,7 @@ export class SpotifyClient {
 	}
 
 	private async token(force = false): Promise<string> {
+		if (this.refreshError) throw this.refreshError;
 		let t = this.cached ?? (await this.o.tokens.get());
 		if (!t) throw new SpotifyError("auth", "Nicht mit Spotify verbunden");
 		if (force || t.expiresAt - this.o.now() < 120_000) {
@@ -563,6 +579,31 @@ export class SpotifyClient {
 				"POST /api/token",
 			);
 		}
+		if (res.status === 400 || res.status === 401) {
+			// Only the OAuth error code on the refresh exchange can revoke the
+			// stored grant. An empty, malformed or unfamiliar response cannot.
+			const body = (await res.json().catch(() => null)) as SpErrorBody | null;
+			const lost = body?.error === "invalid_grant";
+			const kind = lost ? "auth" : "auth_config";
+			this.cached = null;
+			this.refreshError = new SpotifyError(
+				kind,
+				lost ? "Spotify-Anmeldung abgelaufen — bitte neu verbinden" : SPOTIFY_CONFIG_MESSAGE,
+				res.status,
+			);
+			this.o.tokens.refreshFailed?.(kind);
+			await this.metric(
+				"/api/token",
+				"refresh",
+				res.status,
+				"auth",
+				undefined,
+				null,
+				"POST",
+				startedAt,
+			);
+			throw this.refreshError;
+		}
 		if (!res.ok) {
 			const e = await this.failure(res, "/api/token", "POST");
 			await this.metric(
@@ -575,14 +616,6 @@ export class SpotifyClient {
 				"POST",
 				startedAt,
 			);
-			// invalid_grant / invalid_client: the grant is gone for good.
-			if (res.status === 400 || res.status === 401) {
-				throw new SpotifyError(
-					"auth",
-					"Spotify-Anmeldung abgelaufen — bitte neu verbinden",
-					res.status,
-				);
-			}
 			throw e;
 		}
 		await this.confirmedMetric(
@@ -805,14 +838,6 @@ export class SpotifyClient {
 	likedTracks(offset = 0): Promise<SpPaging<SpSavedTrack> | null> {
 		return this.request<SpPaging<SpSavedTrack>>("GET", "/me/tracks", {
 			query: { limit: 50, offset, market: "from_token" },
-		});
-	}
-
-	topArtists(
-		range: "short_term" | "medium_term" | "long_term" = "medium_term",
-	): Promise<SpPaging<SpArtist> | null> {
-		return this.request<SpPaging<SpArtist>>("GET", "/me/top/artists", {
-			query: { limit: 50, time_range: range },
 		});
 	}
 

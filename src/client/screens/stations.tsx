@@ -6,6 +6,7 @@ import { navigate } from "../router";
 
 /** How far a cassette is in its current pass, in plain words. Only API numbers. */
 export function heardLine(s: StationSummary): string {
+	if (s.sourceDenied && !s.ready) return "Spotify gibt diese Playlist für Apps nicht frei.";
 	if (s.importing) return "Wird gerade eingelesen …";
 	const heard =
 		s.poolSize !== null && s.freshRemaining !== null ? s.poolSize - s.freshRemaining : null;

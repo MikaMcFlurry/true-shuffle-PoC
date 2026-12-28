@@ -16,7 +16,7 @@ import { LikesStatus } from "../components/likes";
 import { RateHit, ThumbMark } from "../components/rate";
 import { factsOf, SongTags } from "../components/song-tags";
 import { Cover, MixFine, MixScale, PageBar, Section } from "../components/ui";
-import { ago, DECK_PREFIX, num, pct } from "../format";
+import { ago, DECK_PREFIX, num, pct, playlistHint } from "../format";
 import { back, navigate } from "../router";
 import { store } from "../store";
 import { playStation } from "./home";
@@ -258,28 +258,28 @@ export function SourcePicker(props: {
 					</span>
 				</label>
 			</li>
-			{lists.map((p) => (
-				<li key={p.id}>
-					<label class="row" aria-disabled={!p.readable}>
-						<input
-							type="checkbox"
-							disabled={!p.readable}
-							checked={has({ type: "playlist", id: p.id })}
-							onChange={() => toggle({ type: "playlist", id: p.id })}
-						/>
-						<span class="row__main">
-							<span class="row__title">{p.name}</span>
-							<span class="row__sub">
-								{p.readable
-									? p.total !== null
-										? `${num(p.total)} Songs`
-										: "Playlist"
-									: `von ${p.ownerName ?? "jemand anderem"} — Spotify gibt die Songs nicht heraus`}
+			{lists.map((p) => {
+				const source: StationSource = { type: "playlist", id: p.id };
+				const checked = has(source);
+				// A refused source can still be removed from an existing cassette.
+				const disabled = p.readable === false && !checked;
+				return (
+					<li key={p.id}>
+						<label class="row" aria-disabled={disabled}>
+							<input
+								type="checkbox"
+								disabled={disabled}
+								checked={checked}
+								onChange={() => toggle(source)}
+							/>
+							<span class="row__main">
+								<span class="row__title">{p.name}</span>
+								<span class="row__sub">{playlistHint(p)}</span>
 							</span>
-						</span>
-					</label>
-				</li>
-			))}
+						</label>
+					</li>
+				);
+			})}
 		</ul>
 	);
 }
@@ -542,9 +542,11 @@ export function Station({
 					</div>
 					{!summary.ready ? (
 						<p class="hint">
-							{summary.importing
-								? "Die Songs werden gerade eingelesen. Danach kannst du abspielen."
-								: "Die Kassette wird vorbereitet. Danach kannst du abspielen."}
+							{summary.sourceDenied
+								? "Spotify gibt diese Playlist für Apps nicht frei. Wähle unter „Quellen“ eine andere."
+								: summary.importing
+									? "Die Songs werden gerade eingelesen. Danach kannst du abspielen."
+									: "Die Kassette wird vorbereitet. Danach kannst du abspielen."}
 						</p>
 					) : session?.stationId === id && !playingHere ? (
 						<p class="hint">Fortsetzen spielt genau an deiner gespeicherten Stelle weiter.</p>
@@ -693,9 +695,11 @@ export function Station({
 														? "Deine Herzen in Spotify"
 														: s.type === "likes"
 															? "Jeder Daumen hoch, einmal pro Song"
-															: p && p.total !== null
-																? `${num(p.total)} Songs`
-																: "Playlist aus Spotify"}
+															: p?.readable === false
+																? playlistHint(p)
+																: p && p.total !== null
+																	? `${num(p.total)} Songs`
+																	: "Playlist aus Spotify"}
 												</span>
 											</span>
 										</li>

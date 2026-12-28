@@ -100,7 +100,15 @@ app.get("/auth/login", async (c) => {
 		maxAge: 600,
 	});
 	const redirectUri = `${origin(c)}/auth/callback`;
-	return c.redirect(SpotifyClient.authorizeUrl(endpoints(c.env), redirectUri, state, challenge));
+	return c.redirect(
+		SpotifyClient.authorizeUrl(
+			endpoints(c.env),
+			redirectUri,
+			state,
+			challenge,
+			c.env.SPOTIFY_MINIMAL_SCOPES,
+		),
+	);
 });
 
 app.get("/auth/callback", async (c) => {

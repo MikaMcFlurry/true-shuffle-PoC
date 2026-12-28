@@ -165,7 +165,11 @@ async function guarded<T>(fn: () => Promise<T>, fallback?: T): Promise<T | undef
 	} catch (err) {
 		if (
 			err instanceof SpotifyError &&
-			(err.kind === "budget" || err.kind === "rate" || err.kind === "quota" || err.kind === "auth")
+			(err.kind === "budget" ||
+				err.kind === "rate" ||
+				err.kind === "quota" ||
+				err.kind === "auth" ||
+				err.kind === "auth_config")
 		) {
 			throw err;
 		}
