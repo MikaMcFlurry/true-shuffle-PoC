@@ -125,6 +125,15 @@ describe("history audit (synthetic)", () => {
 		expect(summary.app.duplicateGaps.le3m).toBe(1);
 	});
 
+	it("a row pushed out by a closer one is looked at again (plays 60/130 s, rows 0/60/130 s)", () => {
+		const spotify = [sp(1, T0 + 60_000), sp(1, T0 + 130_000)];
+		const rows = [app(1, T0), app(1, T0 + 60_000), app(1, T0 + 130_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(2);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
+		expect(summary.app.duplicateGaps.lt10s).toBe(0);
+	});
+
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
 		const { summary } = auditHistory(
 			[app(1, T0)],

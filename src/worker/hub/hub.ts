@@ -5479,7 +5479,10 @@ export class HubCore {
 					const pl = await client.playlist(pid);
 					if (
 						pl?.items?.total !== offset ||
-						(snapshot !== undefined && pl.snapshot_id !== snapshot)
+						// Without a snapshot (a place kept before 1.4.2) nothing proves the
+						// content: from the top, as 1.4.1 did on the press.
+						snapshot === undefined ||
+						pl.snapshot_id !== snapshot
 					)
 						offset = 0;
 				}
@@ -6705,12 +6708,13 @@ export class HubCore {
 			let lookedAt = 0;
 			const afterSongLastLook = async () => {
 				if (!opts.afterSong) return;
+				// The window starts before the look: waits inside it count too.
+				lookedAt = this.now();
 				const looked = await this.sync(budget, {
 					force: true,
 					observationOnly: true,
 					playerOnly: true,
 				});
-				lookedAt = this.now();
 				const refusal = afterSongRefusal(looked);
 				if (refusal) throw new HubError("unknown", refusal);
 			};

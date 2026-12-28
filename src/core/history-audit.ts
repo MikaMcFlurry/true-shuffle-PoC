@@ -369,19 +369,28 @@ export function auditHistory(
 		//    paired one (the farther one is then the doubled count, with its gap).
 		const owner = new Map<Sp, AppPlay>();
 		for (const [r, p] of pair) owner.set(p, r);
-		list.forEach((r, i) => {
-			if (pair.has(r)) return;
+		// A row pushed out is looked at again (it may be closer to another play).
+		const index = new Map<AppPlay, number>();
+		for (const [i, r] of list.entries()) index.set(r, i);
+		const queue = list.filter((r) => !pair.has(r));
+		for (let guard = 0; queue.length > 0 && guard < 4 * list.length + 4; guard++) {
+			const r = queue.shift()!;
+			const i = index.get(r)!;
+			let best: Sp | null = null;
 			for (let k = lo[i]!; k < hi[i]!; k++) {
 				const p = plays[k]!;
 				const other = owner.get(p);
-				if (other && Math.abs(r.at - p.end) < Math.abs(other.at - p.end)) {
-					pair.delete(other);
-					pair.set(r, p);
-					owner.set(p, r);
-					return;
-				}
+				if (!other || Math.abs(other.at - p.end) <= Math.abs(r.at - p.end)) continue;
+				if (!best || Math.abs(r.at - p.end) < Math.abs(r.at - best.end)) best = p;
 			}
-		});
+			if (best) {
+				const other = owner.get(best)!;
+				pair.delete(other);
+				pair.set(r, best);
+				owner.set(best, r);
+				queue.push(other);
+			}
+		}
 		for (const r of list) {
 			const take = pair.get(r) ?? null;
 			let near: Sp | null = null;
