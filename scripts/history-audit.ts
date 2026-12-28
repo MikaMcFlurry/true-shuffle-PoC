@@ -9,10 +9,12 @@
 // Spotify: the folder of your "Extended streaming history" download, or the
 //   Streaming_History_Audio_*.json files themselves.
 //
-// Output on screen: anonymous counts and error families only (no songs, no ids,
-// no device/IP/user fields — those are never read). This summary is safe to
-// share for debugging. With --cases, a per-case list WITH song ids is written to
-// the file you name: keep it on your machine, do not paste it anywhere.
+// Output on screen: anonymous counts, known category names and month-level
+// coverage only (no songs, no ids, no exact times; device/IP/user fields of the
+// Spotify files are parsed with the file but never used or printed). This
+// summary is meant to be shareable for debugging; check it before you share it.
+// With --cases, a per-case list WITH song ids is written to a NEW file you name
+// (never overwriting one): keep it on your machine, do not paste it anywhere.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type AppPlay, auditHistory, type SpotifyEntry } from "../src/core/history-audit.ts";
@@ -77,6 +79,7 @@ for (const f of files) {
 const { summary, cases } = auditHistory(appRows, entries, {}, casesFile !== undefined);
 console.log(JSON.stringify({ ...summary, spotifyFiles: files.length }, null, 2));
 if (casesFile) {
+	// Only a NEW file, readable by you alone: never overwrites the export or a Spotify file.
 	writeFileSync(
 		casesFile,
 		JSON.stringify(
@@ -84,6 +87,7 @@ if (casesFile) {
 			null,
 			1,
 		),
+		{ flag: "wx", mode: 0o600 },
 	);
 	console.error(`Einzelfälle (nur lokal) in ${casesFile}`);
 }

@@ -225,6 +225,12 @@ export interface ClientOptions {
 	requestTimeoutMs?: number;
 	singleTransport?: boolean;
 	allowUnknownRetry?: boolean;
+	/**
+	 * With allowUnknownRetry false: the one operation an explicit listener
+	 * request may try once despite an unknown hold (1.4.2, Likes retry). Every
+	 * other held operation stays blocked; a second failure blocks it again.
+	 */
+	unknownRetryOperation?: string;
 	/** Deterministic timeout injection for the transport harness. */
 	timeoutSignal?: (timeoutMs: number) => AbortSignal;
 }
@@ -239,6 +245,11 @@ export class SpotifyClient {
 	private refreshes = 0;
 
 	constructor(private readonly o: ClientOptions) {}
+
+	/** The single operation this client may try once despite an unknown hold, if any. */
+	get unknownRetryFor(): string | undefined {
+		return this.o.allowUnknownRetry === false ? this.o.unknownRetryOperation : undefined;
+	}
 
 	/** Requests this invocation may still make. */
 	get requestsLeft(): number {
@@ -293,7 +304,8 @@ export class SpotifyClient {
 			c?.operation === operation &&
 			((c.until !== null && c.until > this.o.now()) ||
 				(c.until === null &&
-					(this.failedOperations.has(operation) || this.o.allowUnknownRetry === false)))
+					(this.failedOperations.has(operation) ||
+						(this.o.allowUnknownRetry === false && this.o.unknownRetryOperation !== operation))))
 		) {
 			await this.metric(endpoint, category, 429, "blocked", c.reason, c.retryAfter, method);
 			throw new SpotifyError(

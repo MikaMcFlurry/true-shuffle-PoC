@@ -931,13 +931,13 @@ export function Home({ state }: { state: AppState }) {
 					{state.warnings.map((w) => (
 						<div class="notice notice--warn" key={w.code}>
 							<p>{w.message}</p>
-							{/quota|rate/.test(w.code) ? (
+							{/^(quota|rate)(_devices)?$/.test(w.code) ? (
 								<button
 									type="button"
 									class="act"
 									onClick={() =>
 										void api
-											.retrySpotify()
+											.retrySpotify(w.code.endsWith("_devices") ? "devices" : "player")
 											.then(() => store.refresh(true))
 											.catch((e: Error) => store.say(e.message, "error"))
 									}

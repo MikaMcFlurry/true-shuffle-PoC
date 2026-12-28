@@ -43,7 +43,7 @@ describe("history audit (synthetic)", () => {
 		const { summary } = auditHistory(rows, spotify);
 		expect(summary.app.families.matched).toBe(1);
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
-		expect(summary.app.duplicateGaps.lt10m).toBe(1);
+		expect(summary.app.duplicateGaps.le3m).toBe(1);
 		expect(summary.app.duplicateWithoutContext).toBe(1);
 		expect(summary.app.nearPairs.lt2m).toBe(1);
 	});
@@ -54,6 +54,33 @@ describe("history audit (synthetic)", () => {
 		const { summary } = auditHistory(rows, spotify);
 		expect(summary.app.families.matched).toBe(2);
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
+	});
+
+	it("two real plays close together get one row each, not one duplicate (one-to-one in time order)", () => {
+		// Spotify: plays ending at 0:00 and 2:00; app rows at 0:00 and 0:50.
+		const spotify = [sp(1, T0, 60_000), sp(1, T0 + 2 * MIN, 60_000)];
+		const rows = [app(1, T0), app(1, T0 + 50_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(2);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
+	});
+
+	it("unknown reason values are counted as „other“, coverage only to the month", () => {
+		const { summary } = auditHistory([app(1, T0)], [sp(1, T0, 200_000, { reason_end: "x-private-value" })]);
+		expect(summary.spotify.reasonEnd).toEqual({ other: 1 });
+		expect(JSON.stringify(summary)).not.toContain("x-private-value");
+		expect(summary.spotify.firstMonth).toBe("2026-11");
+		expect(summary.app.lastMonth).toBe("2026-11");
+	});
+
+	it("stays fast and linear on a long history of one song", () => {
+		const n = 20_000;
+		const spotify = Array.from({ length: n }, (_, i) => sp(1, T0 + i * 4 * MIN));
+		const rows = Array.from({ length: n }, (_, i) => app(1, T0 + i * 4 * MIN + 1_000));
+		const started = performance.now();
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(n);
+		expect(performance.now() - started).toBeLessThan(5_000);
 	});
 
 	it("Spotify under 30 s, guest rows and rows outside the files' range are told apart", () => {

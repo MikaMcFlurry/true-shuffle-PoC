@@ -28,11 +28,12 @@ export const RELEASE: Release = Object.freeze({
 	version,
 	date: "2026-12-28",
 	changes: Object.freeze([
-		"„Nach diesem Song fortsetzen“ startet nichts mehr, wenn du inzwischen selbst etwas anderes angemacht hast.",
-		"„Erneut abgleichen“ bei den Likes macht nach einer Spotify-Sperre dort weiter, wo Spotify aufgehört hat, statt neu zu beginnen.",
-		"Ist deine Spotify-Anmeldung abgelaufen, steht auf Jetzt direkt „Neu mit Spotify verbinden“; alles Gespeicherte bleibt.",
-		"Bremst Spotify die Wiedergabe, sagt Jetzt das wieder an der Taste, mit Uhrzeit oder ehrlich „unbekannt“.",
+		"„Nach diesem Song fortsetzen“ prüft direkt davor noch einmal: hörst du etwas anderes oder ist gestoppt, startet nichts.",
+		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ einmal ab der bestätigten Stelle, statt die Playlist neu zu schreiben.",
+		"Ist deine Spotify-Anmeldung abgelaufen, steht auf Jetzt „Neu mit Spotify verbinden“; Kassetten und Verlauf bleiben.",
+		"Bremst Spotify, sagt Jetzt, was betroffen ist und frühestens wann es weitergeht, oder dass Spotify keine Zeit genannt hat.",
 	]),
+
 	known:
 		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer.",
 });

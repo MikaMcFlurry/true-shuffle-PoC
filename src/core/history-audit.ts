@@ -6,8 +6,9 @@
  * Spotify shows them once — without ever sending Spotify content anywhere.
  * This module is pure and deterministic: no network, no storage, no clock.
  * It is run on the listener's own machine (scripts/history-audit.ts), and its
- * summary holds only anonymous counts and error families: no track ids, no
- * names, no device/IP/user fields (those fields are never read at all).
+ * summary holds only anonymous counts, known category names and month-level
+ * coverage: no track ids, no names, no device/IP/user fields (the CLI parses
+ * the files but passes only the fields below on; nothing else is used or output).
  * A per-case list is produced only on explicit request and stays local.
  *
  * It never changes, deletes or "fixes" any stored play.
@@ -67,14 +68,14 @@ export interface AuditSummary {
 	app: {
 		rows: number;
 		identicalRows: number;
-		firstAt: string | null;
-		lastAt: string | null;
+		firstMonth: string | null;
+		lastMonth: string | null;
 		/** Pairs of rows of the same song closer than `nearMs`, by gap bucket. */
 		nearPairs: Record<"lt30s" | "lt2m" | "lt10m", number>;
 		/** Rows by how they were stamped relative to Spotify (only rows inside coverage). */
 		families: Record<Family, number>;
-		/** For duplicate rows: their gap to the matched Spotify end stamp, by bucket. */
-		duplicateGaps: Record<"lt10s" | "lt1m" | "lt10m" | "ge10m", number>;
+		/** For duplicate rows: their gap to the Spotify end stamp they double, by bucket (window 3 min). */
+		duplicateGaps: Record<"lt10s" | "lt1m" | "le3m", number>;
 		/** Duplicate rows by whether a context (deck/playlist) was recorded. */
 		duplicateWithContext: number;
 		duplicateWithoutContext: number;
@@ -86,9 +87,9 @@ export interface AuditSummary {
 		nonTrack: number;
 		counted: number;
 		underThreshold: number;
-		firstAt: string | null;
-		lastAt: string | null;
-		/** Entries whose ts has no explicit UTC marker (would need a time-zone guess). */
+		firstMonth: string | null;
+		lastMonth: string | null;
+		/** Entries whose ts has no explicit offset (would need a time-zone guess): counted, not matched. */
 		tsWithoutUtc: number;
 		unparsableTs: number;
 		offline: number;
@@ -123,6 +124,32 @@ function iso(ms: number | null): string | null {
 	return ms === null ? null : new Date(ms).toISOString();
 }
 
+/** Coverage is shared only to the month: enough to see gaps, no exact listening times. */
+function month(ms: number | null): string | null {
+	return ms === null ? null : new Date(ms).toISOString().slice(0, 7);
+}
+
+/** Spotify's documented reason values; anything else is counted as "other", never echoed. */
+const REASONS = new Set([
+	"appload",
+	"backbtn",
+	"clickrow",
+	"clickside",
+	"endplay",
+	"fwdbtn",
+	"logout",
+	"playbtn",
+	"popup",
+	"remote",
+	"trackdone",
+	"trackerror",
+	"unexpected-exit",
+	"unexpected-exit-while-paused",
+	"unknown",
+]);
+const reasonKey = (r: string | null | undefined) =>
+	r === null || r === undefined || r === "" ? "none" : REASONS.has(r) ? r : "other";
+
 function bump<K extends string>(rec: Record<K, number>, key: K): void {
 	rec[key] = (rec[key] ?? 0) + 1;
 }
@@ -151,15 +178,26 @@ export function auditHistory(
 	const seenSpotify = new Set<string>();
 	type Sp = { id: string; end: number; ms: number };
 	const sp: Sp[] = [];
-	for (const e of spotifyEntries) {
+	// Deterministic whatever the file order: entries sorted by all their used
+	// fields first, so of two entries sharing time, song and length the same one wins.
+	const ordered = [...spotifyEntries]
+		.map((e) => ({ e, k: JSON.stringify([e.ts, e.spotify_track_uri ?? "", e.ms_played, e.reason_start ?? "", e.reason_end ?? "", !!e.skipped, !!e.shuffle, !!e.offline, !!e.incognito_mode]) }))
+		.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0))
+		.map((x) => x.e);
+	for (const e of ordered) {
 		const key = `${e.ts}|${e.spotify_track_uri ?? ""}|${e.ms_played}`;
 		if (seenSpotify.has(key)) continue;
 		seenSpotify.add(key);
-		bump(reasonEnd, String(e.reason_end ?? "none"));
-		bump(reasonStart, String(e.reason_start ?? "none"));
+		bump(reasonEnd, reasonKey(e.reason_end));
+		bump(reasonStart, reasonKey(e.reason_start));
 		if (e.offline) offline++;
 		if (e.incognito_mode) incognito++;
-		if (typeof e.ts !== "string" || !/Z$|[+-]\d\d:?\d\d$/.test(e.ts)) tsWithoutUtc++;
+		// A time without its offset would need a guess of the zone: counted, never matched.
+		if (typeof e.ts !== "string" || !/(Z|[+-]\d\d:?\d\d)$/.test(e.ts)) {
+			tsWithoutUtc++;
+			if (!Number.isFinite(Date.parse(String(e.ts)))) unparsable++;
+			continue;
+		}
 		const end = Date.parse(e.ts);
 		if (!Number.isFinite(end)) {
 			unparsable++;
@@ -203,7 +241,10 @@ export function auditHistory(
 		lastByTrack.set(r.trackId, r.at);
 	}
 
-	// --- Match each app row to the nearest Spotify entry of the same song.
+	// --- One-to-one, in time order, per song: each Spotify play takes at most
+	// one app row; within the window the earliest open play is taken (optimal
+	// for this kind of interval matching, linear per song). An app row left over
+	// while a play of the same song lies within the window is a duplicate of it.
 	const families: Record<Family, number> = {
 		matched: 0,
 		duplicate_of_one_spotify_play: 0,
@@ -212,10 +253,10 @@ export function auditHistory(
 		guest_row: 0,
 		outside_spotify_coverage: 0,
 	};
-	const duplicateGaps = { lt10s: 0, lt1m: 0, lt10m: 0, ge10m: 0 };
+	const duplicateGaps = { lt10s: 0, lt1m: 0, le3m: 0 };
 	let dupCtx = 0;
 	let dupNoCtx = 0;
-	const claimed = new Map<Sp, AppPlay>();
+	const claimed = new Set<Sp>();
 	const note = (family: Family, r: AppPlay, s: Sp | null) => {
 		families[family]++;
 		if (withCases)
@@ -227,6 +268,7 @@ export function auditHistory(
 				gapMs: s ? r.at - s.end : null,
 			});
 	};
+	const rowsByTrack = new Map<string, AppPlay[]>();
 	for (const r of rows) {
 		if (r.ignored === 1) {
 			note("guest_row", r, null);
@@ -236,32 +278,43 @@ export function auditHistory(
 			note("outside_spotify_coverage", r, null);
 			continue;
 		}
-		let best: Sp | null = null;
-		for (const s of spByTrack.get(r.trackId) ?? []) {
-			if (Math.abs(r.at - s.end) > o.matchWindowMs) continue;
-			if (!best || Math.abs(r.at - s.end) < Math.abs(r.at - best.end)) best = s;
-		}
-		if (!best) {
-			note("app_only", r, null);
-			continue;
-		}
-		if (best.ms < o.thresholdMs) {
-			note("app_counts_spotify_skip", r, best);
-			continue;
-		}
-		if (claimed.has(best)) {
-			note("duplicate_of_one_spotify_play", r, best);
-			const gap = Math.abs(r.at - best.end);
+		const list = rowsByTrack.get(r.trackId);
+		if (list) list.push(r);
+		else rowsByTrack.set(r.trackId, [r]);
+	}
+	for (const [track, list] of [...rowsByTrack.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+		const plays = spByTrack.get(track) ?? [];
+		let j = 0;
+		for (const r of list) {
+			while (j < plays.length && plays[j]!.end < r.at - o.matchWindowMs) j++;
+			let take: Sp | null = null;
+			let near: Sp | null = null;
+			for (let k = j; k < plays.length && plays[k]!.end <= r.at + o.matchWindowMs; k++) {
+				const p = plays[k]!;
+				if (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end)) near = p;
+				if (!take && !claimed.has(p)) take = p;
+			}
+			if (take) {
+				claimed.add(take);
+				note(take.ms < o.thresholdMs ? "app_counts_spotify_skip" : "matched", r, take);
+				continue;
+			}
+			if (!near) {
+				note("app_only", r, null);
+				continue;
+			}
+			if (near.ms < o.thresholdMs) {
+				note("app_counts_spotify_skip", r, near);
+				continue;
+			}
+			note("duplicate_of_one_spotify_play", r, near);
+			const gap = Math.abs(r.at - near.end);
 			if (gap < 10_000) duplicateGaps.lt10s++;
 			else if (gap < 60_000) duplicateGaps.lt1m++;
-			else if (gap < 10 * 60_000) duplicateGaps.lt10m++;
-			else duplicateGaps.ge10m++;
+			else duplicateGaps.le3m++;
 			if (r.context) dupCtx++;
 			else dupNoCtx++;
-			continue;
 		}
-		claimed.set(best, r);
-		note("matched", r, best);
 	}
 	const counted = sp.filter((s) => s.ms >= o.thresholdMs);
 	let withoutAppRow = 0;
@@ -274,8 +327,8 @@ export function auditHistory(
 			app: {
 				rows: rows.length,
 				identicalRows: identical,
-				firstAt: iso(rows[0]?.at ?? null),
-				lastAt: iso(rows[rows.length - 1]?.at ?? null),
+				firstMonth: month(rows[0]?.at ?? null),
+				lastMonth: month(rows[rows.length - 1]?.at ?? null),
 				nearPairs,
 				families,
 				duplicateGaps,
@@ -288,8 +341,8 @@ export function auditHistory(
 				nonTrack,
 				counted: counted.length,
 				underThreshold: sp.length - counted.length,
-				firstAt: iso(spFirst),
-				lastAt: iso(spLast),
+				firstMonth: month(spFirst),
+				lastMonth: month(spLast),
 				tsWithoutUtc,
 				unparsableTs: unparsable,
 				offline,
