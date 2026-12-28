@@ -355,6 +355,23 @@ export function auditHistory(
 		const playsPaired = rowsPaired.map((r) => pair.get(r)!).sort((x, y) => x.end - y.end);
 		if (rowsPaired.every((r, i) => inWindow(r, playsPaired[i]!)))
 			for (const [i, r] of rowsPaired.entries()) pair.set(r, playsPaired[i]!);
+		// 4. Same pairs, but a closer unpaired row takes over a play from a farther
+		//    paired one (the farther one is then the doubled count, with its gap).
+		const owner = new Map<Sp, AppPlay>();
+		for (const [r, p] of pair) owner.set(p, r);
+		list.forEach((r, i) => {
+			if (pair.has(r)) return;
+			for (let k = lo[i]!; k < hi[i]!; k++) {
+				const p = plays[k]!;
+				const other = owner.get(p);
+				if (other && Math.abs(r.at - p.end) < Math.abs(other.at - p.end)) {
+					pair.delete(other);
+					pair.set(r, p);
+					owner.set(p, r);
+					return;
+				}
+			}
+		});
 		for (const r of list) {
 			const take = pair.get(r) ?? null;
 			let near: Sp | null = null;

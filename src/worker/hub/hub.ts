@@ -354,6 +354,8 @@ interface LikesSyncProgress {
 	 * exactly that start and the write can go on from there.
 	 */
 	prefix?: string;
+	/** Spotify's snapshot after the last confirmed write (1.4.2): changed there = from the top. */
+	snapshot?: string;
 }
 
 /** FNV-1a over the first `n` uris: a cheap fingerprint, no content leaves the hub. */
@@ -5429,6 +5431,7 @@ export class HubCore {
 			// never sends an acknowledged append again (B9341-01).
 			const progress = this.kvGet<LikesSyncProgress>("likes_sync_progress");
 			let restarts = progress?.rev === rev && progress.pid === pid ? (progress.restarts ?? 0) : 0;
+			let snapshot = progress?.pid === pid ? progress.snapshot : undefined;
 			const keep = (sent: LikesSyncProgress["sent"]) =>
 				this.kvSet("likes_sync_progress", {
 					rev,
@@ -5437,6 +5440,7 @@ export class HubCore {
 					sent,
 					restarts,
 					prefix: likesPrefix(uris, offset),
+					snapshot,
 				} satisfies LikesSyncProgress);
 			try {
 				// A write whose answer never came: what arrived is unknown, and no
@@ -5473,7 +5477,11 @@ export class HubCore {
 				// 1.4.2 re-review). One read, on the press only.
 				if (state.verify && offset > 0) {
 					const pl = await client.playlist(pid);
-					if (pl?.items?.total !== offset) offset = 0;
+					if (
+						pl?.items?.total !== offset ||
+						(snapshot !== undefined && pl.snapshot_id !== snapshot)
+					)
+						offset = 0;
 				}
 				// A replacing first write makes sense only if the appends after it can
 				// go out: while Spotify holds appends back (a known wait, or an unknown
@@ -5517,8 +5525,12 @@ export class HubCore {
 						offset === 0 ? Math.min(100, uris.length) : Math.min(offset + 100, uris.length);
 					keep({ from: offset, to });
 					try {
-						if (offset === 0) await client.replaceItems(pid, uris.slice(0, 100));
-						else await client.addItems(pid, uris.slice(offset, to));
+						const answer = (
+							offset === 0
+								? await client.replaceItems(pid, uris.slice(0, 100))
+								: await client.addItems(pid, uris.slice(offset, to))
+						) as { snapshot_id?: unknown } | null;
+						snapshot = typeof answer?.snapshot_id === "string" ? answer.snapshot_id : undefined;
 					} catch (err) {
 						// Refused outright: nothing was written. Otherwise (no answer, a
 						// server error) the next try asks Spotify what arrived.
@@ -6690,6 +6702,7 @@ export class HubCore {
 			// device list, a rewritten playlist) take time in which the listener may
 			// start a song; one more look right before the start (1.4.2 re-review).
 			// Refused here, nothing was sent and the prepared start is released.
+			let lookedAt = 0;
 			const afterSongLastLook = async () => {
 				if (!opts.afterSong) return;
 				const looked = await this.sync(budget, {
@@ -6697,6 +6710,7 @@ export class HubCore {
 					observationOnly: true,
 					playerOnly: true,
 				});
+				lookedAt = this.now();
 				const refusal = afterSongRefusal(looked);
 				if (refusal) throw new HubError("unknown", refusal);
 			};
@@ -6705,8 +6719,15 @@ export class HubCore {
 			const afterSongPlay = async (o: Parameters<SpotifyClient["play"]>[0]) => {
 				if (!opts.afterSong) return client.play(o);
 				try {
-					return await client.play({ ...o, noAuthRetry: true });
+					// Sent only within a few seconds of that look (a slow call before it
+					// would leave time for another song): later, nothing is sent.
+					return await client.play({ ...o, noAuthRetry: true, notAfter: lookedAt + 5_000 });
 				} catch (err) {
+					if (err instanceof SpotifyError && err.reason === "too_late")
+						throw new HubError(
+							"unknown",
+							"Spotify hat zu langsam geantwortet; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+						);
 					if (err instanceof SpotifyError && err.reason === "not_retried")
 						throw new HubError(
 							"unknown",

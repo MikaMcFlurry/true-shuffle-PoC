@@ -116,6 +116,15 @@ describe("history audit (synthetic)", () => {
 		expect(performance.now() - started).toBeLessThan(5_000);
 	});
 
+	it("one play, two rows: the row closest in time is the match, the other the doubled count", () => {
+		const spotify = [sp(1, T0 + 100_000)];
+		const rows = [app(1, T0), app(1, T0 + 100_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
+		expect(summary.app.duplicateGaps.le3m).toBe(1);
+	});
+
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
 		const { summary } = auditHistory(
 			[app(1, T0)],

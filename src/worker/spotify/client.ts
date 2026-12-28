@@ -615,7 +615,7 @@ export class SpotifyClient {
 	async request<T>(
 		inputMethod: string,
 		path: string,
-		opts: { query?: Query; body?: unknown; noAuthRetry?: boolean } = {},
+		opts: { query?: Query; body?: unknown; noAuthRetry?: boolean; notAfter?: number } = {},
 	): Promise<T | null> {
 		const method = inputMethod.toUpperCase();
 		const url = new URL(path.startsWith("http") ? path : `${this.o.endpoints.apiBase}${path}`);
@@ -633,6 +633,18 @@ export class SpotifyClient {
 			await this.guard(endpoint, category, method);
 			const token = await this.token(forced);
 			const fence = await this.guard(endpoint, category, method);
+			if (opts.notAfter !== undefined && this.o.now() > opts.notAfter)
+				throw new SpotifyError(
+					"network",
+					"Zu spät für diesen Befehl; nichts wurde gesendet",
+					0,
+					0,
+					"too_late",
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
 			this.o.budget.take();
 			const startedAt = this.o.now();
 			let res: Response;
@@ -877,9 +889,12 @@ export class SpotifyClient {
 		deviceId?: string | null;
 		/** A 401 is not sent again on its own (automatic continuation, 1.4.2). */
 		noAuthRetry?: boolean;
+		/** Not sent at all after this time (automatic continuation, 1.4.2). */
+		notAfter?: number;
 	}): Promise<unknown> {
 		return this.request("PUT", "/me/player/play", {
 			noAuthRetry: opts.noAuthRetry,
+			notAfter: opts.notAfter,
 			query: { device_id: opts.deviceId ?? undefined },
 			body: {
 				context_uri: opts.contextUri,

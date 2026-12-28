@@ -178,6 +178,29 @@ it("R132B-DUE: a 401 on the automatic start is not sent again after the login re
 	expect((await h.hub.state()).warnings.some((w) => w.code === "auth")).toBe(false);
 });
 
+it("R132B-DUE: a slow check before the automatic start (C starts meanwhile): nothing is sent", async () => {
+	const { h, c } = await dueAfterB();
+	// The release check right before the play takes long (a slow shared registry);
+	// meanwhile the listener starts C.
+	const hub = h.hub as unknown as { operationSnapshot: (op: string) => Promise<unknown> };
+	const orig = hub.operationSnapshot.bind(h.hub);
+	let slowed = false;
+	hub.operationSnapshot = async (op: string) => {
+		if (op === "PUT /me/player/play" && !slowed) {
+			slowed = true;
+			h.clock.t += 10_000;
+			h.fake.playSong("mika", c);
+		}
+		return orig(op);
+	};
+	const calls = h.fake.calls.length;
+	await h.listen(60_000);
+	expect(slowed).toBe(true);
+	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toEqual([]);
+	expect(h.fake.current()).toBe(c);
+	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
+});
+
 it("R132B-DUE: Spotify reports no player at all after the end: cancelled, nothing started", async () => {
 	const { h } = await dueAfterB();
 	h.fake.user("mika").player.deviceId = "weg";
@@ -424,6 +447,41 @@ it("R132B-LIKES-UNKNOWN-RETRY: the playlist was changed in Spotify meanwhile: th
 	// The listener removes one song from the playlist in Spotify itself; the
 	// wait passes and they press „Erneut abgleichen“ (pressed: the job may run).
 	playlist()!.items.splice(5, 1);
+	playlist()!.snapshot++;
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 10; i++) {
+		await h.listen(600_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toEqual(ids);
+	expect((await h.hub.state()).likes?.sync).toMatchObject({
+		pending: false,
+		error: null,
+		count: 1700,
+	});
+}, 120_000);
+
+it("R132B-LIKES-UNKNOWN-RETRY: a song swapped for another in Spotify (same count): the retry starts from the top and ends exact", async () => {
+	const { h, ids, playlist } = await many();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		const p = playlist();
+		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (p.items.length !== 900) return null;
+		refused++;
+		return { status: 429, headers: { "retry-after": "3600" } };
+	};
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 3; i++) {
+		await h.listen(20_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toHaveLength(900);
+	// The listener swaps one song of the playlist for another in Spotify itself; the
+	// wait passes and they press „Erneut abgleichen“ (pressed: the job may run).
+	const other = [...h.fake.tracks.keys()][1790]!;
+	playlist()!.items[5] = other;
+	playlist()!.snapshot++;
 	await h.hub.retryLikesSync();
 	for (let i = 0; i < 10; i++) {
 		await h.listen(600_000);
