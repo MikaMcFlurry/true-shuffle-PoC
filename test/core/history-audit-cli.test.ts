@@ -151,6 +151,76 @@ describe("history-audit CLI", () => {
 		}
 	});
 
+	it("a broken time, song or length in a Spotify file: refused, also beside a good entry", () => {
+		const good = plays(3, [row(300_000, "recent")]);
+		for (const bad of [
+			{ ts: "BROKEN" },
+			{ ts: "BROKEN 1" },
+			{ ts: "2026-02-30T10:00:00Z" },
+			{ spotify_track_uri: "BAD" },
+			{ spotify_track_uri: "spotify:track:SECRET" },
+			{ spotify_track_uri: 7 },
+			{ ms_played: -1 },
+		])
+			for (const content of [[{ ...entry(1), ...bad }], [entry(1), { ...entry(2), ...bad }]]) {
+				audio(0, content);
+				const r = run(good, folder());
+				expect(r.code).toBe(2);
+				expect(r.out).toBe("");
+				expect(r.err).toMatch(/Spotify-Datei 1 von 1 hat 1 Einträge/);
+				expect(r.err).not.toMatch(/SECRET|BROKEN|BAD/);
+			}
+	});
+
+	it("podcasts, audiobooks and entries without a URI are counted apart, no error", () => {
+		const { spotify_track_uri: _, ...bare } = entry(1);
+		audio(0, [
+			entry(1),
+			{ ...entry(1, "2026-11-01T11:00:00Z"), spotify_track_uri: null },
+			{ ...entry(1, "2026-11-01T12:00:00Z"), spotify_track_uri: "spotify:episode:SECRET" },
+			{ ...bare, ts: "2026-11-01T13:00:00Z", audiobook_uri: "spotify:show:SECRET" },
+		]);
+		const r = run(plays(3, [row(300_000, "recent")]), folder());
+		expect(r.code).toBe(0);
+		expect(JSON.parse(r.out).spotify).toMatchObject({ entries: 4, tracks: 1, nonTrack: 3 });
+		expect(r.out + r.err).not.toMatch(/SECRET/);
+	});
+
+	it("times without an offset: said with their number; with nothing else to match no result", () => {
+		const good = plays(3, [row(300_000, "recent")]);
+		audio(0, [entry(1), entry(2, "2026-11-01 11:00:00")]);
+		const some = run(good, folder());
+		expect(some.code).toBe(0);
+		expect(JSON.parse(some.out).spotify.tsWithoutUtc).toBe(1);
+		expect(some.err).toMatch(/1 Spotify-Einträge ohne Zeitzone/);
+		audio(0, [entry(1, "2026-11-01 11:00:00")]);
+		expect(run(good, folder())).toMatchObject({ code: 2, out: "" });
+	});
+
+	it("a length that is none is a broken export row, never an unknown length", () => {
+		audio(0, [entry(1)]);
+		const text = (v: number, length: string) =>
+			`{"schema":"ts-plays-export/${v}","rows":[[${END},"${id(1)}",null,null,0,${length}${v === 3 ? ',"recent"' : ""}]]}`;
+		for (const v of [2, 3])
+			for (const length of ["-300000", "0", "1e999", '"SECRET"']) {
+				const r = run(file("SECRET-plays.json", text(v, length)), folder());
+				expect(r.code).toBe(2);
+				expect(r.out).toBe("");
+				expect(r.err).toMatch(/1 Zeilen in unerwarteter Form/);
+				expect(r.err).not.toMatch(/SECRET/);
+			}
+		expect(run(file("SECRET-plays.json", text(3, "null")), folder()).code).toBe(0);
+	});
+
+	it("an export row whose time or song id cannot be one is refused", () => {
+		audio(0, [entry(1)]);
+		for (const r of [
+			[-1, id(1), null, null, 0, null, null],
+			[END, "SECRET", null, null, 0, null, null],
+		])
+			expect(run(plays(3, [r]), folder())).toMatchObject({ code: 2, out: "" });
+	});
+
 	it("--cases writes a new file only, never over another one", () => {
 		audio(0, [entry(1)]);
 		const good = plays(2, [row(300_000)]);

@@ -4,7 +4,12 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type AppPlay, auditHistory, type SpotifyEntry } from "../../src/core/history-audit";
+import {
+	type AppPlay,
+	auditHistory,
+	parseTs,
+	type SpotifyEntry,
+} from "../../src/core/history-audit";
 
 const id = (n: number) => `T${String(n).padStart(21, "0")}`;
 const uri = (n: number) => `spotify:track:${id(n)}`;
@@ -62,18 +67,16 @@ describe("history audit (synthetic)", () => {
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
 	});
 
-	it("a row after one play and before the next: undecided, never two clean pairs", () => {
+	it("a row after one play and before the next: never two clean pairs", () => {
 		// Spotify: plays of 60 s ending at 0:00 and 2:00; app rows at 0:00 and 0:50. The
-		// second row is a late stamp of the first play (the second began at 1:00) or,
-		// with a pause and an unknown length, an early one of the second.
+		// second began at 1:00: the second row can only be a late stamp of the first.
 		const spotify = [sp(1, T0, 60_000), sp(1, T0 + 2 * MIN, 60_000)];
 		const rows = [app(1, T0), app(1, T0 + 50_000)];
 		const { summary } = auditHistory(rows, spotify);
 		expect(summary.app.families.matched).toBe(1);
-		expect(summary.app.families.ambiguous).toBe(1);
-		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
-		expect(summary.spotify.withoutAppRow).toBe(0);
-		expect(summary.spotify.onlyAmbiguousAppRow).toBe(1);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
+		expect(summary.app.families.ambiguous).toBe(0);
+		expect(summary.spotify.withoutAppRow).toBe(1);
 	});
 
 	it("a skip and a counted play near each other: each row gets its own, no false duplicate", () => {
@@ -105,7 +108,7 @@ describe("history audit (synthetic)", () => {
 	});
 
 	it("an exact stamp is not shifted along a chain to get more pairs: skip 0 s, counted 50 s and 220 s, rows 0 s and 100 s", () => {
-		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 50_000), sp(1, T0 + 220_000)];
+		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 50_000, 45_000), sp(1, T0 + 220_000, 170_000)];
 		const rows = [app(1, T0), app(1, T0 + 100_000)];
 		const { summary } = auditHistory(rows, spotify);
 		expect(summary.app.families.app_counts_spotify_skip).toBe(1);
@@ -306,7 +309,7 @@ describe("history audit r2: which row belongs to which play", () => {
 		]);
 	});
 
-	it("„during the play“ runs from end − length + 30 s to the end", () => {
+	it("„during the play“ runs from 30 s into what was heard to the end", () => {
 		const family = (sec: number) =>
 			auditHistory([row(sec)], [play(300)], {}, true).cases[0]!.family;
 		expect(family(30)).toBe("matched");
@@ -361,6 +364,91 @@ describe("history audit r2: which row belongs to which play", () => {
 	});
 });
 
+describe("history audit r3: path, time heard and other songs decide together", () => {
+	const S = 1000;
+	const DUR = 300 * S;
+	const row = (sec: number, extra: Partial<AppPlay> = {}) =>
+		app(1, T0 + sec * S, { durationMs: DUR, ...extra });
+	const play = (sec: number, ms = DUR, n = 1) => sp(n, T0 + sec * S, ms);
+	const only = (r: AppPlay, spotify: SpotifyEntry[]) => {
+		const { summary, cases } = auditHistory([r], spotify, {}, true);
+		return { family: cases[0]!.family, stamps: summary.app.stampVsSpotifyEnd, summary };
+	};
+
+	it("review case a: a stamp at 30 s is no play of 30 s that ended at 270 s, whatever the path", () => {
+		for (const origin of ["recent", "native", "private", "settled", null] as const)
+			for (const durationMs of [DUR, null]) {
+				const { family, summary } = only(row(30, { origin, durationMs }), [
+					play(0, DUR, 2),
+					play(270, 30 * S),
+				]);
+				expect(family).toBe("app_only");
+				expect(summary.spotify.withoutAppRow).toBe(2);
+			}
+	});
+
+	it("before the end fits only what was heard after it: ms_played − 30 s", () => {
+		const native = (sec: number) => only(row(sec, { origin: "native" }), [play(300, 100 * S)]);
+		expect(native(230)).toMatchObject({ family: "matched", stamps: { duringPlay: 1 } });
+		expect(native(229.999).family).toBe("app_only");
+	});
+
+	it("a listed row belongs to an end or to nothing: 10 s either way, never inside or late", () => {
+		const recent = (sec: number, ms = DUR) =>
+			only(row(sec, { origin: "recent" }), [play(300, ms)]).family;
+		expect(recent(300)).toBe("matched");
+		expect(recent(290)).toBe("matched");
+		expect(recent(310)).toBe("matched");
+		expect(recent(289.999)).toBe("app_only");
+		expect(recent(150)).toBe("app_only");
+		expect(recent(310.001, 100 * S)).toBe("app_only");
+		// The same late stamp of an own count: a look that came late.
+		expect(only(row(311, { origin: "private" }), [play(300, 100 * S)]).family).toBe("matched");
+	});
+
+	it("another song that ended in between: the row is not inside this play", () => {
+		const r = row(100, { origin: "native" });
+		expect(only(r, [play(300)]).family).toBe("matched");
+		// Song 2 ended at 200 s, a podcast at 200 s: this play began after it.
+		expect(only(r, [play(200, 60 * S, 2), play(300)]).family).toBe("app_only");
+		const podcast = { ...play(200, 60 * S), spotify_track_uri: null };
+		expect(only(r, [podcast, play(300)]).family).toBe("app_only");
+		// Ended by the time of the stamp, after this play, or never played: no matter.
+		expect(only(r, [play(100, 60 * S, 2), play(300)]).family).toBe("matched");
+		expect(only(r, [play(300, 60 * S, 2), play(300)]).family).toBe("matched");
+		expect(only(r, [play(200, 0, 2), play(300)]).family).toBe("matched");
+		// Seen through entries of this very song and several others.
+		expect(
+			only(r, [play(150, 40 * S, 3), play(160, 9 * S, 2), play(170, 9 * S), play(300)]).family,
+		).toBe("app_only");
+	});
+
+	it("review case b: exact at a 5 s play, 5 s from a counted one without a row: undecided", () => {
+		const { family, summary } = only(row(305), [play(300), play(305, 5 * S)]);
+		expect(family).toBe("ambiguous");
+		expect(summary.spotify.withoutAppRow).toBe(0);
+		expect(summary.spotify.onlyAmbiguousAppRow).toBe(1);
+	});
+
+	it("the counted one has its own row: the exact skip stays a skip, in any order", () => {
+		const spotify = [play(300), play(305, 5 * S)];
+		for (const rows of [
+			[row(300), row(305)],
+			[row(305), row(300)],
+		]) {
+			const { app: a } = auditHistory(rows, spotify).summary;
+			expect(a.families).toMatchObject({ matched: 1, app_counts_spotify_skip: 1, ambiguous: 0 });
+		}
+	});
+
+	it("no better stamp for the skip: the counted play wins, for the row says 30 s were heard", () => {
+		// Exact at the counted one; both only tolerated; both exact.
+		expect(only(row(300), [play(300), play(305, 5 * S)]).family).toBe("matched");
+		expect(only(row(303), [play(300), play(305, 5 * S)]).family).toBe("matched");
+		expect(only(row(301), [play(300), play(301, 1 * S)]).family).toBe("matched");
+	});
+});
+
 describe("history audit r2: long and dense series of one song", () => {
 	const timed = <T>(fn: () => T): T => {
 		const started = performance.now();
@@ -409,6 +497,19 @@ describe("history audit r2: long and dense series of one song", () => {
 			ambiguous: 0,
 		});
 		expect(summary.spotify.withoutAppRow).toBe(missing);
+	});
+
+	it("one entry claiming a month of listening does not make every row look at every play", () => {
+		const n = 20_000;
+		const spotify = [sp(1, T0 - MIN, 30 * 24 * 60 * MIN)];
+		for (let i = 0; i < n; i++) spotify.push(sp(1, T0 + i * MIN, 59_000));
+		// 25 s before each end: never settled by the pairing at the ends.
+		const rows = Array.from({ length: n }, (_, i) => app(1, T0 + i * MIN - 25_000));
+		const started = performance.now();
+		const { summary } = auditHistory(rows, spotify);
+		const took = performance.now() - started;
+		expect(Object.values(summary.app.families).reduce((a, b) => a + b, 0)).toBe(n);
+		expect(took).toBeLessThan(5_000);
 	});
 
 	it("8,000 plays and rows one second apart stay fast and add up", () => {
@@ -467,7 +568,7 @@ describe("history audit r2: any input adds up", () => {
 			station: fc.constantFrom(null, 1),
 			ignored: fc.constantFrom(0 as const, 0 as const, 1 as const),
 			durationMs: fc.constantFrom(null, 60_000, 300_000),
-			origin: fc.constantFrom(null, "recent" as const, "private" as const),
+			origin: fc.constantFrom(null, "recent" as const, "private" as const, "native" as const),
 		});
 		const playArb = fc
 			.record({ n: fc.constantFrom(1, 2), s: sec, ms: fc.integer({ min: 0, max: 300 }) })
@@ -493,6 +594,25 @@ describe("history audit r2: any input adds up", () => {
 			),
 			{ numRuns: 500 },
 		);
+	});
+});
+
+describe("history audit r3: what counts as a time", () => {
+	it("only an ISO time; without its offset it is a time, but never matched", () => {
+		const at = Date.parse("2026-11-01T10:05:00Z");
+		expect(parseTs("2026-11-01T10:05:00Z")).toEqual({ time: at, utc: true });
+		expect(parseTs("2026-11-01T11:05:00+01:00")).toEqual({ time: at, utc: true });
+		expect(parseTs("2026-11-01 10:05:00")).toMatchObject({ utc: false });
+		expect(parseTs("2026-11-01 10:05:00").time).not.toBeNull();
+		for (const bad of [
+			"BROKEN",
+			"BROKEN 1",
+			"",
+			"2026-02-30T10:00:00Z",
+			"2026-13-01T10:00:00Z",
+			"1",
+		])
+			expect(parseTs(bad)).toEqual({ time: null, utc: false });
 	});
 });
 

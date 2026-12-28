@@ -25,7 +25,9 @@ import {
 	auditHistory,
 	PLAY_ORIGINS,
 	type PlayOrigin,
+	parseTs,
 	type SpotifyEntry,
+	trackId as songOf,
 } from "../src/core/history-audit.ts";
 
 /** Ends the run with a fixed sentence; nothing of the input is ever in it. */
@@ -76,13 +78,19 @@ function readExport(path: string): { rows: AppPlay[]; version: number } {
 		const [at, trackId, context, station, ignored, duration = null, origin = null] = r as unknown[];
 		if (
 			!isInt(at) ||
-			Math.abs(at) > 8.64e15 ||
+			at < 0 ||
+			at > 8.64e15 ||
 			typeof trackId !== "string" ||
-			trackId === "" ||
+			!/^[A-Za-z0-9]{22}$/.test(trackId) ||
 			!textOrNull(context) ||
 			!(station === null || isInt(station)) ||
 			(ignored !== 0 && ignored !== 1) ||
-			!(duration === null || typeof duration === "number") ||
+			// null = unknown. A length of zero, below it or beyond any number is a
+			// broken row, not an unknown one ("1e999" is Infinity to JSON.parse).
+			!(
+				duration === null ||
+				(typeof duration === "number" && Number.isFinite(duration) && duration > 0)
+			) ||
 			!(origin === null || PLAY_ORIGINS.includes(origin as PlayOrigin))
 		) {
 			odd++;
@@ -98,7 +106,7 @@ function readExport(path: string): { rows: AppPlay[]; version: number } {
 			context,
 			station,
 			ignored,
-			durationMs: isInt(duration) && duration > 0 ? duration : null,
+			durationMs: duration as number | null,
 			origin: origin as PlayOrigin | null,
 		});
 	}
@@ -113,19 +121,29 @@ function readExport(path: string): { rows: AppPlay[]; version: number } {
 	return { rows, version };
 }
 
-/** Only these fields are taken; username, ip, platform, conn_country, names are never read. */
+/**
+ * One entry, or null when a field the comparison rests on is broken: the time,
+ * ms_played, or a URI that is neither a song's nor another Spotify one. No URI
+ * at all is fine (podcasts, audiobooks): such entries are counted, never matched.
+ * Only these fields are taken; username, ip, platform, conn_country, names are never read.
+ */
 function pick(raw: unknown): SpotifyEntry | null {
 	if (!raw || typeof raw !== "object") return null;
 	const e = raw as Record<string, unknown>;
 	const text = (v: unknown) => (typeof v === "string" ? v : null);
 	const flag = (v: unknown) => (typeof v === "boolean" ? v : null);
-	if (typeof e.ts !== "string") return null;
+	if (typeof e.ts !== "string" || parseTs(e.ts).time === null) return null;
 	if (typeof e.ms_played !== "number" || !Number.isFinite(e.ms_played) || e.ms_played < 0)
 		return null;
+	const uri = e.spotify_track_uri ?? null;
+	if (uri !== null) {
+		if (typeof uri !== "string") return null;
+		if (uri !== "" && !songOf(uri) && !/^spotify:(?!track:)[a-z]+:./.test(uri)) return null;
+	}
 	return {
 		ts: e.ts,
 		ms_played: e.ms_played,
-		spotify_track_uri: text(e.spotify_track_uri),
+		spotify_track_uri: uri,
 		reason_start: text(e.reason_start),
 		reason_end: text(e.reason_end),
 		skipped: flag(e.skipped),
@@ -149,7 +167,7 @@ function readSpotify(paths: readonly string[]): { entries: SpotifyEntry[]; files
 	if (files.length === 0)
 		refuse("Keine Spotify-Dateien „Streaming_History_Audio_*.json“ gefunden. Kein Abgleich.");
 	const entries: SpotifyEntry[] = [];
-	let tracks = 0;
+	let usable = 0;
 	for (const [i, f] of files.entries()) {
 		const what = `Spotify-Datei ${i + 1} von ${files.length}`;
 		const data = readJson(f, what);
@@ -162,14 +180,15 @@ function readSpotify(paths: readonly string[]): { entries: SpotifyEntry[]; files
 				continue;
 			}
 			entries.push(e);
-			if (e.spotify_track_uri) tracks++;
+			if (songOf(e.spotify_track_uri) && parseTs(e.ts).utc) usable++;
 		}
 		if (odd > 0)
 			refuse(
 				`${what} hat ${odd} Einträge in unerwarteter Form (erwartet: erweiterter Streaming-Verlauf). Kein Abgleich.`,
 			);
 	}
-	if (tracks === 0) refuse("Die Spotify-Dateien enthalten keine Songs. Kein Abgleich.");
+	if (usable === 0)
+		refuse("Die Spotify-Dateien enthalten keinen Song mit eindeutiger Zeit (UTC). Kein Abgleich.");
 	return { entries, files: files.length };
 }
 
@@ -210,10 +229,14 @@ function main(args: readonly string[]): void {
 	}
 	if (app.version === 1)
 		console.error(
-			"Hinweis: Export v1 ohne Songlänge und ohne Herkunft. Zeilen, die nur mit der Länge zuzuordnen wären, können als „app_only“ oder „outside_spotify_coverage“ erscheinen; ein neuer Export hat die Länge.",
+			"Hinweis: Export v1 ohne Songlänge und ohne Herkunft. Stempel nach dem Songende werden großzügiger zugeordnet, und Zeilen ohne Treffer am Rand des Zeitraums lassen sich nicht sicher in „app_only“ und „outside_spotify_coverage“ trennen; ein neuer Export hat die Länge.",
 		);
 	else if (app.version === 2)
 		console.error("Hinweis: Export v2 ohne Herkunft. Alle Schreibwege sind nur geschätzt.");
+	if (summary.spotify.tsWithoutUtc > 0)
+		console.error(
+			`Hinweis: ${summary.spotify.tsWithoutUtc} Spotify-Einträge ohne Zeitzone sind gezählt, aber nicht zugeordnet. Der Abgleich ist dort unvollständig; Zeilen dazu können als „app_only“ erscheinen.`,
+		);
 	console.log(JSON.stringify({ ...summary, spotifyFiles: spotify.files }, null, 2));
 }
 

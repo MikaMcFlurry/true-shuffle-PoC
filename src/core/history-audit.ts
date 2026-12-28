@@ -59,9 +59,11 @@ export interface SpotifyEntry {
 export interface AuditOptions {
 	/** Spotify counts a stream from 30 s; true-shuffle does too (PLAY_THRESHOLD_MS). */
 	thresholdMs?: number;
+	/** A stamp this close to Spotify's end is exact: the download gives whole seconds only. */
+	exactMs?: number;
 	/** An app stamp this close to Spotify's end stamp sits "at the end". */
 	endToleranceMs?: number;
-	/** How far after Spotify's end (or before it, song length unknown) a stamp may still belong to it. */
+	/** How far after Spotify's end an own count may still belong to that play. */
 	matchWindowMs?: number;
 	/** Two app rows of the same song closer than this are counted as a near pair. */
 	nearMs?: number;
@@ -78,10 +80,12 @@ export type Family =
 	| "duplicate_of_one_spotify_play"
 	/**
 	 * the row fits several Spotify plays and at least one of them has no row: a
-	 * duplicate plus a missing play, or a play of its own. Left undecided.
+	 * duplicate plus a missing play, or a play of its own. Also a row stamped at
+	 * the end of a skip that fits a counted play without a row less closely.
+	 * Left undecided.
 	 */
 	| "ambiguous"
-	/** no Spotify play of the song fits the row (a long pause can cause this, too). */
+	/** no Spotify play of the song fits the row (a pause can cause this, too). */
 	| "app_only"
 	/** the only Spotify entries the row fits are under 30 s (Spotify: a skip). */
 	| "app_counts_spotify_skip"
@@ -94,11 +98,11 @@ export type Family =
 export type StampBucket =
 	/** within ±10 s of Spotify's end. Every write path can stamp there. */
 	| "atEnd"
-	/** more than 10 s before the end, no earlier than end − length + 30 s. */
+	/** own counts only: more than 10 s before the end, 30 s or more into what Spotify says was heard. */
 	| "duringPlay"
-	/** more than 10 s after the end, no more than the unplayed rest of the song. */
+	/** own counts only: more than 10 s after the end, no more than the unplayed rest of the song. */
 	| "afterEnd"
-	/** more than 10 s before the end, the song's length unknown (export v1). */
+	/** like duringPlay, but the song's length is unknown (export v1). */
 	| "unknownDuration";
 
 /** What the time alone suggests about a row whose write path was not recorded. */
@@ -202,17 +206,34 @@ const LIMITS = [
 	"Zuordnung nur über Song und Zeit. „matched“ und „duplicate_of_one_spotify_play“ sind Indizien, keine belegte Ursache.",
 	"„ambiguous“: Dublette plus fehlende Wiedergabe oder eigene Wiedergabe, die Zeiten entscheiden es nicht.",
 	"„recorded“: Schreibweg beim Speichern festgehalten. „estimated“: nur aus dem Zeitabstand geschätzt.",
-	"Lange Pausen innerhalb eines Songs stehen nicht im Spotify-Download und können Zeilen als „app_only“ erscheinen lassen.",
+	"Pausen innerhalb eines Songs stehen nicht im Spotify-Download und können Zeilen als „app_only“ erscheinen lassen.",
+	"Spotify-Zeiten ohne Zeitzone („tsWithoutUtc“) werden gezählt, aber nie zugeordnet; Zeilen dazu können als „app_only“ erscheinen.",
 ] as const;
 
 const DEFAULTS: Required<AuditOptions> = {
 	thresholdMs: 30_000,
+	exactMs: 1_000,
 	endToleranceMs: 10_000,
 	matchWindowMs: 3 * 60_000,
 	nearMs: 10 * 60_000,
 };
 
-function trackId(uri: string | null | undefined): string | null {
+/**
+ * One Spotify time: its moment (null = no time at all) and whether it names
+ * its offset. Only the ISO form counts; Date.parse alone reads far too much
+ * ("BROKEN 1" is a date to it, and February 30 is March 2).
+ */
+export function parseTs(ts: string): { time: number | null; utc: boolean } {
+	const m = /^(\d{4})-(\d\d)-(\d\d)[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?$/.exec(ts);
+	const time = m ? Date.parse(ts) : Number.NaN;
+	const day = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+	if (!m || !Number.isFinite(time) || day?.getUTCDate() !== Number(m[3]))
+		return { time: null, utc: false };
+	return { time, utc: m[4] !== undefined };
+}
+
+/** The song id of a Spotify track URI; null for anything else. */
+export function trackId(uri: string | null | undefined): string | null {
 	const m = uri ? /^spotify:track:([A-Za-z0-9]{22})$/.exec(uri) : null;
 	return m ? m[1]! : null;
 }
@@ -356,6 +377,12 @@ function closestPairs(
 /**
  * Compare. Deterministic: the same inputs give the same summary, whatever
  * order the files or rows come in.
+ *
+ * Cost: sorting and the pairing at the ends are O(n log n). Rows left after
+ * that are held against the plays of their song near them in time: rows ×
+ * plays in that window. One account plays one song at a time, so that is a
+ * handful; many overlapping plays of one song in the files make it grow, in
+ * the worst case to rows × plays of the song.
  */
 export function auditHistory(
 	appRows: readonly AppPlay[],
@@ -375,16 +402,16 @@ export function auditHistory(
 	let unparsable = 0;
 	let offline = 0;
 	let incognito = 0;
-	type Sp = { end: number; ms: number };
+	/** `other`: when another song (or podcast) last ended before this one did. */
+	type Sp = { end: number; ms: number; other: number };
 	const sp: Sp[] = [];
 	const spByTrack = new Map<string, Sp[]>();
 	const ordered = spotifyEntries
 		.map((e) => {
 			const ts = String(e.ts);
-			const parsed = Date.parse(ts);
-			const time = Number.isFinite(parsed) ? parsed : null;
+			const { time, utc } = parseTs(ts);
 			// A time without its offset would need a guess of the zone: counted, never matched.
-			const end = /(Z|[+-]\d\d:?\d\d)$/.test(ts) ? time : null;
+			const end = utc ? time : null;
 			const ms = Math.max(0, Number(e.ms_played) || 0);
 			// The moment itself, not its spelling, says whether two entries are one play.
 			const play = [end, end === null ? ts : "", e.spotify_track_uri ?? "", ms];
@@ -400,6 +427,25 @@ export function auditHistory(
 		})
 		.sort((a, b) => compareKeys(a.key, b.key));
 	let entries = 0;
+	// What was last heard to its end, and the last thing before that was not the
+	// same; entries ending in one moment are not "before" each other.
+	type Last = { what: string; end: number };
+	let last: Last | null = null;
+	let lastOther: Last | null = null;
+	let moment: Last[] = [];
+	const heard = (what: string, end: number, ms: number): number => {
+		if (moment.length > 0 && moment[0]!.end !== end) {
+			for (const x of moment) {
+				if (last && last.what !== x.what) lastOther = last;
+				last = x;
+			}
+			moment = [];
+		}
+		// Not played at all: nothing came between.
+		if (ms > 0) moment.push({ what, end });
+		const before: Last | null = last?.what === what ? lastOther : last;
+		return before?.end ?? Number.NEGATIVE_INFINITY;
+	};
 	for (const [i, { e, time, end, ms, play }] of ordered.entries()) {
 		if (i > 0 && compareKeys(ordered[i - 1]!.play, play) === 0) continue;
 		entries++;
@@ -413,11 +459,12 @@ export function auditHistory(
 			continue;
 		}
 		const id = trackId(e.spotify_track_uri);
+		const other = heard(id ?? "", end, ms);
 		if (!id) {
 			nonTrack++;
 			continue;
 		}
-		const s: Sp = { end, ms };
+		const s: Sp = { end, ms, other };
 		sp.push(s);
 		const list = spByTrack.get(id);
 		if (list) list.push(s);
@@ -481,26 +528,31 @@ export function auditHistory(
 		no_reference: 0,
 	};
 
+	/** The latest a stamp can lie before the end: 30 s were heard by then (a skip: all of it). */
+	const reach = (p: Sp) => (p.ms >= o.thresholdMs ? p.ms - o.thresholdMs : p.ms);
 	/**
-	 * Can this row be this Spotify play, and where in it is it stamped? The row
-	 * says "30 s were heard by then": inside the play that is end − length + 30 s
-	 * at the earliest. After the end, only a look that came late to a song left
-	 * early explains it: no later than its unplayed rest would have run. With
-	 * the length unknown Spotify's ms_played and the window stand in for it.
+	 * Can this row be this Spotify play, and where in it is it stamped? Judged by
+	 * the write path, by how long Spotify heard the song and by its length:
+	 * - A listing carries Spotify's own end: at the end or not at all.
+	 * - An own count says "30 s were heard by then". Before the end, what was
+	 *   heard after it is therefore at most ms_played − 30 s, and no other song
+	 *   ended in between (this play would have begun after that). The length says
+	 *   nothing here: a song left after 30 s was not running 4 minutes earlier.
+	 * - After the end, only a look that came late to a song left early explains
+	 *   it: no later than its unplayed rest would have run.
+	 * A row without a stored path (null) may be either and is judged as an own count.
 	 */
 	const fitOf = (r: AppPlay, p: Sp): StampBucket | null => {
 		const before = p.end - r.at;
 		if (Math.abs(before) <= o.endToleranceMs) return "atEnd";
+		if (originOf(r) === "recent") return null;
 		const d = length(r);
 		if (before < 0) {
 			const late = -before;
 			return late <= o.matchWindowMs && (d === null || late <= d - p.ms) ? "afterEnd" : null;
 		}
-		const inside = d === null ? "unknownDuration" : "duringPlay";
-		// A skip: only what Spotify saw play of it.
-		if (p.ms < o.thresholdMs) return before <= p.ms ? inside : null;
-		const reach = d === null ? Math.max(o.matchWindowMs, p.ms - o.thresholdMs) : d - o.thresholdMs;
-		return before <= reach ? inside : null;
+		if (before > reach(p) || p.other > r.at) return null;
+		return d === null ? "unknownDuration" : "duringPlay";
 	};
 	const note = (family: Family, r: AppPlay, s: Sp | null) => {
 		total[family]++;
@@ -554,17 +606,24 @@ export function auditHistory(
 	for (const [track, list] of [...rowsByTrack.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
 		const plays = spByTrack.get(track) ?? [];
 		const isCounted = (p: Sp) => p.ms >= o.thresholdMs;
-		// 1. A stamp at a play's end belongs to that play, the closest first;
-		//    plays Spotify counts before its skips.
+		// 1. A stamp at a play's end belongs to that play, the closest first:
+		//    exact stamps before tolerated ones, so a play 5 s away never beats
+		//    the one ending in that very second. Equally close, plays Spotify
+		//    counts come before its skips: every row says 30 s were heard.
 		const taken = new Map<AppPlay, Sp>();
-		for (const counted of [true, false]) {
+		for (const [counted, within] of [
+			[true, o.exactMs],
+			[false, o.exactMs],
+			[true, o.endToleranceMs],
+			[false, o.endToleranceMs],
+		] as const) {
 			const open = list.filter((r) => !taken.has(r));
-			const ends = plays.filter((p) => isCounted(p) === counted);
+			const ends = plays.filter((p) => isCounted(p) === counted && !holder.has(p));
 			if (open.length === 0 || ends.length === 0) continue;
 			for (const [i, k] of closestPairs(
 				open.map((r) => r.at),
 				ends.map((p) => p.end),
-				o.endToleranceMs,
+				within,
 			)) {
 				taken.set(open[i]!, ends[k]!);
 				holder.set(ends[k]!, open[i]!);
@@ -573,8 +632,9 @@ export function auditHistory(
 		// 2. Every other row: the plays it fits, taken or not. Never a largest
 		//    possible matching: that would turn "one play counted twice, the next
 		//    one missing" into two clean pairs.
-		let longest = 0;
-		for (const p of plays) if (p.ms > longest) longest = p.ms;
+		//    `begun[k]`: the earliest stamp play k or any later one can explain.
+		const begun = plays.map((p) => p.end - reach(p));
+		for (let k = begun.length - 2; k >= 0; k--) begun[k] = Math.min(begun[k]!, begun[k + 1]!);
 		const firstAt = (t: number) => {
 			let a = 0;
 			let b = plays.length;
@@ -587,14 +647,9 @@ export function auditHistory(
 		};
 		type Candidates = { counted: Sp[]; near: Sp | null; skip: Sp | null };
 		const candidates = (r: AppPlay): Candidates => {
-			const d = length(r);
-			const ahead = Math.max(
-				o.endToleranceMs,
-				d === null ? Math.max(o.matchWindowMs, longest) : Math.max(d, o.thresholdMs),
-			);
 			const c: Candidates = { counted: [], near: null, skip: null };
 			const from = firstAt(r.at - Math.max(o.matchWindowMs, o.endToleranceMs));
-			for (let k = from; k < plays.length && plays[k]!.end <= r.at + ahead; k++) {
+			for (let k = from; k < plays.length && begun[k]! <= r.at + o.endToleranceMs; k++) {
 				const p = plays[k]!;
 				if (fitOf(r, p) === null) continue;
 				const closer = (q: Sp | null) => !q || Math.abs(p.end - r.at) < Math.abs(q.end - r.at);
@@ -622,13 +677,13 @@ export function auditHistory(
 		// 4. What is left is surplus, undecided, or has no play at all.
 		for (const r of list) {
 			const own = taken.get(r);
-			if (own) {
-				note(isCounted(own) ? "matched" : "app_counts_spotify_skip", r, own);
+			if (own && isCounted(own)) {
+				note("matched", r, own);
 				continue;
 			}
 			const { counted, near, skip } = candidates(r);
 			if (!near) {
-				if (skip) note("app_counts_spotify_skip", r, skip);
+				if (skip) note("app_counts_spotify_skip", r, own ?? skip);
 				else if (
 					spFirst === null ||
 					spLast === null ||
@@ -639,10 +694,16 @@ export function auditHistory(
 				else note("app_only", r, null);
 				continue;
 			}
+			// At a skip's end, yet a counted play without a row fits, too: the better
+			// stamp speaks for the skip, the 30 s for the other. Not decided here.
 			const open = counted.filter((p) => !holder.has(p));
 			if (open.length > 0) {
 				note("ambiguous", r, near);
 				for (const p of open) maybe.add(p);
+				continue;
+			}
+			if (own) {
+				note("app_counts_spotify_skip", r, own);
 				continue;
 			}
 			note("duplicate_of_one_spotify_play", r, near);
