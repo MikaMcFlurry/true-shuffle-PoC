@@ -1,6 +1,6 @@
 # Regel-Schalter
 
-Unter **Mehr → Regel-Schalter** steht die aktuelle Einstellung für alle angemeldeten Hörer.
+Unter **Mehr → App → Regel-Schalter** steht die aktuelle Einstellung für alle angemeldeten Hörer.
 Die Anmeldeliste und die Zuordnung für Home Assistant erteilen keine Adminrechte.
 Nur wer die Worker-Konfiguration verwaltet, kann die optionale Textvariable
 `COMPLIANCE` ändern. Die App hat dafür keinen Schreibzugriff.
