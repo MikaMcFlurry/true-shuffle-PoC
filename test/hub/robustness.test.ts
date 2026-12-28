@@ -538,7 +538,8 @@ describe("the listener's own choices and long stops (red-team 6)", () => {
 			await h.listen(20 * MINUTE_MS);
 			expect(heard.get(t)?.length).toBe(1);
 			expect(heard.get(t)![0]).toBeLessThan(30_000);
-		});
+			// Simulates up to 20 h of hub alarms: 10–17 s alone, longer on a busy machine.
+		}, 60_000);
 
 	it("without Spotify access the hub looks only a few times an hour", async () => {
 		const h = await onboarded({ tracks: 300 });
