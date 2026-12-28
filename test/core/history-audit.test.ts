@@ -84,6 +84,15 @@ describe("history audit (synthetic)", () => {
 		expect(summary.spotify.withoutAppRow).toBe(0);
 	});
 
+	it("a skip before two counted plays, rows at both counted plays: two exact pairs", () => {
+		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 60_000), sp(1, T0 + 120_000)];
+		const rows = [app(1, T0 + 60_000), app(1, T0 + 120_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(2);
+		expect(summary.app.families.app_counts_spotify_skip).toBe(0);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+	});
+
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
 		const { summary } = auditHistory([app(1, T0)], [sp(1, T0, 200_000, { reason_end: "x-private-value" })]);
 		expect(summary.spotify.reasonEnd).toEqual({ other: 1 });

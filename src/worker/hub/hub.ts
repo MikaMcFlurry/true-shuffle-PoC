@@ -5376,11 +5376,9 @@ export class HubCore {
 			this.kvSet("likes_sync_explicit", { op: heldOp, at: this.now() });
 		} else {
 			// A second press before the job ran keeps the first one's explicit
-			// attempt (renewed); only an expired one goes (1.4.2 review).
+			// attempt, renewed, also after its ten minutes (1.4.2 review).
 			const earlier = this.kvGet<{ op: string; at: number }>("likes_sync_explicit");
-			if (earlier && this.now() - earlier.at < 10 * 60_000)
-				this.kvSet("likes_sync_explicit", { op: earlier.op, at: this.now() });
-			else this.kvDel("likes_sync_explicit");
+			if (earlier) this.kvSet("likes_sync_explicit", { op: earlier.op, at: this.now() });
 		}
 		this.enqueue("likes-sync", "likes-sync", {}, 2, delay);
 		this.db.run(
@@ -5481,16 +5479,17 @@ export class HubCore {
 				if (offset === 0 && uris.length > 100) {
 					const op = "POST /playlists/:id/items";
 					const hold = (await this.operationSnapshot(op)).cooldown;
-					// Spotify confirmed more than a hundred of ours there: replacing now
-					// would drop them, and an append refused once more leaves it shrunk.
-					// Then even „Erneut abgleichen“ waits until appends are accepted again
-					// (a successful append anywhere lifts the hold; 1.4.2 review).
-					const confirmedMore =
-						!!progress && progress.pid === pid && !progress.sent && progress.offset > 100;
+					// A known wait, or an unknown one this run may not try: nothing is written.
 					const blocking =
 						hold &&
 						((hold.until !== null && hold.until > this.now()) ||
-							(hold.until === null && (client.unknownRetryFor !== op || confirmedMore)));
+							(hold.until === null && client.unknownRetryFor !== op));
+					// „Erneut abgleichen“ on an unknown wait: first one append, which Spotify
+					// either refuses (nothing changed, the playlist keeps all it holds) or
+					// accepts (the wait is over); only then the replacing write. Replacing
+					// first could leave the playlist at a hundred (1.4.2 re-review).
+					if (hold && !blocking && hold.until === null)
+						await client.addItems(pid, uris.slice(100, 200));
 					if (blocking)
 						throw new SpotifyError(
 							hold.kind,
@@ -6679,6 +6678,16 @@ export class HubCore {
 				return { ok: true, deviceName: target.name, acceptedAt: this.now() };
 			}
 			const replacedSong = this.shownHeardSong();
+			// Automatic continuation: Spotify calls since the last look (modes, a
+			// device list, a rewritten playlist) take time in which the listener may
+			// start a song; one more look right before the start (1.4.2 re-review).
+			// Refused here, nothing was sent and the prepared start is released.
+			const afterSongLastLook = async () => {
+				if (!opts.afterSong) return;
+				const looked = await this.sync(budget, { force: true, observationOnly: true, playerOnly: true });
+				const refusal = afterSongRefusal(looked);
+				if (refusal) throw new HubError("unknown", refusal);
+			};
 			const start = async (device: { id: string; name: string }) => {
 				// Only a successful observation from this command can avoid mode writes.
 				// Unknown modes and a different target retain the ordered-start sequence.
@@ -6686,6 +6695,7 @@ export class HubCore {
 				if (!sameDevice || !snapshot?.obs || snapshot.obs.shuffle)
 					await client.setShuffle(false, device.id);
 				if (!sameDevice || snapshot?.repeat !== "off") await client.setRepeat("off", device.id);
+				await afterSongLastLook();
 				// Home Assistant: too little of its call left → nothing is sent.
 				budget.beforeStart();
 				session!.pending = { ...session!.pending!, phase: "submitted" };
@@ -6736,6 +6746,7 @@ export class HubCore {
 				for (let i = 100; i < uris.length; i += 100)
 					await client.addItems(playlistId, uris.slice(i, i + 100));
 				this.kvDel(`deck_intent:${stationId}`);
+				await afterSongLastLook();
 				budget.beforeStart();
 				await client.play({
 					contextUri: session.contextUri,
@@ -6792,6 +6803,11 @@ export class HubCore {
 	}
 
 	private playError(err: unknown, transportAttempted = false): PlayResult {
+		// A confirmed wait is said with it, never as „gleich noch einmal“ (1.4.2 re-review).
+		const waitSaid = (ms: number | null | undefined) =>
+			ms && ms > 0
+				? `Frühestens in ${Math.ceil(ms / 60_000)} Min. nimmt Spotify wieder an.`
+				: "Wann Spotify wieder annimmt, hat es nicht gesagt; ein Tipp versucht es einmal.";
 		if (
 			transportAttempted &&
 			!(err instanceof HubError) &&
@@ -6827,10 +6843,10 @@ export class HubCore {
 					);
 				case "rate":
 					this.setBackoff(err.retryAfterMs, "rate");
-					return fail("rate", "Spotify bremst gerade — gleich noch einmal versuchen.");
+					return fail("rate", `Spotify bremst gerade. ${waitSaid(err.retryAfterMs)}`);
 				case "quota":
 					if (!err.scope) this.setBackoff(err.retryAfterMs, "quota");
-					return fail("quota", "Spotify-Kontingent aufgebraucht — bitte später erneut.");
+					return fail("quota", `Spotify-Kontingent aufgebraucht. ${waitSaid(err.retryAfterMs)}`);
 				case "auth":
 					this.markAuthLost();
 					return fail("auth", "Spotify-Anmeldung abgelaufen — bitte neu verbinden.");
@@ -9087,10 +9103,22 @@ export class HubCore {
 			});
 		}
 		if (commandHeld.length > 0) {
+			// Each key with its own wait: an unknown wait on one never hides a known
+			// time on another.
+			const keys = [
+				["Starten", ["PUT /me/player/play", "PUT /me/player/shuffle", "PUT /me/player/repeat"]],
+				["Pause", ["PUT /me/player/pause"]],
+				["Weiter", ["POST /me/player/next"]],
+			] as const;
+			const parts: string[] = [];
+			for (const [label, ops] of keys) {
+				const held = commandHeld.filter((c) => (ops as readonly string[]).includes(c.operation ?? ""));
+				if (held.length > 0) parts.push(`${label}: ${when(held)}`);
+			}
 			const quota = commandHeld.some((c) => c.kind === "quota");
 			warnings.push({
 				code: quota ? "quota_command" : "rate_command",
-				message: `${quota ? "Spotify-Kontingent aufgebraucht" : "Spotify bremst gerade"}: Starten, Pause oder Weiter kann abgelehnt werden. Deine Stelle bleibt gespeichert. ${when(commandHeld)}${commandHeld.some((c) => c.until === null) ? " Ein Tipp auf die Taste versucht es einmal." : ""}`,
+				message: `${quota ? "Spotify-Kontingent aufgebraucht" : "Spotify bremst gerade"}: Spotify kann diese Tasten ablehnen. Deine Stelle bleibt gespeichert. ${parts.join(" ")}${commandHeld.some((c) => c.until === null) ? " Ein Tipp auf die Taste versucht es einmal." : ""}`,
 			});
 		}
 		if (this.inPrivateNow())

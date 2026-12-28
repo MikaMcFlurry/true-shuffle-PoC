@@ -15,7 +15,8 @@ it("a 429 on the start without Retry-After is said on Jetzt, as an unknown wait"
 	expect(r.ok).toBe(false);
 	const w = (await h.hub.state()).warnings.find((x) => x.code.endsWith("_command"));
 	expect(w?.code).toBe("rate_command");
-	expect(w?.message).toMatch(/Spotify bremst gerade: Starten, Pause oder Weiter/);
+	expect(w?.message).toMatch(/Spotify bremst gerade: Spotify kann diese Tasten ablehnen/);
+	expect(w?.message).toMatch(/Starten: Wann Spotify wieder annimmt, hat es nicht gesagt/);
 	expect(w?.message).toMatch(/nicht gesagt/);
 	expect(w?.message).toMatch(/Deine Stelle bleibt gespeichert/);
 	expect(w?.message).toMatch(/Ein Tipp auf die Taste versucht es einmal/);
@@ -60,6 +61,18 @@ it("player and device list held at once: each its own line, its own time and its
 	const player = warnings.find((x) => x.code === "rate");
 	expect(devices?.message).toMatch(/Geräteliste.*nicht gesagt/);
 	expect(player?.message).toMatch(/Wiedergabestand.*Frühestens ab/);
+});
+
+it("an unknown wait on Pause never hides the known time on Starten", async () => {
+	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
+	h.fake.failWhen = (m, path) =>
+		m === "PUT" && path === "/me/player/play" ? { status: 429, headers: { "retry-after": "600" } } : null;
+	await h.hub.play(h.stationIds[0]!);
+	h.fake.failWhen = (m, path) => (m === "PUT" && path === "/me/player/pause" ? { status: 429 } : null);
+	await h.hub.playerAction("pause").catch(() => undefined);
+	const w = (await h.hub.state()).warnings.find((x) => x.code === "rate_command");
+	expect(w?.message).toMatch(/Starten: Frühestens ab/);
+	expect(w?.message).toMatch(/Pause: Wann Spotify wieder annimmt, hat es nicht gesagt/);
 });
 
 it("a lost login is said on Jetzt (the app shows „Neu mit Spotify verbinden“ for this code)", async () => {

@@ -138,6 +138,27 @@ it("R132B-DUE: C starts after the resume's own look, right before the start: sti
 	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
 });
 
+it("R132B-DUE: C starts while true-shuffle switches Spotify-Shuffle off before the start: nothing is sent", async () => {
+	const { h, c } = await dueAfterB();
+	// Spotify-Shuffle on: the start first sends a mode write; the listener starts C right then.
+	h.fake.user("mika").player.shuffle = true;
+	await h.hub.sync(new RequestBudget(8), { force: true });
+	let switched = false;
+	h.fake.failWhen = (m, path) => {
+		if (!switched && m === "PUT" && path === "/me/player/shuffle") {
+			switched = true;
+			h.fake.playSong("mika", c);
+		}
+		return null;
+	};
+	const calls = h.fake.calls.length;
+	await h.listen(60_000);
+	expect(switched).toBe(true);
+	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toEqual([]);
+	expect(h.fake.current()).toBe(c);
+	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
+});
+
 it("R132B-DUE: Spotify reports no player at all after the end: cancelled, nothing started", async () => {
 	const { h } = await dueAfterB();
 	h.fake.user("mika").player.deviceId = "weg";
@@ -273,7 +294,7 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 	let refused = 0;
 	h.fake.failWhen = (m, path) => {
 		const p = playlist();
-		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (refused >= 2 || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
 		if (p.items.length !== 900) return null;
 		refused++;
 		return { status: 429 };
@@ -293,15 +314,18 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
 	expect(playlist()!.items).toHaveLength(900);
 	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
-	// Even „Erneut abgleichen“ does not replace while appends are held: a refused
-	// append after it would leave the playlist at a hundred (1.4.2 re-review).
+	// „Erneut abgleichen“ first tries one append; Spotify still refuses it, so
+	// nothing is replaced (a refused append after a replace would leave a hundred).
 	const pressed = h.fake.calls.length;
 	await h.hub.retryLikesSync();
 	for (let i = 0; i < 5; i++) {
 		await h.listen(60_000);
 		await h.settle();
 	}
+	// One probing append, refused: nothing replaced, all 900 kept.
 	expect(writes(pressed).filter((c) => c.startsWith("PUT"))).toEqual([]);
+	expect(writes(pressed).filter((c) => c.startsWith("POST"))).toHaveLength(1);
+	expect(refused).toBe(2);
 	expect(playlist()!.items).toHaveLength(900);
 	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
 }, 120_000);

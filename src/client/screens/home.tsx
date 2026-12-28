@@ -1214,7 +1214,10 @@ export function Home({ state }: { state: AppState }) {
 					>
 						<p>
 							{command.phase === "failed"
-								? `${command.error} Bitte erneut versuchen.`
+								? // A confirmed Spotify wait already says when; no „try again“ on top.
+									/^Spotify(-Kontingent| bremst)/.test(command.error ?? "")
+									? command.error
+									: `${command.error} Bitte erneut versuchen.`
 								: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
 						</p>
 						<div class="row-actions">
