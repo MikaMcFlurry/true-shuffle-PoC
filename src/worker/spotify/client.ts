@@ -72,6 +72,8 @@ export interface TokenStore {
 	get(): Promise<SpotifyTokens | null>;
 	set(tokens: SpotifyTokens): Promise<void>;
 	refreshFailed?(kind: "auth" | "auth_config"): void;
+	/** Until when nothing automatic asks the token endpoint again (a refused app login). */
+	refreshHold?(): number | null;
 }
 
 export type SpotifyErrorKind =
@@ -124,6 +126,8 @@ export interface RequestDeadline {
 /** Counts external requests made during one Worker/DO invocation. */
 export class RequestBudget {
 	used = 0;
+	/** A refused login renewal counts for the whole invocation, whichever client met it. */
+	refreshError?: SpotifyError;
 	constructor(
 		readonly limit: number,
 		readonly deadline: RequestDeadline | null = null,
@@ -255,7 +259,6 @@ export class SpotifyClient {
 	private operationRevisions = new Map<string, number>();
 	private failedOperations = new Set<string>();
 	private refreshes = 0;
-	private refreshError?: SpotifyError;
 
 	constructor(private readonly o: ClientOptions) {}
 
@@ -534,10 +537,21 @@ export class SpotifyClient {
 	}
 
 	private async token(force = false): Promise<string> {
-		if (this.refreshError) throw this.refreshError;
+		if (this.o.budget.refreshError) throw this.o.budget.refreshError;
 		let t = this.cached ?? (await this.o.tokens.get());
 		if (!t) throw new SpotifyError("auth", "Nicht mit Spotify verbunden");
 		if (force || t.expiresAt - this.o.now() < 120_000) {
+			// Nobody asked: the app's own login was refused a moment ago. Only what
+			// a listener does (or the end of the wait) tries the renewal again.
+			const hold = this.o.allowUnknownRetry === false ? this.o.tokens.refreshHold?.() : null;
+			if (hold && hold > this.o.now())
+				throw new SpotifyError(
+					"auth_config",
+					SPOTIFY_CONFIG_MESSAGE,
+					0,
+					hold - this.o.now(),
+					"held",
+				);
 			t = await this.refresh(t);
 		}
 		this.cached = t;
@@ -586,11 +600,12 @@ export class SpotifyClient {
 			const lost = body?.error === "invalid_grant";
 			const kind = lost ? "auth" : "auth_config";
 			this.cached = null;
-			this.refreshError = new SpotifyError(
+			const refused = new SpotifyError(
 				kind,
 				lost ? "Spotify-Anmeldung abgelaufen — bitte neu verbinden" : SPOTIFY_CONFIG_MESSAGE,
 				res.status,
 			);
+			this.o.budget.refreshError = refused;
 			this.o.tokens.refreshFailed?.(kind);
 			await this.metric(
 				"/api/token",
@@ -602,7 +617,7 @@ export class SpotifyClient {
 				"POST",
 				startedAt,
 			);
-			throw this.refreshError;
+			throw refused;
 		}
 		if (!res.ok) {
 			const e = await this.failure(res, "/api/token", "POST");

@@ -41,6 +41,8 @@ export interface StationSummary {
 	ready: boolean;
 	importing: boolean;
 	sourceDenied?: boolean;
+	/** Spotify answered for its playlists, without one playable song. */
+	sourceEmpty?: boolean;
 	lastPlayedAt: number | null;
 	playing: boolean;
 	imageUrl: string | null;

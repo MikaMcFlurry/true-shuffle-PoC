@@ -625,7 +625,7 @@ describe("storage and accounts", () => {
 		h.sql.run(`ALTER TABLE plays DROP COLUMN origin`);
 		h.sql.run(`UPDATE kv SET v = '7' WHERE k = 'schema_version'`);
 		migrate(h.sql);
-		expect(h.sql.first<{ v: string }>(`SELECT v FROM kv WHERE k = 'schema_version'`)!.v).toBe("9");
+		expect(h.sql.first<{ v: string }>(`SELECT v FROM kv WHERE k = 'schema_version'`)!.v).toBe("10");
 		expect(JSON.stringify(h.sql.all(`SELECT * FROM hist_pages ORDER BY page`))).toBe(kept);
 		h.restart();
 		// No selection was ever made: everything counts, exactly as before.
