@@ -740,3 +740,35 @@ it("AI off consumes neither a genre attempt nor a provider call", async () => {
 	await h.hub.runGenreEstimate(prepared.request!.artists);
 	expect(calls).toBe(1);
 });
+
+it("totals-only replacement needs explicit consent on every block and no import preserves profile and genres", async () => {
+	const h = await onboarded({ tracks: 20, ai: { run: async () => ({ response: good }) } });
+	history(h);
+	await ask(h);
+	const profile = () => h.hub.listeningProfile("UTC");
+	const before = profile();
+	expect(before.genres).not.toBeNull();
+	const selection = h.hub.selectionView();
+	const pages = () => h.sql.all("SELECT * FROM listen_pages ORDER BY gen,kind,page");
+	const original = pages();
+	const off = { ...DEFAULT_SWITCHES, profile_import_plays: false };
+	h.env.compliance = off;
+	h.restart();
+	const row: [string, number, number, number] = [tid("New"), 1, 0, 0];
+	expect(() => h.hub.importHistory([row], 0, 1)).toThrow(/bestätigen/);
+	expect(h.hub.selectionView()).toEqual(selection);
+	h.env.compliance = DEFAULT_SWITCHES;
+	h.restart();
+	expect(profile()).toEqual(before);
+	expect(h.hub.selectionView()).toEqual(selection);
+	h.env.compliance = off;
+	const part = h.hub.importHistory([row], 0, 2, undefined, undefined, true);
+	expect(() => h.hub.importHistory([row], 1, 2, part.upload)).toThrow(/bestätigen/);
+	expect(h.hub.selectionView().dataset).toEqual(selection.dataset);
+	h.hub.importHistory([], 1, 2, part.upload, undefined, true);
+	expect(pages()).toEqual(original);
+	h.env.compliance = DEFAULT_SWITCHES;
+	h.restart();
+	expect(profile().genres).toBeNull();
+	expect(profile().coverage.importedPlays).toBe(0);
+});

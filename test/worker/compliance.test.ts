@@ -44,9 +44,9 @@ it.each([
 	["remote", "POST", "/remote/like", "remote"],
 	["remote", "GET", "/api/remote", "remoteKey"],
 	["remote", "DELETE", "/api/remote", "dropRemoteKey"],
-	["home_assistant", "POST", "/api/integrations/ha/resume", "haResume"],
-	["home_assistant", "GET", "/api/native/devices", "nativeDevices"],
-	["home_assistant", "GET", "/api/native/state", "nativeState"],
+	["ha_resume", "POST", "/api/integrations/ha/resume", "haResume"],
+	["native_ma_bridge", "GET", "/api/native/devices", "nativeDevices"],
+	["native_ma_bridge", "GET", "/api/native/state", "nativeState"],
 	["profile_import_plays", "GET", "/api/profile", "listeningProfile"],
 	["profile_import_plays", "POST", "/api/profile/genres", "estimateGenres"],
 	["profile_import_plays", "POST", "/api/history/listens", "importListens"],
@@ -66,7 +66,13 @@ it.each([
 		why: expect.stringMatching(/Daten bleiben.*wieder einschalten/),
 	});
 	expect(call).toHaveBeenCalledTimes(1);
-	const restored = await request(path, method, hub, `${flag}=on`);
+	const other =
+		flag === "ha_resume"
+			? ",native_ma_bridge=off"
+			: flag === "native_ma_bridge"
+				? ",ha_resume=off"
+				: "";
+	const restored = await request(path, method, hub, `${flag}=on${other}`);
 	expect(call).toHaveBeenCalledTimes(2);
 	expect(restored.status).toBe(first.status);
 	expect(await restored.text()).toBe(await first.text());
@@ -88,19 +94,20 @@ it("only exposes boolean switches in state, with today's defaults", async () => 
 		ai: true,
 		deezer_preview: true,
 		external_discovery: true,
-		home_assistant: true,
+		ha_resume: true,
+		native_ma_bridge: true,
 		profile_import_plays: true,
 		remote: true,
-		favorite_neutral: false,
+		favorite_heart: true,
 	};
 	expect(await state()).toEqual(defaults);
-	expect(await state("ai=off, remote=off, favorite_neutral=on, other=on")).toEqual({
+	expect(await state("ai=off, remote=off, favorite_heart=off, other=on")).toEqual({
 		...defaults,
 		ai: false,
 		remote: false,
-		favorite_neutral: true,
+		favorite_heart: false,
 	});
-	expect(await state("favorite_neutral=off")).toEqual(defaults);
+	expect(await state("favorite_heart=on")).toEqual(defaults);
 });
 
 it("an alarm skips an existing HA transport without changing it and resumes after re-enabling", async () => {
@@ -120,8 +127,8 @@ it("an alarm skips an existing HA transport without changing it and resumes afte
 	};
 	for (const [value, n] of [
 		["", 1],
-		["home_assistant=off", 1],
-		["home_assistant=on", 2],
+		["native_ma_bridge=off", 1],
+		["native_ma_bridge=on", 2],
 	] as const) {
 		shell.env.COMPLIANCE = value;
 		await UserHub.prototype.alarm.call(shell);

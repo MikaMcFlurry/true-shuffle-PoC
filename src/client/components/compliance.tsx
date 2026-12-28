@@ -1,3 +1,4 @@
+import { CircleCheck, CirclePause } from "lucide-preact";
 import { type ComponentChildren, createContext } from "preact";
 import { useContext } from "preact/hooks";
 import {
@@ -25,7 +26,11 @@ export function FeatureGate({
 }) {
 	if (useContext(SwitchContext)[feature]) return <>{children}</>;
 	if (fallback !== undefined) return <>{fallback}</>;
-	const notice = <p class="notice">{disabledMessage(feature)}</p>;
+	const notice = (
+		<p class="notice">
+			<CirclePause size={18} aria-hidden="true" /> {disabledMessage(feature)}
+		</p>
+	);
 	return page ? (
 		<div class="page">
 			<PageBar title={page} backTo="/mehr" />
@@ -47,8 +52,10 @@ export function RuleList() {
 			<ul class="list">
 				{(Object.keys(RULES) as Rule[]).map((key) => {
 					const rule = RULES[key];
+					const Icon = flags[key] ? CircleCheck : CirclePause;
 					return (
 						<li class="row" key={key}>
+							<Icon size={20} aria-hidden="true" />
 							<div class="row__main">
 								<strong>
 									{rule.name} · {flags[key] ? "An" : "Aus"}

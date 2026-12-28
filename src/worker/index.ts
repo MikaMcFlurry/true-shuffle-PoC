@@ -50,7 +50,7 @@ function requireFeature(feature: Feature): MiddlewareHandler<AppEnv> {
 	};
 }
 app.use("/remote/*", requireFeature("remote"));
-app.use(HA_RESUME_PATH, requireFeature("home_assistant"));
+app.use(HA_RESUME_PATH, requireFeature("ha_resume"));
 
 function origin(c: { req: { url: string }; env: Env }): string {
 	return c.env.PUBLIC_URL?.replace(/\/$/, "") || new URL(c.req.url).origin;
@@ -312,7 +312,7 @@ app.use("/api/*", async (c, next) => {
 });
 
 app.use("/api/remote", requireFeature("remote"));
-app.use("/api/native/*", requireFeature("home_assistant"));
+app.use("/api/native/*", requireFeature("native_ma_bridge"));
 app.use("/api/history/preview", requireFeature("deezer_preview"));
 app.use("/api/history/profile", requireFeature("profile_import_plays"));
 app.use("/api/history/listens", requireFeature("profile_import_plays"));
@@ -722,6 +722,7 @@ app.post("/api/history/import", async (c) => {
 		parts?: number;
 		upload?: unknown;
 		start?: unknown;
+		confirmTotalsOnly?: unknown;
 	}>(c);
 	const rows = Array.isArray(b.rows) ? (b.rows as HistoryRow[]) : [];
 	const part = Number(b.part ?? 0);
@@ -735,7 +736,18 @@ app.post("/api/history/import", async (c) => {
 	) {
 		return c.json({ error: { code: "bad_import", message: "Ungültiger Import-Block" } }, 400);
 	}
-	return unwrap(c, c.var.hub.importHistory(c.var.epoch, rows, part, parts, b.upload, b.start));
+	return unwrap(
+		c,
+		c.var.hub.importHistory(
+			c.var.epoch,
+			rows,
+			part,
+			parts,
+			b.upload,
+			b.start,
+			b.confirmTotalsOnly === true,
+		),
+	);
 });
 
 // Beginning an import on purpose: the first block names the epoch it began in.

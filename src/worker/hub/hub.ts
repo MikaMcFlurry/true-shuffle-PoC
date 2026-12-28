@@ -8141,7 +8141,15 @@ export class HubCore {
 		parts: number,
 		uploadId?: unknown,
 		start?: unknown,
+		confirmTotalsOnly = false,
 	): { stored: number; upload: string } {
+		// Even a later block can replace the active dataset. Recheck before any staging write.
+		if ((this.d.env.compliance?.profile_import_plays === false) !== (confirmTotalsOnly === true))
+			throw new HubError(
+				"confirm_totals_only",
+				"Bitte den Import neu prüfen und bestätigen. Ein Import nur mit Song-Summen ersetzt den bisherigen Import. Frühere Einzelwiedergaben zählen dann nicht mehr und die Genreschätzung entfällt.",
+				409,
+			);
 		if (
 			!Array.isArray(rows) ||
 			rows.length > 5000 ||

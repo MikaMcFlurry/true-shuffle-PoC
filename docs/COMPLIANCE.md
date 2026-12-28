@@ -17,17 +17,20 @@ Die Schalter geben Funktionen frei, sie richten keine fehlenden Dienste oder Sch
 | `deezer_preview` | on | Keine neuen Deezer-Hörproben im Verlauf |
 | `external_discovery` | on | Entdeckung überspringt Last.fm und Deezer, Spotify bleibt nutzbar |
 | `remote` | on | Kurzbefehle und Schlüsselverwaltung pausieren |
-| `home_assistant` | on | HA-Fortsetzen, native Brücke und deren Hintergrundabgleich pausieren |
+| `ha_resume` | on | Fortsetzen über Home Assistant pausiert |
+| `native_ma_bridge` | on | Native Music-Assistant-Brücke und ihr Hintergrundabgleich pausieren |
 | `profile_import_plays` | on | Hörprofil und Uploads einzelner Wiedergaben pausieren, Songzählungen bleiben importierbar |
-| `favorite_neutral` | off | „Öfter“ ersetzt das Herz auf Jetzt, die Bewertung bleibt unverändert |
+| `favorite_heart` | on | „Öfter spielen“ ersetzt das Herz auf Jetzt. Die Bewertung gilt weiter für alle Kassetten und die Playlist „TrueShuffle Likes“ |
 
-Als Beispiel schaltet `ai=off, favorite_neutral=on` nur die KI aus und ändert die
+Als Beispiel schaltet `ai=off, favorite_heart=off` nur die KI aus und ändert die
 Beschriftung auf Jetzt. Zum Zurücksetzen die vorherige Konfiguration wiederherstellen.
 Das Paket setzt keine Variable. Die Verweise unter Mehr sind Prüfthemen für den Betreiber.
 
 Die Einstellungen liegen außerhalb der Hörer-Datenbanken. Sie ändern weder Schlüssel,
 Importseiten, Bewertungen noch laufende Sitzungen. Bestehende, ausdrücklich ausgelöste
 Funktionen zum Ersetzen oder Löschen von Daten bleiben davon unabhängig.
+Bei ausgeschaltetem Hörprofil muss der Hörer vor einem neuen Import ausdrücklich bestätigen, dass die Song-Summen den Import ersetzen. Alte Einzelwiedergaben bleiben gespeichert, zählen danach auch bei erneuter Freigabe nicht mehr und die Genreschätzung wird entfernt. Der Server prüft die Bestätigung bei jedem Block.
+
 Bereits gestartete Anfragen und schon an einen Browser ausgegebene Medienadressen
 lassen sich durch eine spätere Änderung nicht zurückrufen. Bei einer erneuten Freigabe
 kann der Hintergrundabgleich gespeicherte Aufträge wieder aufnehmen.

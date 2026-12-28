@@ -280,7 +280,10 @@ test.describe("Regel-Schalter und Spotify", () => {
 		);
 		await page.goto("/mehr");
 		await expect(page.getByRole("heading", { name: "Regel-Schalter" })).toBeVisible();
-		await expect(page.locator("section[aria-labelledby=mehr-rules] li")).toHaveCount(7);
+		const rows = page.locator("section[aria-labelledby=mehr-rules] li");
+		await expect(rows).toHaveCount(8);
+		await expect(rows.locator("svg")).toHaveCount(8);
+		await expect(rows.filter({ hasText: "· An" })).toHaveCount(8);
 		await assertNoOverflow();
 		const blocked: string[] = [];
 		page.on("request", (r) => {
@@ -299,20 +302,22 @@ test.describe("Regel-Schalter und Spotify", () => {
 						...json.compliance,
 						ai: false,
 						remote: false,
-						home_assistant: false,
+						ha_resume: false,
+						native_ma_bridge: false,
 						profile_import_plays: false,
 						external_discovery: false,
 						deezer_preview: false,
-						favorite_neutral: true,
+						favorite_heart: false,
 					},
 				},
 			});
 		});
 		await page.goto("/");
-		const neutral = page.getByRole("button", { name: "Öfter auf dieser Kassette" });
+		const neutral = page.getByRole("button", { name: "Öfter spielen" });
 		await expect(neutral).toBeVisible();
 		await expect(neutral.locator(".lucide-heart")).toHaveCount(0);
-		await expect(neutral).toHaveText("Öfter");
+		await expect(neutral).toHaveText("Öfter spielen");
+		await expect(page.getByText(/allen Kassetten.*TrueShuffle Likes/)).toBeVisible();
 		await page.screenshot({ path: "e2e/.artifacts/switches-now.png" });
 		await assertNoOverflow();
 		for (const [path, name] of [
@@ -327,6 +332,39 @@ test.describe("Regel-Schalter und Spotify", () => {
 			).toBeVisible();
 			await assertNoOverflow();
 		}
+		await expect(page.getByText(/Music Assistant.*Daten bleiben/)).toBeVisible();
+		await page.goto("/import");
+		await page.locator('input[type="file"]').setInputFiles({
+			name: "Streaming_History_Audio_test.json",
+			mimeType: "application/json",
+			buffer: Buffer.from(
+				JSON.stringify([
+					{
+						ts: "2020-01-01T10:00:00Z",
+						ms_played: 200000,
+						spotify_track_uri: `spotify:track:${"T".repeat(22)}`,
+						master_metadata_track_name: "Test",
+						master_metadata_album_artist_name: "Test",
+					},
+				]),
+			),
+		});
+		const accept = page.getByRole("checkbox", { name: /Nur Song-Summen/ });
+		const submit = page.getByRole("button", { name: "Übernehmen", exact: true });
+		const imports: unknown[] = [];
+		await page.route("**/api/history/import", (route) => {
+			imports.push(route.request().postDataJSON());
+			return route.fulfill({ json: { stored: 1, upload: "fixture" } });
+		});
+		await expect(accept).not.toBeChecked();
+		await expect(submit).toBeDisabled();
+		expect(imports).toEqual([]);
+		await accept.check();
+		await expect(submit).toBeEnabled();
+		await submit.click();
+		await expect(page.getByRole("heading", { name: /^Übernommen/ })).toBeVisible();
+		expect(imports).toEqual([expect.objectContaining({ confirmTotalsOnly: true })]);
+		await assertNoOverflow();
 		await page.goto(`/sender/${state.session.stationId}`);
 		await link(
 			"playlist",

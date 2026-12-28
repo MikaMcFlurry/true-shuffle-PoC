@@ -641,8 +641,11 @@ export class UserHub extends DurableObject<Env> {
 		parts: number,
 		upload?: unknown,
 		start?: unknown,
+		confirmTotalsOnly = false,
 	) {
-		return this.session(epoch, () => this.hub().importHistory(rows, part, parts, upload, start));
+		return this.session(epoch, () =>
+			this.hub().importHistory(rows, part, parts, upload, start, confirmTotalsOnly),
+		);
 	}
 	historySelection(epoch: number) {
 		return this.session(epoch, () => this.hub().selectionView());
@@ -809,7 +812,7 @@ export class UserHub extends DurableObject<Env> {
 	override async alarm(): Promise<void> {
 		await this.exclusive(async () => {
 			await this.hub().alarm();
-			if (!switches(this.env.COMPLIANCE).home_assistant) return;
+			if (!switches(this.env.COMPLIANCE).native_ma_bridge) return;
 			const transport = await this.ctx.storage.get<{ uid: string; cancelled?: boolean }>(
 				"native_transport",
 			);

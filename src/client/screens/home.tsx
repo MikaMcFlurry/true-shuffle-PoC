@@ -58,9 +58,9 @@ function observedKey(t: ObservedTarget): string {
 	return JSON.stringify(["observed", t.account, t.trackId, t.deviceId, t.playId]);
 }
 
-const MORE_OFTEN = "Öfter auf dieser Kassette";
+const MORE_OFTEN = "Öfter spielen";
 function favoriteMessage() {
-	return store.load.kind === "ready" && store.load.state.compliance?.favorite_neutral
+	return store.load.kind === "ready" && store.load.state.compliance?.favorite_heart === false
 		? MORE_OFTEN
 		: "Als Favorit gemerkt";
 }
@@ -77,7 +77,7 @@ function lateAnswer(
 ): string {
 	const song = name ? `„${name}“` : "Der vorige Song";
 	if (value === 1)
-		return `${song}: ${favoriteMessage() === MORE_OFTEN ? "öfter auf dieser Kassette" : "als Favorit gemerkt"}.`;
+		return `${song}: ${favoriteMessage() === MORE_OFTEN ? "öfter spielen" : "als Favorit gemerkt"}.`;
 	if (value === 0) return `${song}: Bewertung zurückgesetzt.`;
 	switch (result?.observedSkip) {
 		case "over":
@@ -134,8 +134,8 @@ const SESSION_LABELS = {
 export function Home({ state }: { state: AppState }) {
 	const s = useStore();
 	const session = state.session;
-	const neutral = state.compliance?.favorite_neutral === true;
-	const ha = state.compliance?.home_assistant !== false;
+	const neutral = state.compliance?.favorite_heart === false;
+	const ha = state.compliance?.native_ma_bridge !== false;
 	// A cassette chosen on the shelf arrives as ?sender=<id>: it is inserted, not played.
 	const [selected, setSelected] = useState<number | null>(() => {
 		const asked = Number(new URLSearchParams(location.search).get("sender"));
@@ -1037,6 +1037,7 @@ export function Home({ state }: { state: AppState }) {
 							type="button"
 							class="tkey"
 							aria-label={neutral ? MORE_OFTEN : "Daumen hoch: Favorit"}
+							aria-describedby={neutral ? "often-explained" : undefined}
 							aria-pressed={!!track && shownThumb === 1}
 							disabled={
 								!track || s.stale || view.projected || view.awaitingObservation || unsettled
@@ -1044,7 +1045,7 @@ export function Home({ state }: { state: AppState }) {
 							onClick={() => void thumb(1)}
 						>
 							{neutral ? <ChevronsUp aria-hidden="true" /> : <Heart aria-hidden="true" />}
-							<span aria-hidden="true">{neutral ? "Öfter" : "Favorit"}</span>
+							<span aria-hidden="true">{neutral ? MORE_OFTEN : "Favorit"}</span>
 						</button>
 						<button
 							type="button"
@@ -1060,6 +1061,12 @@ export function Home({ state }: { state: AppState }) {
 							<span aria-hidden="true">Nie wieder</span>
 						</button>
 					</div>
+					{neutral ? (
+						<p id="often-explained" class="hint">
+							„Öfter spielen“ gilt auf allen Kassetten. Der Song landet in deiner Playlist
+							„TrueShuffle Likes“.
+						</p>
+					) : null}
 					{state.observed?.device &&
 					(state.observed.state === "playing" || state.observed.state === "paused") ? (
 						<VolumeKeys device={state.observed.device} disabled={s.stale} />
@@ -1120,7 +1127,7 @@ export function Home({ state }: { state: AppState }) {
 				</div>
 
 				{track ? <SpotifyLink id={track.id} /> : null}
-				<FeatureGate feature="home_assistant" />
+				<FeatureGate feature="native_ma_bridge" />
 				<div class="device-row">
 					<label class="device-select">
 						<span class="device-select__label">

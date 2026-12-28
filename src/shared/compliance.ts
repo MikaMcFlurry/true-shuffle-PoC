@@ -4,15 +4,16 @@ export const DEFAULT_SWITCHES = {
 	deezer_preview: true,
 	external_discovery: true,
 	remote: true,
-	home_assistant: true,
+	ha_resume: true,
+	native_ma_bridge: true,
 	profile_import_plays: true,
-	favorite_neutral: false,
+	favorite_heart: true,
 };
 export type Switches = typeof DEFAULT_SWITCHES;
 export type Rule = keyof Switches;
-export type Feature = Exclude<Rule, "favorite_neutral">;
+export type Feature = Exclude<Rule, "favorite_heart">;
 
-/** Optional COMPLIANCE entries, e.g. "ai=off, favorite_neutral=on". Never echo raw configuration. */
+/** Optional COMPLIANCE entries, e.g. "ai=off, favorite_heart=off". Never echo raw configuration. */
 export function switches(raw?: string): Switches {
 	const result = { ...DEFAULT_SWITCHES };
 	for (const entry of raw?.split(",") ?? []) {
@@ -45,9 +46,14 @@ export const RULES: Record<Rule, { name: string; reason: string; reference: stri
 		reason: "Kurzbefehle steuern die Wiedergabe außerhalb der App.",
 		reference: "Spotify Developer Policy · Steuerung der Wiedergabe",
 	},
-	home_assistant: {
-		name: "Home Assistant und Music Assistant",
-		reason: "Ein anderes System kann die Wiedergabe steuern.",
+	ha_resume: {
+		name: "Fortsetzen über Home Assistant",
+		reason: "Home Assistant kann die letzte Kassette auf einem Spotify-Gerät starten.",
+		reference: "Spotify Developer Policy · Steuerung der Wiedergabe",
+	},
+	native_ma_bridge: {
+		name: "Native Music Assistant-Brücke",
+		reason: "Music Assistant erhält die Warteschlange für die Wiedergabe.",
 		reference: "Spotify Developer Policy · Integration mit anderen Diensten",
 	},
 	profile_import_plays: {
@@ -55,10 +61,9 @@ export const RULES: Record<Rule, { name: string; reason: string; reference: stri
 		reason: "Das Hörprofil wertet einzelne Wiedergaben aus.",
 		reference: "Spotify Developer Policy · Analyse von Hörgewohnheiten",
 	},
-	favorite_neutral: {
-		name: "Neutrale Taste „Öfter“",
-		reason:
-			"Die Taste beschreibt die Gewichtung auf der Kassette. Gespeicherte Bewertungen bleiben gleich.",
+	favorite_heart: {
+		name: "Herz auf Jetzt",
+		reason: "Ohne Herz zeigt die Taste „Öfter spielen“. Die Bewertung gilt auf allen Kassetten.",
 		reference: "Spotify Developer Policy · Abgrenzung von Spotify-Funktionen",
 	},
 };

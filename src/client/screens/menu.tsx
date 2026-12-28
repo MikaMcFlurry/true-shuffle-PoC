@@ -1029,7 +1029,7 @@ function GuestDevices({ state, visible }: { state: AppState; visible: DeviceView
 }
 
 export function DevicesScreen({ state }: { state: AppState }) {
-	const ha = state.compliance?.home_assistant !== false;
+	const ha = state.compliance?.native_ma_bridge !== false;
 	const [devices, setDevices] = useState<DeviceView[] | null>(null);
 	const [err, setErr] = useState<string | null>(null);
 	const [native, setNative] = useState<{ configured: boolean; devices: NativeDevice[] } | null>(
@@ -1167,7 +1167,8 @@ export function DevicesScreen({ state }: { state: AppState }) {
 			<GuestDevices state={state} visible={devices ?? []} />
 
 			<Section title="Home Assistant" id="dev-home">
-				<FeatureGate feature="home_assistant">
+				<FeatureGate feature="ha_resume" />
+				<FeatureGate feature="native_ma_bridge">
 					<p class="section__lead">
 						Lautsprecher, die Home Assistant oder Music Assistant steuert, auch wenn Spotify sie
 						nicht kennt. true-shuffle schickt ihnen deine Songs direkt. Music-Assistant-Lautsprecher
@@ -1506,6 +1507,11 @@ function ProfileSaved({
 
 export function ImportScreen({ state }: { state: AppState }) {
 	const profileEnabled = state.compliance?.profile_import_plays !== false;
+	const [confirmed, setConfirmed] = useState(false);
+	useEffect(
+		() => setConfirmed(false),
+		[profileEnabled, state.profile.id, state.history.importedAt],
+	);
 	const [phase, setPhase] = useState<"idle" | "reading" | "ready" | "upload" | "done">("idle");
 	const [effects, setEffects] = useState<Effects | null>(null);
 	const [rows, setRows] = useState<HistoryRow[]>([]);
@@ -1522,6 +1528,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 		if (!files || files.length === 0) return;
 		setErr(null);
 		setEffects(null);
+		setConfirmed(false);
 		setPhase("reading");
 		const agg = emptyAggregate();
 		// Every play of the files; finishListens below cuts the Hörprofil at the cutoff.
@@ -1610,6 +1617,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 	};
 
 	const upload = async () => {
+		if (!profileEnabled && !confirmed) return;
 		setPhase("upload");
 		setErr(null);
 		setSent(0);
@@ -1626,6 +1634,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 						parts,
 						id,
 						i === 0 ? start : undefined,
+						profileEnabled ? undefined : confirmed,
 					)
 				).upload;
 				setSent(Math.min(rows.length, (i + 1) * size));
@@ -1737,6 +1746,24 @@ export function ImportScreen({ state }: { state: AppState }) {
 										{date(listens.to)}
 									</p>
 								) : null}
+								{!profileEnabled && phase === "ready" ? (
+									<div class="notice notice--warn">
+										<p>
+											<Info aria-hidden="true" size={18} /> Die neuen Song-Summen ersetzen den
+											bisherigen Import. Frühere Einzelwiedergaben bleiben gespeichert, zählen aber
+											auch nach dem Wiedereinschalten nicht mehr. Die bisherige Genreschätzung wird
+											entfernt.
+										</p>
+										<label class="row mehr-choice">
+											<input
+												type="checkbox"
+												checked={confirmed}
+												onChange={(event) => setConfirmed(event.currentTarget.checked)}
+											/>
+											Nur Song-Summen übernehmen und bisherigen Import ersetzen
+										</label>
+									</div>
+								) : null}
 								{phase === "upload" ? (
 									<div class="import-progress">
 										<progress max={Math.max(1, rows.length)} value={sent} aria-label="Übernahme" />
@@ -1748,6 +1775,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 									<button
 										type="button"
 										class="key key--lit key--wide"
+										disabled={!profileEnabled && !confirmed}
 										onClick={() => void upload()}
 									>
 										Übernehmen
