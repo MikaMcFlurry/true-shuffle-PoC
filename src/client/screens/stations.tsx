@@ -1,12 +1,14 @@
 import { ListPlus, Plus, SlidersHorizontal } from "lucide-preact";
 import type { AppState, StationSummary } from "../../shared/api";
+import { sourceNote } from "../../shared/source-notes";
 import { Cassette, shellOf } from "../components/cassette";
 import { ago, num } from "../format";
 import { navigate } from "../router";
 
 /** How far a cassette is in its current pass, in plain words. Only API numbers. */
 export function heardLine(s: StationSummary): string {
-	if (s.sourceDenied && !s.ready) return "Spotify gibt diese Playlist für Apps nicht frei.";
+	const note = sourceNote(s);
+	if (note) return note;
 	if (s.importing) return "Wird gerade eingelesen …";
 	const heard =
 		s.poolSize !== null && s.freshRemaining !== null ? s.poolSize - s.freshRemaining : null;

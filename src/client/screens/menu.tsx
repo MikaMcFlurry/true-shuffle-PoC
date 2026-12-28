@@ -1,6 +1,7 @@
 import {
 	ChartColumn,
 	ChevronRight,
+	ChevronsUp,
 	FileDown,
 	FileUp,
 	Headphones,
@@ -45,7 +46,7 @@ import {
 } from "../../core/memory";
 import { DAY_MS, emptyMemory } from "../../core/types";
 import type { AppState, DeviceView, HistoryEntry } from "../../shared/api";
-import { api, type NativeDevice } from "../api";
+import { ApiError, api, type NativeDevice } from "../api";
 import { FeatureGate, RuleList } from "../components/compliance";
 import { buildLine, loadedLine, ReleaseNotes } from "../components/release-notes";
 import { factsOf, SongTags } from "../components/song-tags";
@@ -73,6 +74,7 @@ import { HistorySearch, type SearchSong, search } from "../history-search";
 import { showReleaseNotes } from "../release-notice";
 import { navigate } from "../router";
 import { getIllumination, type Illumination, setIllumination, store, useStore } from "../store";
+import { heartOff, MORE_OFTEN } from "../switch-text";
 
 // ------------------------------------------------------------------ shared
 
@@ -327,7 +329,6 @@ export function MenuScreen({ state }: { state: AppState }) {
 				</ul>
 			</Section>
 
-			<RuleList />
 			<Section title="Von außen steuern" id="mehr-remote">
 				<ul class="list">
 					<LinkRow href="/fernbedienung" icon={Watch} title="Fernbedienung">
@@ -361,6 +362,9 @@ export function MenuScreen({ state }: { state: AppState }) {
 					<LinkRow href="/info" icon={Info} title="Über true-shuffle">
 						Was es verspricht und was Spotify nicht zulässt.
 					</LinkRow>
+					<li>
+						<RuleList />
+					</li>
 				</ul>
 			</Section>
 
@@ -556,7 +560,7 @@ export function HistoryScreen() {
 					</a>
 				}
 				noBack
-				sub="Jeder Song ab 30 Sekunden, auch außerhalb von true-shuffle. Mit „Favorit“ oder „Nie wieder“ bewertest du ihn direkt."
+				sub={`Jeder Song ab 30 Sekunden, auch außerhalb von true-shuffle. Mit „${heartOff() ? MORE_OFTEN : "Favorit"}“ oder „Nie wieder“ bewertest du ihn direkt.`}
 			/>
 			<p class="sr-only" role="status" aria-live="polite">
 				{lastSaid()}
@@ -722,6 +726,7 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 	const canUndo = s?.phase === "saved" && !!s.receipt && !s.receipt.undo && !s.receipt.superseded;
 	const lasting = s?.receipt?.skip === "skipped";
 	const line = ratingLine(value, s);
+	const neutral = heartOff();
 	const hint = playbackHint(value, s, playing);
 	const tap = (v: -1 | 0 | 1) => {
 		if (!working) rate(t, v);
@@ -747,7 +752,6 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 						class="tags--row"
 					/>
 				)}
-				<SpotifyLink id={t.id} />
 			</span>
 			<span class="hist-row__marks">
 				{t.ignored ? (
@@ -766,8 +770,12 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 					aria-disabled={working}
 					onClick={() => tap(value === 1 ? 0 : 1)}
 				>
-					<Heart size={18} aria-hidden="true" />
-					Favorit
+					{neutral ? (
+						<ChevronsUp size={18} aria-hidden="true" />
+					) : (
+						<Heart size={18} aria-hidden="true" />
+					)}
+					{neutral ? MORE_OFTEN : "Favorit"}
 				</button>
 				<button
 					type="button"
@@ -854,6 +862,7 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 				feature="deezer_preview"
 				fallback={
 					<div class="hist-preview">
+						<SpotifyLink id={t.id} about={`„${t.name}“ von ${t.artists}`} />
 						<SpotifyFallback t={t} />
 					</div>
 				}
@@ -899,6 +908,7 @@ function PreviewKey({ t }: { t: HistoryEntry }) {
 					– „{t.name}“ von {t.artists}
 				</span>
 			</button>
+			<SpotifyLink id={t.id} about={`„${t.name}“ von ${t.artists}`} />
 			{v.message ? (
 				<p class={`hist-preview__state${v.phase === "error" ? " hist-preview__state--error" : ""}`}>
 					{v.message}
@@ -1643,6 +1653,8 @@ export function ImportScreen({ state }: { state: AppState }) {
 		} catch (e) {
 			setErr((e as Error).message);
 			setPhase("ready");
+			// The operator switched a function since this page opened: show the way that is open now.
+			if (e instanceof ApiError && e.status === 409) void store.refresh(false);
 			return;
 		}
 		// Every play for the Hörprofil; the counts above stand without it, and a retry sends only it.
@@ -1749,18 +1761,20 @@ export function ImportScreen({ state }: { state: AppState }) {
 								{!profileEnabled && phase === "ready" ? (
 									<div class="notice notice--warn">
 										<p>
-											<Info aria-hidden="true" size={18} /> Die neuen Song-Summen ersetzen den
-											bisherigen Import. Frühere Einzelwiedergaben bleiben gespeichert, zählen aber
-											auch nach dem Wiedereinschalten nicht mehr. Die bisherige Genreschätzung wird
-											entfernt.
+											<Info aria-hidden="true" size={18} />{" "}
+											{hist.importedTracks > 0
+												? "Die neuen Song-Summen ersetzen den bisherigen Import. Frühere Einzelwiedergaben bleiben gespeichert, zählen aber auch nach dem Wiedereinschalten nicht mehr. Die bisherige Genreschätzung wird entfernt."
+												: "Übernommen werden nur Song-Summen, keine einzelnen Wiedergaben. Das Hörprofil bleibt ausgeschaltet."}
 										</p>
-										<label class="row mehr-choice">
+										<label class="check">
 											<input
 												type="checkbox"
 												checked={confirmed}
 												onChange={(event) => setConfirmed(event.currentTarget.checked)}
 											/>
-											Nur Song-Summen übernehmen und bisherigen Import ersetzen
+											{hist.importedTracks > 0
+												? "Nur Song-Summen übernehmen und bisherigen Import ersetzen"
+												: "Nur Song-Summen übernehmen"}
 										</label>
 									</div>
 								) : null}

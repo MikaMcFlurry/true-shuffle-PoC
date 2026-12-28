@@ -589,7 +589,8 @@ dialog.sheet {
 	background: var(--sunk);
 }
 
-.spotify-link {
+/* The link inside a line of text; on a cassette it is a key like its neighbours. */
+.spotify-link:not(.key) {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
@@ -601,7 +602,7 @@ dialog.sheet {
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
-.spotify-link svg {
+.spotify-link:not(.key) svg {
 	flex: none;
 }
 
@@ -1090,6 +1091,11 @@ dialog.sheet {
 .tkey[aria-pressed="true"] svg {
 	color: var(--tape);
 	fill: currentColor;
+}
+
+/* Open strokes have no inside to fill. */
+.tkey[aria-pressed="true"] svg.lucide-chevrons-up {
+	fill: none;
 }
 
 .transport-note {

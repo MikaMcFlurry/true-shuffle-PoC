@@ -8,7 +8,8 @@ import {
 	RULES,
 	type Rule,
 } from "../../shared/compliance";
-import { PageBar, Section } from "./ui";
+import { switchesLine } from "../switch-text";
+import { PageBar } from "./ui";
 
 export const SwitchContext = createContext(DEFAULT_SWITCHES);
 
@@ -41,32 +42,42 @@ export function FeatureGate({
 	);
 }
 
+/** The operator's switches, folded away while everything is allowed. */
 export function RuleList() {
 	const flags = useContext(SwitchContext);
+	const rules = Object.keys(RULES) as Rule[];
 	return (
-		<Section title="Regel-Schalter" id="mehr-rules">
-			<p class="section__lead">
-				Diese Einstellungen gelten für alle. Nur der App-Betreiber kann sie auf dem Server ändern.
-				Die Verweise zeigen, welche Regeln er dabei prüft.
-			</p>
-			<ul class="list">
-				{(Object.keys(RULES) as Rule[]).map((key) => {
-					const rule = RULES[key];
-					const Icon = flags[key] ? CircleCheck : CirclePause;
-					return (
-						<li class="row" key={key}>
-							<Icon size={20} aria-hidden="true" />
-							<div class="row__main">
-								<strong>
-									{rule.name} · {flags[key] ? "An" : "Aus"}
-								</strong>
-								<p>{rule.reason}</p>
-								<small>{rule.reference}</small>
-							</div>
-						</li>
-					);
-				})}
-			</ul>
-		</Section>
+		<details class="more" id="mehr-rules" open={rules.some((key) => !flags[key])}>
+			<summary class="more__summary">
+				<span class="row__main">
+					<span class="row__title">Regel-Schalter</span>
+					<span class="row__sub">{switchesLine(flags)}</span>
+				</span>
+			</summary>
+			<div class="more__body">
+				<p>
+					Diese Einstellungen gelten für alle. Nur der App-Betreiber kann sie auf dem Server ändern.
+					Die Verweise zeigen, welche Regeln er dabei prüft.
+				</p>
+				<ul class="list">
+					{rules.map((key) => {
+						const rule = RULES[key];
+						const Icon = flags[key] ? CircleCheck : CirclePause;
+						return (
+							<li class="row" key={key}>
+								<Icon size={20} aria-hidden="true" />
+								<span class="row__main">
+									<span class="row__title">
+										{rule.name} · {flags[key] ? "An" : "Aus"}
+									</span>
+									<span class="row__sub">{rule.reason}</span>
+									<span class="row__sub">{rule.reference}</span>
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			</div>
+		</details>
 	);
 }

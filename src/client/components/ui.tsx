@@ -61,7 +61,16 @@ export function Cover(props: { src: string | null | undefined; class?: string; e
 	);
 }
 
-export function SpotifyLink({ id, type = "track" }: { id: string; type?: "playlist" | "track" }) {
+export function SpotifyLink({
+	id,
+	type = "track",
+	about,
+}: {
+	id: string;
+	type?: "playlist" | "track";
+	/** Named for screen readers where several such links stand in one list. */
+	about?: string;
+}) {
 	if (!/^[a-zA-Z0-9]+$/.test(id)) return null;
 	return (
 		<a
@@ -70,7 +79,8 @@ export function SpotifyLink({ id, type = "track" }: { id: string; type?: "playli
 			target="_blank"
 			rel="noopener noreferrer"
 		>
-			<ExternalLink size={16} aria-hidden="true" /> Auf Spotify öffnen
+			<ExternalLink size={type === "playlist" ? 18 : 16} aria-hidden="true" /> Auf Spotify öffnen
+			{about ? <span class="sr-only"> – {about}</span> : null}
 		</a>
 	);
 }

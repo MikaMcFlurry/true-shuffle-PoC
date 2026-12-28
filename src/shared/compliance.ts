@@ -52,7 +52,7 @@ export const RULES: Record<Rule, { name: string; reason: string; reference: stri
 		reference: "Spotify Developer Policy · Steuerung der Wiedergabe",
 	},
 	native_ma_bridge: {
-		name: "Native Music Assistant-Brücke",
+		name: "Native Music-Assistant-Brücke",
 		reason: "Music Assistant erhält die Warteschlange für die Wiedergabe.",
 		reference: "Spotify Developer Policy · Integration mit anderen Diensten",
 	},

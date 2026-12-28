@@ -10,6 +10,7 @@ import type {
 	StationSource,
 	StationSummary,
 } from "../../shared/api";
+import { PICK_ANOTHER, sourceNote } from "../../shared/source-notes";
 import { api } from "../api";
 import { Cassette, shellOf } from "../components/cassette";
 import { FeatureGate } from "../components/compliance";
@@ -20,6 +21,7 @@ import { Cover, MixFine, MixScale, PageBar, Section, SpotifyLink } from "../comp
 import { ago, DECK_PREFIX, num, pct, playlistHint } from "../format";
 import { back, navigate } from "../router";
 import { store } from "../store";
+import { discoverySources } from "../switch-text";
 import { playStation } from "./home";
 
 /** What a mix value gives, in one line for screen readers. */
@@ -469,6 +471,7 @@ export function Station({
 	}
 
 	const summary: StationSummary = state.stations.find((s) => s.id === id) ?? d;
+	const note = sourceNote(summary);
 	const np = state.nowPlaying;
 	const session = state.session;
 	const here = np && np.stationId === id ? np : null;
@@ -533,8 +536,8 @@ export function Station({
 					</div>
 					{!summary.ready ? (
 						<p class="hint">
-							{summary.sourceDenied
-								? "Spotify gibt diese Playlist für Apps nicht frei. Wähle unter „Quellen“ eine andere."
+							{note
+								? `${note} ${PICK_ANOTHER}`
 								: summary.importing
 									? "Die Songs werden gerade eingelesen. Danach kannst du abspielen."
 									: "Die Kassette wird vorbereitet. Danach kannst du abspielen."}
@@ -714,13 +717,12 @@ export function Station({
 
 			<Section title="Neue Entdeckungen" id="disc">
 				<p class="section__lead">
-					Songs, die nicht in deinen Playlists stehen: mehr von Künstlern, die du magst, ihre neuen
-					Veröffentlichungen
-					{state.compliance?.external_discovery === false
-						? ""
-						: ", Vorschläge von Last.fm und Deezer"}
-					{state.compliance?.ai === false || state.aiSource === "off" ? "" : " und von einer KI"}.
-					Jeder Vorschlag wird vorher bei Spotify geprüft.
+					Songs, die nicht in deinen Playlists stehen:{" "}
+					{discoverySources({
+						external: state.compliance?.external_discovery !== false,
+						ai: state.compliance?.ai !== false && state.aiSource !== "off",
+					})}
+					. Jeder Vorschlag wird vorher bei Spotify geprüft.
 				</p>
 				<FeatureGate feature="external_discovery" />
 				<FeatureGate feature="ai" />

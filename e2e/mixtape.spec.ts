@@ -249,7 +249,7 @@ test.describe("Regel-Schalter und Spotify", () => {
 		const assertNoOverflow = async () =>
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 		const link = async (type: string, id: string) => {
-			const a = page.getByRole("link", { name: "Auf Spotify öffnen", exact: true }).first();
+			const a = page.getByRole("link", { name: /^Auf Spotify öffnen/ }).first();
 			await expect(a).toHaveAttribute("href", `https://open.spotify.com/${type}/${id}`);
 			const box = await a.boundingBox();
 			expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
@@ -279,8 +279,13 @@ test.describe("Regel-Schalter und Spotify", () => {
 				.track.id,
 		);
 		await page.goto("/mehr");
-		await expect(page.getByRole("heading", { name: "Regel-Schalter" })).toBeVisible();
-		const rows = page.locator("section[aria-labelledby=mehr-rules] li");
+		// Folded away under "App" while everything is allowed.
+		const rules = page.locator("section[aria-labelledby=mehr-app] details#mehr-rules");
+		const rows = rules.locator("li");
+		await expect(rules.locator("summary")).toContainText("Alle 8 Funktionen freigegeben");
+		await expect(rows.first()).toBeHidden();
+		await rules.locator("summary").click();
+		await expect(rows.first()).toBeVisible();
 		await expect(rows).toHaveCount(8);
 		await expect(rows.locator("svg")).toHaveCount(8);
 		await expect(rows.filter({ hasText: "· An" })).toHaveCount(8);
@@ -312,6 +317,10 @@ test.describe("Regel-Schalter und Spotify", () => {
 				},
 			});
 		});
+		await page.goto("/mehr");
+		await expect(rules.locator("summary")).toContainText("8 von 8 Funktionen ausgeschaltet");
+		await expect(rows.first()).toBeVisible();
+		await assertNoOverflow();
 		await page.goto("/");
 		const neutral = page.getByRole("button", { name: "Öfter spielen" });
 		await expect(neutral).toBeVisible();
@@ -351,8 +360,21 @@ test.describe("Regel-Schalter und Spotify", () => {
 		});
 		const accept = page.getByRole("checkbox", { name: /Nur Song-Summen/ });
 		const submit = page.getByRole("button", { name: "Übernehmen", exact: true });
+		// One line: the box, then its words beside it.
+		expect(
+			await accept.evaluate((box) => {
+				const label = box.closest("label")!;
+				return label.classList.contains("check") && getComputedStyle(box).width === "22px";
+			}),
+		).toBe(true);
 		const imports: unknown[] = [];
+		let refuse = true;
 		await page.route("**/api/history/import", (route) => {
+			if (refuse)
+				return route.fulfill({
+					status: 409,
+					json: { error: { code: "confirm_totals", message: "Bitte neu bestätigen." } },
+				});
 			imports.push(route.request().postDataJSON());
 			return route.fulfill({ json: { stored: 1, upload: "fixture" } });
 		});
@@ -361,6 +383,12 @@ test.describe("Regel-Schalter und Spotify", () => {
 		expect(imports).toEqual([]);
 		await accept.check();
 		await expect(submit).toBeEnabled();
+		// Refused because a switch changed meanwhile: the page asks for the state that counts now.
+		const fresh = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/state");
+		await submit.click();
+		await fresh;
+		await expect(page.getByText("Bitte neu bestätigen.")).toBeVisible();
+		refuse = false;
 		await submit.click();
 		await expect(page.getByRole("heading", { name: /^Übernommen/ })).toBeVisible();
 		expect(imports).toEqual([expect.objectContaining({ confirmTotalsOnly: true })]);
@@ -370,6 +398,18 @@ test.describe("Regel-Schalter und Spotify", () => {
 			"playlist",
 			state.stations.find((s: { id: number }) => s.id === state.session.stationId).playlistId,
 		);
+		// A key like the one beside it: no underlined text link inside it.
+		const key = page.locator(".deck-hero__acts a.key.spotify-link");
+		expect(
+			await key.evaluate((a) => {
+				const own = getComputedStyle(a);
+				const other = getComputedStyle(a.parentElement!.querySelector(".key:not(.spotify-link)")!);
+				return own.textDecorationLine === "none" && own.fontSize === other.fontSize;
+			}),
+		).toBe(true);
+		await expect(
+			page.getByText(/mehr von Künstlern, die du magst, und ihre neuen Veröffentlichungen\. Jeder/),
+		).toBeVisible();
 		await expect(page.getByText(/Last.fm.*Daten bleiben/)).toBeVisible();
 		await expect(page.getByText(/KI.*Daten bleiben/)).toBeVisible();
 		const id = "a".repeat(22);
@@ -388,6 +428,15 @@ test.describe("Regel-Schalter und Spotify", () => {
 		);
 		await page.goto("/verlauf");
 		await link("track", id);
+		// Its own full line under the song, whole on the narrowest phone, named for its song.
+		await page.setViewportSize({ width: 320, height: 640 });
+		const own = page.getByRole("link", { name: /^Auf Spotify öffnen – „.+“ von / });
+		expect((await own.boundingBox())!.height).toBeLessThan(48);
+		await assertNoOverflow();
+		await page.setViewportSize({ width: 390, height: 844 });
+		const more = page.locator(".hist-row").getByRole("button", { name: "Öfter spielen" });
+		await expect(more.locator(".lucide-heart")).toHaveCount(0);
+		await expect(page.locator("#content").getByText(/Favorit/)).toHaveCount(0);
 		await expect(page.getByText(/Hörproben.*Daten bleiben/)).toBeVisible();
 		await expect(page.getByRole("button", { name: /Hörprobe/ })).toHaveCount(0);
 		expect(blocked).toEqual([]);

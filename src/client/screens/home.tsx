@@ -24,6 +24,7 @@ import type {
 	StationSummary,
 	TrackView,
 } from "../../shared/api";
+import { sourceNote } from "../../shared/source-notes";
 import { ApiError, api, type NativeDevice, type PlayingOccurrence } from "../api";
 import { Cassette, type ReelState, shellOf } from "../components/cassette";
 import { FeatureGate } from "../components/compliance";
@@ -37,6 +38,7 @@ import { duration, num, pct } from "../format";
 import { Answers } from "../home-answers";
 import { playbackView, upcomingEntries } from "../playback-view";
 import { type PlaybackAction, store, useStore } from "../store";
+import { heartOff, MORE_OFTEN } from "../switch-text";
 
 /**
  * The occurrence an answer was given on, sent along so the server can skip
@@ -58,12 +60,10 @@ function observedKey(t: ObservedTarget): string {
 	return JSON.stringify(["observed", t.account, t.trackId, t.deviceId, t.playId]);
 }
 
-const MORE_OFTEN = "Öfter spielen";
-function favoriteMessage() {
-	return store.load.kind === "ready" && store.load.state.compliance?.favorite_heart === false
-		? MORE_OFTEN
-		: "Als Favorit gemerkt";
-}
+/** Why a tape cannot be played, short enough to stand before a "·". */
+const shelfNote = (x: StationSummary) => sourceNote(x)?.replace(/\.$/, "");
+
+const favoriteMessage = () => (heartOff() ? "Wird öfter gespielt" : "Als Favorit gemerkt");
 
 /**
  * What a stored answer about an observed play that is over by now says
@@ -76,8 +76,7 @@ function lateAnswer(
 	result: { skipError?: string; observedSkip?: ObservedSkip } | null,
 ): string {
 	const song = name ? `„${name}“` : "Der vorige Song";
-	if (value === 1)
-		return `${song}: ${favoriteMessage() === MORE_OFTEN ? "öfter spielen" : "als Favorit gemerkt"}.`;
+	if (value === 1) return `${song}: ${heartOff() ? "wird öfter gespielt" : "als Favorit gemerkt"}.`;
 	if (value === 0) return `${song}: Bewertung zurückgesetzt.`;
 	switch (result?.observedSkip) {
 		case "over":
@@ -134,7 +133,7 @@ const SESSION_LABELS = {
 export function Home({ state }: { state: AppState }) {
 	const s = useStore();
 	const session = state.session;
-	const neutral = state.compliance?.favorite_heart === false;
+	const neutral = heartOff();
 	const ha = state.compliance?.native_ma_bridge !== false;
 	// A cassette chosen on the shelf arrives as ?sender=<id>: it is inserted, not played.
 	const [selected, setSelected] = useState<number | null>(() => {
@@ -822,7 +821,6 @@ export function Home({ state }: { state: AppState }) {
 						</p>
 						{track ? (
 							<SongTags
-								neutral={neutral}
 								kind={view.projected ? null : (ownNow?.kind ?? null)}
 								facts={factsOf(session?.queue.find((e) => e.entryId === view.entryId))}
 								thumb={store.thumbOf(track)}
@@ -945,7 +943,10 @@ export function Home({ state }: { state: AppState }) {
 					<p class="session-status" role="status">
 						{statusText}
 					</p>
-					<p class="player-state__line">{sentence}</p>
+					<p class="player-state__line">
+						{sentence}
+						{nativeBlocked && !unsettled ? " Wähle zum Abspielen unten ein Spotify-Gerät." : null}
+					</p>
 					{state.warnings.map((w) => (
 						<div class={w.code === "auth_expiring" ? "notice" : "notice notice--warn"} key={w.code}>
 							<p>{w.message}</p>
@@ -965,7 +966,7 @@ export function Home({ state }: { state: AppState }) {
 							) : w.code === "auth" || w.code === "auth_expiring" ? (
 								// The same Spotify login again: tokens are replaced, the listener's
 								// data, Kassetten and saved place stay (same account, same hub).
-								<a class="key key--lit" href="/auth/login">
+								<a class={w.code === "auth" ? "key key--lit" : "key"} href="/auth/login">
 									Neu mit Spotify verbinden
 								</a>
 							) : null}
@@ -1365,7 +1366,10 @@ export function Home({ state }: { state: AppState }) {
 					<strong>Empfehlung</strong>: gehört noch nicht zur Kassette, true-shuffle schlägt den Song
 					vor.{" "}
 					{neutral ? (
-						<strong>{MORE_OFTEN}.</strong>
+						<>
+							{" "}
+							<strong>Öfter</strong>: kommt öfter, weil du den Song hervorgehoben hast.
+						</>
 					) : (
 						<>
 							{" "}
@@ -1440,11 +1444,12 @@ export function Home({ state }: { state: AppState }) {
 									<span class="tape-pick__name">{x.name}</span>
 									<Cassette name={x.name} shell={shellOf(x)} heard={x.progress} />
 									<span class="tape-pick__meta">
-										{x.importing
-											? "Wird eingelesen …"
-											: xHeard !== null && x.poolSize !== null
-												? `${num(xHeard)} von ${num(x.poolSize)} gehört`
-												: `${x.poolSize ?? "–"} Songs`}
+										{shelfNote(x) ??
+											(x.importing
+												? "Wird eingelesen …"
+												: xHeard !== null && x.poolSize !== null
+													? `${num(xHeard)} von ${num(x.poolSize)} gehört`
+													: `${x.poolSize ?? "–"} Songs`)}
 										{session?.stationId === x.id ? " · eingelegt" : ""}
 									</span>
 								</button>
@@ -1545,11 +1550,12 @@ export function Home({ state }: { state: AppState }) {
 									>
 										<span class="spine__name">{x.name}</span>
 										<span class="spine__meta">
-											{x.importing
-												? "wird eingelesen …"
-												: xHeard !== null && x.poolSize !== null
-													? `${num(xHeard)} von ${num(x.poolSize)} gehört`
-													: `${x.poolSize ?? "–"} Songs`}
+											{shelfNote(x) ??
+												(x.importing
+													? "wird eingelesen …"
+													: xHeard !== null && x.poolSize !== null
+														? `${num(xHeard)} von ${num(x.poolSize)} gehört`
+														: `${x.poolSize ?? "–"} Songs`)}
 											{session?.stationId === x.id ? " · deine Stelle" : ""}
 										</span>
 										<span class="spine__state">{here ? "Im Fach" : "Einlegen"}</span>

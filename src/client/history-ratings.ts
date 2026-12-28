@@ -17,6 +17,7 @@ import type { HistoryEntry, HistoryRatingReceipt } from "../shared/api";
 import { writeNumber } from "../shared/rating-number";
 import { ApiError, api } from "./api";
 import { store } from "./store";
+import { heartOff, MORE_OFTEN } from "./switch-text";
 
 type Value = -1 | 0 | 1;
 /** A rating given elsewhere in this app (sheet, player keys), as the store holds it. */
@@ -259,7 +260,7 @@ const NAMES: Record<string, string> = {
 	"-1": "Nie wieder",
 	"0": "keine Bewertung",
 };
-export const ratingName = (v: Value) => NAMES[String(v)]!;
+export const ratingName = (v: Value) => (v === 1 && heartOff() ? MORE_OFTEN : NAMES[String(v)]!);
 
 function newId(): string {
 	const a = new Uint8Array(12);

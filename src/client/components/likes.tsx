@@ -9,6 +9,7 @@ import type { LikesView } from "../../shared/api";
 import { api } from "../api";
 import { ago, num } from "../format";
 import { store } from "../store";
+import { SpotifyLink } from "./ui";
 
 export function likesLine(likes: LikesView, now = Date.now()): string {
 	const songs = likes.count === 1 ? "1 Song" : `${num(likes.count)} Songs`;
@@ -47,16 +48,7 @@ export function LikesStatus({ likes }: { likes: LikesView }) {
 					</button>
 				</>
 			) : null}
-			{likes.playlistId ? (
-				<a
-					class="act"
-					href={`https://open.spotify.com/playlist/${likes.playlistId}`}
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					In Spotify öffnen
-				</a>
-			) : null}
+			{likes.playlistId ? <SpotifyLink id={likes.playlistId} type="playlist" /> : null}
 		</div>
 	);
 }
