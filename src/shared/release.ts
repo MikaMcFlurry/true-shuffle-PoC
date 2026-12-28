@@ -29,7 +29,7 @@ export const RELEASE: Release = Object.freeze({
 	date: "2026-12-28",
 	changes: Object.freeze([
 		"Auch Playlists anderer können Kassetten werden. Gibt Spotify keine Songs daraus frei, sagt true-shuffle das klar.",
-		"Scheitert „Neu mischen“, bleiben deine Warteschlange und deine gespeicherte Stelle erhalten.",
+		"Lehnt Spotify „Neu mischen“ ab oder fehlt ein Gerät, bleiben deine Warteschlange und deine gespeicherte Stelle erhalten.",
 		"Ein Anmeldefehler der App trennt dich nicht von Spotify. Kennt sie den Tag deiner Anmeldung, erinnert sie dich vor deren Ablauf.",
 		"Songs und Kassetten öffnest du direkt in Spotify; „Mehr“ zeigt unter „App“, welche Funktionen freigegeben sind.",
 	]),
