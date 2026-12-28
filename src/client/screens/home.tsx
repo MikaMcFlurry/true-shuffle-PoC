@@ -1,5 +1,6 @@
 import {
 	ChevronDown,
+	ChevronsUp,
 	Disc3,
 	Heart,
 	Pause,
@@ -25,11 +26,12 @@ import type {
 } from "../../shared/api";
 import { ApiError, api, type NativeDevice, type PlayingOccurrence } from "../api";
 import { Cassette, type ReelState, shellOf } from "../components/cassette";
+import { FeatureGate } from "../components/compliance";
 import { ContinueAfter } from "../components/continue-after";
 import { RateHit, ThumbMark } from "../components/rate";
 import { SongProgress } from "../components/song-progress";
 import { factsOf, type SongFactsView, SongTags } from "../components/song-tags";
-import { Cover } from "../components/ui";
+import { Cover, SpotifyLink } from "../components/ui";
 import { VolumeKeys } from "../components/volume";
 import { duration, num, pct } from "../format";
 import { Answers } from "../home-answers";
@@ -56,6 +58,13 @@ function observedKey(t: ObservedTarget): string {
 	return JSON.stringify(["observed", t.account, t.trackId, t.deviceId, t.playId]);
 }
 
+const MORE_OFTEN = "Öfter spielen";
+function favoriteMessage() {
+	return store.load.kind === "ready" && store.load.state.compliance?.favorite_heart === false
+		? MORE_OFTEN
+		: "Als Favorit gemerkt";
+}
+
 /**
  * What a stored answer about an observed play that is over by now says
  * (TS-NP-OBSERVED-COR1-261017): named for its own song, shown beside what the
@@ -67,7 +76,8 @@ function lateAnswer(
 	result: { skipError?: string; observedSkip?: ObservedSkip } | null,
 ): string {
 	const song = name ? `„${name}“` : "Der vorige Song";
-	if (value === 1) return `${song}: als Favorit gemerkt.`;
+	if (value === 1)
+		return `${song}: ${favoriteMessage() === MORE_OFTEN ? "öfter spielen" : "als Favorit gemerkt"}.`;
 	if (value === 0) return `${song}: Bewertung zurückgesetzt.`;
 	switch (result?.observedSkip) {
 		case "over":
@@ -124,6 +134,8 @@ const SESSION_LABELS = {
 export function Home({ state }: { state: AppState }) {
 	const s = useStore();
 	const session = state.session;
+	const neutral = state.compliance?.favorite_heart === false;
+	const ha = state.compliance?.native_ma_bridge !== false;
 	// A cassette chosen on the shelf arrives as ?sender=<id>: it is inserted, not played.
 	const [selected, setSelected] = useState<number | null>(() => {
 		const asked = Number(new URLSearchParams(location.search).get("sender"));
@@ -169,17 +181,21 @@ export function Home({ state }: { state: AppState }) {
 	const refreshDevices = () => {
 		setDeviceError("");
 		const request = ++deviceRequest.current;
-		void api
-			.nativeDevices()
-			.then((result) => {
-				if (request !== deviceRequest.current) return;
-				for (const d of result.devices) deviceNames.current.set(`native:${d.id}`, d.name);
-				setNativeDevices(result.devices);
-				setNativeError("");
-			})
-			.catch((e: Error) => {
-				if (request === deviceRequest.current) setNativeError(e.message);
-			});
+		if (!ha) {
+			setNativeDevices([]);
+			setNativeError("");
+		} else
+			void api
+				.nativeDevices()
+				.then((result) => {
+					if (request !== deviceRequest.current) return;
+					for (const d of result.devices) deviceNames.current.set(`native:${d.id}`, d.name);
+					setNativeDevices(result.devices);
+					setNativeError("");
+				})
+				.catch((e: Error) => {
+					if (request === deviceRequest.current) setNativeError(e.message);
+				});
 		void api
 			.devices()
 			.then((list) => {
@@ -196,7 +212,7 @@ export function Home({ state }: { state: AppState }) {
 		return () => {
 			deviceRequest.current++;
 		};
-	}, []);
+	}, [ha]);
 	const savedTrack =
 		session?.queue.find((e) => e.entryId === session.entryId)?.track ?? session?.queue[0]?.track;
 	const ownNow =
@@ -264,7 +280,7 @@ export function Home({ state }: { state: AppState }) {
 					else if (final && a.occurrence === occ.current)
 						store.say(
 							a.value === 1
-								? "Als Favorit gemerkt"
+								? favoriteMessage()
 								: a.value === -1
 									? "Kommt nie wieder"
 									: "Bewertung zurückgesetzt",
@@ -318,6 +334,7 @@ export function Home({ state }: { state: AppState }) {
 	}
 	const nativeController =
 		session?.controller?.kind === "home-assistant" ? session.controller : null;
+	const nativeBlocked = !ha && (device.startsWith("native:") || (!device && !!nativeController));
 	const activeNative = nativeDevices.find((d) => d.id === nativeController?.deviceId);
 	const selectedNative = nativeDevices.find((d) => `native:${d.id}` === device);
 	/** The saved session's tape is playing, whatever tape sits in the bay. */
@@ -805,6 +822,7 @@ export function Home({ state }: { state: AppState }) {
 						</p>
 						{track ? (
 							<SongTags
+								neutral={neutral}
 								kind={view.projected ? null : (ownNow?.kind ?? null)}
 								facts={factsOf(session?.queue.find((e) => e.entryId === view.entryId))}
 								thumb={store.thumbOf(track)}
@@ -977,6 +995,7 @@ export function Home({ state }: { state: AppState }) {
 							unsettled ||
 							s.stale ||
 							!station?.ready ||
+							nativeBlocked ||
 							session?.pending ||
 							(playing && !!nativeController && !activeNative?.pause)
 						}
@@ -1017,15 +1036,16 @@ export function Home({ state }: { state: AppState }) {
 						<button
 							type="button"
 							class="tkey"
-							aria-label="Daumen hoch: Favorit"
+							aria-label={neutral ? MORE_OFTEN : "Daumen hoch: Favorit"}
+							aria-describedby={neutral ? "often-explained" : undefined}
 							aria-pressed={!!track && shownThumb === 1}
 							disabled={
 								!track || s.stale || view.projected || view.awaitingObservation || unsettled
 							}
 							onClick={() => void thumb(1)}
 						>
-							<Heart aria-hidden="true" />
-							<span aria-hidden="true">Favorit</span>
+							{neutral ? <ChevronsUp aria-hidden="true" /> : <Heart aria-hidden="true" />}
+							<span aria-hidden="true">{neutral ? MORE_OFTEN : "Favorit"}</span>
 						</button>
 						<button
 							type="button"
@@ -1041,6 +1061,12 @@ export function Home({ state }: { state: AppState }) {
 							<span aria-hidden="true">Nie wieder</span>
 						</button>
 					</div>
+					{neutral ? (
+						<p id="often-explained" class="hint">
+							„Öfter spielen“ gilt auf allen Kassetten. Der Song landet in deiner Playlist
+							„TrueShuffle Likes“.
+						</p>
+					) : null}
 					{state.observed?.device &&
 					(state.observed.state === "playing" || state.observed.state === "paused") ? (
 						<VolumeKeys device={state.observed.device} disabled={s.stale} />
@@ -1100,6 +1126,8 @@ export function Home({ state }: { state: AppState }) {
 					) : null}
 				</div>
 
+				{track ? <SpotifyLink id={track.id} /> : null}
+				<FeatureGate feature="native_ma_bridge" />
 				<div class="device-row">
 					<label class="device-select">
 						<span class="device-select__label">
@@ -1153,7 +1181,7 @@ export function Home({ state }: { state: AppState }) {
 							? "Kein Spotify-Gerät sichtbar. Öffne Spotify auf deinem Gerät."
 							: "Alle Geräte, die du in Spotify siehst."}
 				</p>
-				{selectedNative || nativeController ? (
+				{ha && (selectedNative || nativeController) ? (
 					<p class="hint">
 						{(selectedNative ?? activeNative)?.queue
 							? "Home Assistant spielt deine Warteschlange der Reihe nach."
@@ -1276,7 +1304,7 @@ export function Home({ state }: { state: AppState }) {
 						</button>
 					</div>
 				) : null}
-				{nativeController && session?.pending ? (
+				{ha && nativeController && session?.pending ? (
 					<div class="notice notice--warn">
 						<p>
 							Ein Gerätebefehl ist noch ungeklärt. Du kannst ihn verwerfen und die gespeicherte
@@ -1335,8 +1363,16 @@ export function Home({ state }: { state: AppState }) {
 				<p class="hint">
 					<strong>Aus der Kassette</strong>: gehört zu dieser Kassette und kommt in ihrem Lauf dran.{" "}
 					<strong>Empfehlung</strong>: gehört noch nicht zur Kassette, true-shuffle schlägt den Song
-					vor. <strong>Favorit</strong>: kommt öfter, weil du ihn magst. Was du in Spotify selbst
-					einreihst, steht nicht in dieser Liste.
+					vor.{" "}
+					{neutral ? (
+						<strong>{MORE_OFTEN}.</strong>
+					) : (
+						<>
+							{" "}
+							<strong>Favorit</strong>: kommt öfter, weil du ihn magst.
+						</>
+					)}{" "}
+					Was du in Spotify selbst einreihst, steht nicht in dieser Liste.
 				</p>
 			</section>
 
@@ -1435,7 +1471,7 @@ export function Home({ state }: { state: AppState }) {
 									<button
 										type="button"
 										class="key key--lit"
-										disabled={unsettled || s.stale || session?.pending}
+										disabled={unsettled || s.stale || nativeBlocked || session?.pending}
 										onClick={() => void act("new")}
 									>
 										Ja, neu mischen
@@ -1446,7 +1482,7 @@ export function Home({ state }: { state: AppState }) {
 							<button
 								type="button"
 								class="act"
-								disabled={unsettled || s.stale || session?.pending}
+								disabled={unsettled || s.stale || nativeBlocked || session?.pending}
 								onClick={() => setConfirm(true)}
 							>
 								<Shuffle size={16} aria-hidden="true" />„{station.name}“ neu mischen …

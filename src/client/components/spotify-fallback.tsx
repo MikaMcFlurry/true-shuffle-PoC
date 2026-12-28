@@ -1,10 +1,10 @@
 /**
- * P3: when Deezer has no sample, two deliberate ways on — never automatic:
- * step 2 plays the song in Spotify on the named device after the listener
- * confirmed that it replaces what plays there; step 3 opens it in Spotify.
+ * P3: the row always links to Spotify. When Deezer has no sample,
+ * also offer playback on the named device after the listener
+ * confirmed that it replaces what plays there.
  */
 
-import { ExternalLink, Play } from "lucide-preact";
+import { Play } from "lucide-preact";
 import { useState } from "preact/hooks";
 import type { HistoryEntry } from "../../shared/api";
 import { api } from "../api";
@@ -16,7 +16,6 @@ export function SpotifyFallback({ t }: { t: HistoryEntry }) {
 	const state = store.load.kind === "ready" ? store.load.state : null;
 	const seen = state?.observed?.device ?? null;
 	const device = seen?.id ? { id: seen.id, name: seen.name ?? "dem Gerät" } : null;
-	const link = `https://open.spotify.com/track/${t.id}`;
 	const play = async () => {
 		if (!device) return;
 		setBusy(true);
@@ -31,9 +30,10 @@ export function SpotifyFallback({ t }: { t: HistoryEntry }) {
 			setBusy(false);
 		}
 	};
+	if (!device) return null;
 	return (
 		<div class="spotify-fallback">
-			{asking && device ? (
+			{asking ? (
 				<fieldset class="stack">
 					<legend class="sr-only">In Spotify abspielen?</legend>
 					<p>
@@ -50,18 +50,10 @@ export function SpotifyFallback({ t }: { t: HistoryEntry }) {
 					</div>
 				</fieldset>
 			) : (
-				<div class="row-actions">
-					{device ? (
-						<button type="button" class="key" onClick={() => setAsking(true)}>
-							<Play size={18} aria-hidden="true" />
-							In Spotify abspielen …
-						</button>
-					) : null}
-					<a class="key" href={link} target="_blank" rel="noopener noreferrer">
-						<ExternalLink size={18} aria-hidden="true" />
-						In Spotify öffnen
-					</a>
-				</div>
+				<button type="button" class="key" onClick={() => setAsking(true)}>
+					<Play size={18} aria-hidden="true" />
+					In Spotify abspielen …
+				</button>
 			)}
 		</div>
 	);

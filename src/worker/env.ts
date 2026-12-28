@@ -1,7 +1,9 @@
+import { switches } from "../shared/compliance";
 import type { Registry } from "./registry";
 import type { UserHub } from "./userhub";
 
 export interface Env {
+	COMPLIANCE?: string;
 	/** Secret JSON: Spotify account ID -> {url: reachable HTTPS bridge, token}. Removing an entry revokes access. */
 	NATIVE_BRIDGES?: string;
 	ASSETS: Fetcher;
@@ -47,6 +49,7 @@ export function endpoints(env: Env) {
 export function hubEnv(env: Env) {
 	return {
 		endpoints: endpoints(env),
+		compliance: switches(env.COMPLIANCE),
 		lastfmBase: env.LASTFM_API_BASE || "https://ws.audioscrobbler.com",
 		lastfmKey: env.LASTFM_API_KEY || null,
 		deezerBase: env.DEEZER_API_BASE || "https://api.deezer.com",

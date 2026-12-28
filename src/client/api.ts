@@ -302,6 +302,7 @@ export const api = {
 		parts: number,
 		upload?: string,
 		start?: number,
+		confirmTotalsOnly?: boolean,
 	) =>
 		call<{ stored: number; upload: string }>("POST", "/api/history/import", {
 			rows,
@@ -309,6 +310,7 @@ export const api = {
 			parts,
 			upload,
 			start,
+			confirmTotalsOnly,
 		}),
 	historySelection: () => call<HistorySelectionView>("GET", "/api/history/selection"),
 	/** Read-only: counts and one page of a search under a draft selection. */

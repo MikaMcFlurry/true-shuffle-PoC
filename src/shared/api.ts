@@ -213,6 +213,7 @@ export interface SessionView {
 }
 
 export interface AppState {
+	compliance?: import("./compliance").Switches;
 	session?: SessionView | null;
 	/** The Likes (P4; absent in older answers). */
 	likes?: LikesView;

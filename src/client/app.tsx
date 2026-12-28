@@ -1,6 +1,8 @@
 import { History, House, ListMusic, Menu, RefreshCw } from "lucide-preact";
 import { useEffect, useRef } from "preact/hooks";
+import { DEFAULT_SWITCHES } from "../shared/compliance";
 import { useUpdateReady } from "./app-update";
+import { FeatureGate, SwitchContext } from "./components/compliance";
 import { Mark } from "./components/mark";
 import { RateSheet } from "./components/rate";
 import { ReleaseNotice } from "./components/release-notes";
@@ -86,7 +88,11 @@ export function App() {
 					content = <HistoryScreen />;
 					break;
 				case "profile":
-					content = <ProfileScreen />;
+					content = (
+						<FeatureGate feature="profile_import_plays" page="Dein Hörprofil">
+							<ProfileScreen />
+						</FeatureGate>
+					);
 					break;
 				case "import":
 					content = <ImportScreen state={state} />;
@@ -101,7 +107,11 @@ export function App() {
 					content = <AboutScreen />;
 					break;
 				case "remote":
-					content = <RemoteScreen />;
+					content = (
+						<FeatureGate feature="remote" page="Fernbedienung">
+							<RemoteScreen />
+						</FeatureGate>
+					);
 					break;
 				case "scan":
 					content = <Scan state={state} />;
@@ -144,7 +154,13 @@ export function App() {
 					</button>
 				</div>
 			) : null}
-			<main id="content">{content}</main>
+			<main id="content">
+				<SwitchContext.Provider
+					value={(s.load.kind === "ready" && s.load.state.compliance) || DEFAULT_SWITCHES}
+				>
+					{content}
+				</SwitchContext.Provider>
+			</main>
 			{s.load.kind === "signed-out" ? null : (
 				<nav class="tabbar" aria-label="Hauptnavigation">
 					<a href="/" aria-current={route.name === "home" ? "page" : undefined}>

@@ -4,12 +4,13 @@
  * served by Workers Static Assets and never reach this code.
  */
 
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { HistoryRow } from "../core/history";
 import type { StationRules } from "../core/types";
 import type { ObservedTarget, RemoteAction, RemoteKeyView, StationSource } from "../shared/api";
+import { disabledMessage, type Feature, switches } from "../shared/compliance";
 import { RELEASE } from "../shared/release";
 import { type Env, endpoints } from "./env";
 import type { Occurrence } from "./hub/hub";
@@ -36,7 +37,20 @@ const OAUTH_COOKIE = "ts_oauth";
 const SESSION_DAYS = 180;
 
 type Vars = { uid: string; epoch: number; hub: DurableObjectStub<UserHub> };
-const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+type AppEnv = { Bindings: Env; Variables: Vars };
+const app = new Hono<AppEnv>();
+
+function requireFeature(feature: Feature): MiddlewareHandler<AppEnv> {
+	return async (c, next) => {
+		if (switches(c.env.COMPLIANCE)[feature]) return next();
+		const why = disabledMessage(feature);
+		return c.json({ off: feature, why, error: { code: "feature_off", message: why } }, 423, {
+			"cache-control": "no-store",
+		});
+	};
+}
+app.use("/remote/*", requireFeature("remote"));
+app.use(HA_RESUME_PATH, requireFeature("ha_resume"));
 
 function origin(c: { req: { url: string }; env: Env }): string {
 	return c.env.PUBLIC_URL?.replace(/\/$/, "") || new URL(c.req.url).origin;
@@ -305,6 +319,14 @@ app.use("/api/*", async (c, next) => {
 	return next();
 });
 
+app.use("/api/remote", requireFeature("remote"));
+app.use("/api/native/*", requireFeature("native_ma_bridge"));
+app.use("/api/history/preview", requireFeature("deezer_preview"));
+app.use("/api/history/profile", requireFeature("profile_import_plays"));
+app.use("/api/history/listens", requireFeature("profile_import_plays"));
+app.use("/api/profile/*", requireFeature("profile_import_plays"));
+app.use("/api/profile/genres", requireFeature("ai"));
+
 async function unwrap<T>(
 	c: { json: (b: unknown, s?: ContentfulStatusCode) => Response },
 	p: Promise<unknown>,
@@ -339,7 +361,7 @@ app.get("/api/state", async (c) => {
 		return c.json({ error: { code: "auth", message: "Bitte mit Spotify anmelden." } }, 401);
 	}
 	return r.ok
-		? c.json(r.value)
+		? c.json({ ...r.value, compliance: switches(c.env.COMPLIANCE) })
 		: c.json({ error: r.error }, r.error.status as ContentfulStatusCode);
 });
 
@@ -708,6 +730,7 @@ app.post("/api/history/import", async (c) => {
 		parts?: number;
 		upload?: unknown;
 		start?: unknown;
+		confirmTotalsOnly?: unknown;
 	}>(c);
 	const rows = Array.isArray(b.rows) ? (b.rows as HistoryRow[]) : [];
 	const part = Number(b.part ?? 0);
@@ -721,7 +744,18 @@ app.post("/api/history/import", async (c) => {
 	) {
 		return c.json({ error: { code: "bad_import", message: "Ungültiger Import-Block" } }, 400);
 	}
-	return unwrap(c, c.var.hub.importHistory(c.var.epoch, rows, part, parts, b.upload, b.start));
+	return unwrap(
+		c,
+		c.var.hub.importHistory(
+			c.var.epoch,
+			rows,
+			part,
+			parts,
+			b.upload,
+			b.start,
+			b.confirmTotalsOnly === true,
+		),
+	);
 });
 
 // Beginning an import on purpose: the first block names the epoch it began in.

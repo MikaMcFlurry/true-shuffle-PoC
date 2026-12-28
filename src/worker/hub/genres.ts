@@ -154,7 +154,12 @@ export async function estimateGenres(
 	artists: { name: string; share: number }[],
 	now: number,
 ): Promise<GenreEstimate | null> {
-	if (artists.length === 0) return null;
+	if (
+		env.compliance?.ai === false ||
+		env.compliance?.profile_import_plays === false ||
+		artists.length === 0
+	)
+		return null;
 	if (env.anthropicKey) {
 		// Optional and never waited on for long: one try, bounded.
 		const client = new Anthropic({

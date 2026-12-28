@@ -125,6 +125,7 @@ import type {
 	TrackView,
 	Warning,
 } from "../../shared/api";
+import { disabledMessage, type Feature, type Switches } from "../../shared/compliance";
 import { type Keys, randomToken } from "../lib/crypto";
 import type { SqlDb } from "../lib/sql";
 import {
@@ -409,6 +410,7 @@ const DISCOVERIES_DESCRIPTION =
 	"Neuentdeckungen, die dir in true-shuffle gefallen haben. Wird automatisch ergänzt.";
 
 export interface HubEnv {
+	compliance?: Switches;
 	endpoints: SpotifyEndpoints;
 	lastfmBase: string;
 	lastfmKey: string | null;
@@ -1030,6 +1032,7 @@ export interface SavedSession {
 
 export class HubCore {
 	private readonly db: SqlDb;
+
 	private sourceCache = new Map<string, PackedTrack[]>();
 	private histCache: Map<TrackId, ImportedStats> | null = null;
 	private rawHistCache: Map<TrackId, ImportedStats> | null = null;
@@ -8187,7 +8190,15 @@ export class HubCore {
 		parts: number,
 		uploadId?: unknown,
 		start?: unknown,
+		confirmTotalsOnly = false,
 	): { stored: number; upload: string } {
+		// Even a later block can replace the active dataset. Recheck before any staging write.
+		if ((this.d.env.compliance?.profile_import_plays === false) !== (confirmTotalsOnly === true))
+			throw new HubError(
+				"confirm_totals_only",
+				"Bitte den Import neu prüfen und bestätigen. Ein Import nur mit Song-Summen ersetzt den bisherigen Import. Frühere Einzelwiedergaben zählen dann nicht mehr und die Genreschätzung entfällt.",
+				409,
+			);
 		if (
 			!Array.isArray(rows) ||
 			rows.length > 5000 ||
@@ -9335,7 +9346,14 @@ export class HubCore {
 				enabled: this.appliedSelection().enabled,
 				rules: this.appliedSelection().rules.length,
 			},
-			aiSource: this.d.env.anthropicKey ? "anthropic" : this.d.ai ? "workers-ai" : "off",
+			aiSource:
+				this.d.env.compliance?.ai === false
+					? "off"
+					: this.d.env.anthropicKey
+						? "anthropic"
+						: this.d.ai
+							? "workers-ai"
+							: "off",
 			serverTime: this.now(),
 		};
 	}
@@ -9704,6 +9722,11 @@ export class HubCore {
 		};
 	}
 
+	private requireFeature(feature: Feature) {
+		if (this.d.env.compliance?.[feature] === false)
+			throw new HubError("feature_off", disabledMessage(feature), 423);
+	}
+
 	/**
 	 * Prepares a genre estimate (see `requestGenres`): at most one attempt every
 	 * six hours, failed ones included, kept across restarts. Returns the stored
@@ -9711,6 +9734,8 @@ export class HubCore {
 	 * from the import and live plays, weighted by listening time.
 	 */
 	prepareGenres(): { answer: GenreAnswer; request: GenreRequest | null } {
+		this.requireFeature("profile_import_plays");
+		this.requireFeature("ai");
 		const now = this.now();
 		const estimate = this.kvGet<GenreEstimate>("genre_estimate");
 		const last = this.kvGet<{ at: number; id: string }>("genre_attempt");
@@ -9768,6 +9793,7 @@ export class HubCore {
 	 * names are kept.
 	 */
 	setImportedProfile(input: unknown): void {
+		this.requireFeature("profile_import_plays");
 		const bad = () => new HubError("bad_profile", "Ungültiges Hörprofil");
 		// A summary belongs to stored song totals: after a deletion it brings nothing back.
 		if (this.kvGet("history_import") === null)
@@ -9893,6 +9919,7 @@ export class HubCore {
 		kind: unknown;
 		data: unknown;
 	}): { stored: number; upload: string } {
+		this.requireFeature("profile_import_plays");
 		const bad = (why: string) => new HubError("bad_listens", `Ungültiger Hörverlauf: ${why}`);
 		const { part, parts, tracks, kind, data } = input;
 		const int = (v: unknown, max: number) =>
@@ -10117,6 +10144,7 @@ export class HubCore {
 		timeZone: string,
 		period: { from?: number | null; to?: number | null; previousFrom?: number | null } = {},
 	): ListeningProfile {
+		this.requireFeature("profile_import_plays");
 		let zone = "UTC";
 		try {
 			new Intl.DateTimeFormat("en-US", { timeZone });
