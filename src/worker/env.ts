@@ -11,6 +11,8 @@ export interface Env {
 
 	/** Public client id of the Spotify app (PKCE — no client secret). */
 	SPOTIFY_CLIENT_ID: string;
+	/** "true" opts new OAuth logins into the reduced permission set. */
+	SPOTIFY_MINIMAL_SCOPES?: string;
 	/** >= 32 characters. Signs cookies and encrypts refresh tokens. Secret. */
 	APP_SECRET?: string;
 	/** Optional: enables Claude for AI discovery. Secret. */

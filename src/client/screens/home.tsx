@@ -929,7 +929,7 @@ export function Home({ state }: { state: AppState }) {
 					</p>
 					<p class="player-state__line">{sentence}</p>
 					{state.warnings.map((w) => (
-						<div class="notice notice--warn" key={w.code}>
+						<div class={w.code === "auth_expiring" ? "notice" : "notice notice--warn"} key={w.code}>
 							<p>{w.message}</p>
 							{/^(quota|rate)(_devices)?$/.test(w.code) ? (
 								<button
@@ -944,7 +944,7 @@ export function Home({ state }: { state: AppState }) {
 								>
 									Spotify-Freigabe prüfen
 								</button>
-							) : w.code === "auth" ? (
+							) : w.code === "auth" || w.code === "auth_expiring" ? (
 								// The same Spotify login again: tokens are replaced, the listener's
 								// data, Kassetten and saved place stay (same account, same hub).
 								<a class="key key--lit" href="/auth/login">

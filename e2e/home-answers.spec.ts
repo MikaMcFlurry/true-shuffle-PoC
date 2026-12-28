@@ -102,9 +102,9 @@ interface Held {
 }
 
 /** The stand-in: what is stored, what was asked, and the answers still on their way. */
-async function setup(page: Page) {
+async function setup(page: Page, warnings: AppState["warnings"] = []) {
 	const model = {
-		state: snapshot(),
+		state: { ...snapshot(), warnings },
 		thumbs: new Map<string, -1 | 0 | 1>(),
 		verdicts: [] as { id: string; keep: boolean }[],
 		writes: [] as { path: string; body: Record<string, unknown> }[],
@@ -398,3 +398,22 @@ test("CTO-04 a late answer with a failed skip for A never offers to skip B", asy
 	await expect(page.getByRole("button", { name: "Jetzt überspringen" })).toHaveCount(0);
 	expect(model.nexts).toEqual([]);
 });
+
+for (const code of ["auth_expiring", "auth", "auth_config"]) {
+	test(`Jetzt: ${code} offers reconnection only for the listener's grant`, async ({ page }) => {
+		const message =
+			code === "auth_config"
+				? "Deine Anmeldung bleibt gespeichert."
+				: code === "auth"
+					? "Anmeldung abgelaufen."
+					: "Deine Spotify-Anmeldung läuft bald ab.";
+		await setup(page, [{ code, message }]);
+		await expect(page.getByText(message, { exact: true })).toBeVisible();
+		const link = page.getByRole("link", { name: "Neu mit Spotify verbinden" });
+		if (code === "auth_config") await expect(link).toHaveCount(0);
+		else {
+			await expect(link).toBeVisible();
+			await expect(link).toHaveAttribute("href", "/auth/login");
+		}
+	});
+}

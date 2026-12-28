@@ -565,7 +565,10 @@ export class FakeSpotify {
 			const p = this.playlists.get(r[1]!);
 			if (!p) return json({ error: { status: 404, message: "Not found" } }, 404);
 			if (m === "GET") {
-				if (p.ownerId !== u.id) return json({ error: { status: 403, message: "Forbidden" } }, 403);
+				if (p.ownerId === "spotify")
+					return json({ error: { status: 404, message: "Not found" } }, 404);
+				if (p.ownerId !== u.id && !p.public)
+					return json({ error: { status: 403, message: "Forbidden" } }, 403);
 				const items = p.items.map((id) => {
 					const t = this.tracks.get(id)!;
 					return {

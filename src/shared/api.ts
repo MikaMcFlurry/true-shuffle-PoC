@@ -40,6 +40,7 @@ export interface StationSummary {
 	playlistId: string | null;
 	ready: boolean;
 	importing: boolean;
+	sourceDenied?: boolean;
 	lastPlayedAt: number | null;
 	playing: boolean;
 	imageUrl: string | null;
@@ -257,7 +258,7 @@ export interface PlaylistView {
 	ownerName: string | null;
 	imageUrl: string | null;
 	total: number | null;
-	readable: boolean;
+	readable: boolean | "unknown";
 	imported: boolean;
 	importedCount: number | null;
 	skippedCount: number | null;
