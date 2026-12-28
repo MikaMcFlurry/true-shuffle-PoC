@@ -197,7 +197,7 @@ export interface AuditCase {
 	origin: PlayOrigin | null;
 	trackId: string;
 	appAt: string;
-	/** The nearest Spotify play the row fits; for an ambiguous row one of several. */
+	/** The nearest Spotify play the row fits; for an ambiguous row the closest of several, a short play included. */
 	spotifyEnd: string | null;
 	gapMs: number | null;
 }
@@ -698,7 +698,9 @@ export function auditHistory(
 			// stamp speaks for the skip, the 30 s for the other. Not decided here.
 			const open = counted.filter((p) => !holder.has(p));
 			if (open.length > 0) {
-				note("ambiguous", r, near);
+				// The single case names the closest candidate, a skip included.
+				const closest = skip && Math.abs(skip.end - r.at) < Math.abs(near.end - r.at) ? skip : near;
+				note("ambiguous", r, closest);
 				for (const p of open) maybe.add(p);
 				continue;
 			}

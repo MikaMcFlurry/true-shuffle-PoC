@@ -89,7 +89,8 @@ function readExport(path: string): { rows: AppPlay[]; version: number } {
 			// broken row, not an unknown one ("1e999" is Infinity to JSON.parse).
 			!(
 				duration === null ||
-				(typeof duration === "number" && Number.isFinite(duration) && duration > 0)
+				// Whole milliseconds, as the export writes them (hub: safe integer > 0).
+				(isInt(duration) && duration > 0)
 			) ||
 			!(origin === null || PLAY_ORIGINS.includes(origin as PlayOrigin))
 		) {
@@ -133,8 +134,8 @@ function pick(raw: unknown): SpotifyEntry | null {
 	const text = (v: unknown) => (typeof v === "string" ? v : null);
 	const flag = (v: unknown) => (typeof v === "boolean" ? v : null);
 	if (typeof e.ts !== "string" || parseTs(e.ts).time === null) return null;
-	if (typeof e.ms_played !== "number" || !Number.isFinite(e.ms_played) || e.ms_played < 0)
-		return null;
+	// Whole milliseconds, never below zero: 1e38 or 0.5 is no play time.
+	if (!isInt(e.ms_played) || e.ms_played < 0) return null;
 	const uri = e.spotify_track_uri ?? null;
 	if (uri !== null) {
 		if (typeof uri !== "string") return null;

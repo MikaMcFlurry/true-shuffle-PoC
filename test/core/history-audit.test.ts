@@ -426,6 +426,9 @@ describe("history audit r3: path, time heard and other songs decide together", (
 	it("review case b: exact at a 5 s play, 5 s from a counted one without a row: undecided", () => {
 		const { family, summary } = only(row(305), [play(300), play(305, 5 * S)]);
 		expect(family).toBe("ambiguous");
+		// The single case names the closest candidate, here the exact short play.
+		const { cases } = auditHistory([row(305)], [play(300), play(305, 5 * S)], {}, true);
+		expect(cases[0]).toMatchObject({ gapMs: 0 });
 		expect(summary.spotify.withoutAppRow).toBe(0);
 		expect(summary.spotify.onlyAmbiguousAppRow).toBe(1);
 	});

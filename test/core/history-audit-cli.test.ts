@@ -161,6 +161,8 @@ describe("history-audit CLI", () => {
 			{ spotify_track_uri: "spotify:track:SECRET" },
 			{ spotify_track_uri: 7 },
 			{ ms_played: -1 },
+			{ ms_played: 1e38 },
+			{ ms_played: 300000.5 },
 		])
 			for (const content of [[{ ...entry(1), ...bad }], [entry(1), { ...entry(2), ...bad }]]) {
 				audio(0, content);
@@ -202,7 +204,7 @@ describe("history-audit CLI", () => {
 		const text = (v: number, length: string) =>
 			`{"schema":"ts-plays-export/${v}","rows":[[${END},"${id(1)}",null,null,0,${length}${v === 3 ? ',"recent"' : ""}]]}`;
 		for (const v of [2, 3])
-			for (const length of ["-300000", "0", "1e999", '"SECRET"']) {
+			for (const length of ["-300000", "0", "1e999", '"SECRET"', "400000.5", "1e38"]) {
 				const r = run(file("SECRET-plays.json", text(v, length)), folder());
 				expect(r.code).toBe(2);
 				expect(r.out).toBe("");
