@@ -1597,8 +1597,13 @@ export class HubCore {
 			if (!job) return;
 			// „Erneut abgleichen“ after an unknown wait: exactly one step may try the
 			// held write once (bounded); every other job never probes on its own.
-			const explicit =
-				job.key === "likes-sync" ? this.kvGet<{ op: string }>("likes_sync_explicit") : null;
+			const asked =
+				job.key === "likes-sync"
+					? this.kvGet<{ op: string; at: number }>("likes_sync_explicit")
+					: null;
+			// The listener's press counts for ten minutes; an older one never probes on its own.
+			const explicit = asked && this.now() - asked.at <= 10 * MINUTE_MS ? asked : null;
+			if (asked && !explicit) this.kvDel("likes_sync_explicit");
 			let result: StepResult;
 			try {
 				result = await this.step(
@@ -5371,7 +5376,7 @@ export class HubCore {
 			this.kvSet("spotify_unknown_jobs", paused);
 			// Exactly that operation, once (see SpotifyClient.unknownRetryOperation).
 			this.kvSet("likes_sync_explicit", { op: heldOp, at: this.now() });
-		}
+		} else this.kvDel("likes_sync_explicit");
 		this.enqueue("likes-sync", "likes-sync", {}, 2, delay);
 		this.db.run(
 			// A known wait is in `delay`; an unknown one must not keep its parked run_after.
@@ -5854,6 +5859,8 @@ export class HubCore {
 		const st = this.stationRow(stationId);
 		if (!st || !this.stationReady(st))
 			throw new HubError("not_ready", "Diese Warteschlange wird noch vorbereitet.");
+		// An explicit native start supersedes a waiting automatic continuation (as nativeSession).
+		if (this.kvGet("continue_after") !== null) this.kvDel("continue_after");
 		const pool = this.stationPool(st);
 		const discoveries = this.discoveryEntries(st);
 		this.preloadMemory([...pool.map((it) => it.id), ...discoveries.map((it) => it.id)]);
@@ -6542,6 +6549,29 @@ export class HubCore {
 		let transportAttempted = false;
 		try {
 			this.transportRevision += 1;
+			// The automatic continuation re-checks before anything is sent or written
+			// (the deck playlist included): its own fresh look must still show the
+			// song stopped at its end. Anything else is the listener's or unknown,
+			// and nothing is started (1.4.1 review R132B-DUE).
+			if (opts.afterSong) {
+				const looked = await this.sync(budget, { force: true, observationOnly: true, playerOnly: true });
+				const now = this.kvGet<PlayerSnapshot>("player")?.obs ?? null;
+				const atEnd =
+					looked &&
+					now?.trackId === opts.afterSong &&
+					!now.isPlaying &&
+					now.durationMs > 0 &&
+					now.progressMs >= now.durationMs;
+				if (!atEnd)
+					return fail(
+						"unknown",
+						!looked
+							? "Spotify hat gerade nicht geantwortet; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter."
+							: now?.isPlaying
+								? `${now.trackId === opts.afterSong ? "Der Song läuft wieder" : "Jetzt läuft ein anderer Song"}; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.`
+								: "Die Wiedergabe steht; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+					);
+			}
 			const intent = this.kvGet<{ layout: PlannedSlot[] }>(`deck_intent:${stationId}`);
 			if (intent && st.playlist_id) {
 				const uris = intent.layout.map((slot) => `spotify:track:${slot.trackId}`);
@@ -6560,26 +6590,6 @@ export class HubCore {
 				// the actual unfinished occurrence and provider mode/device sample.
 				playerOnly: !!session && !opts.newQueue && !!st.deck && !!st.playlist_id && !intent,
 			});
-			// The automatic continuation re-checks right before anything is sent:
-			// this very look must still show the song stopped at its end. Anything
-			// else (another song, the song again, no player, no answer) is the
-			// listener's or unknown, and nothing is started (1.4.1 review R132B-DUE).
-			if (opts.afterSong) {
-				const now = this.kvGet<PlayerSnapshot>("player")?.obs ?? null;
-				const atEnd =
-					observed &&
-					now?.trackId === opts.afterSong &&
-					!now.isPlaying &&
-					now.durationMs > 0 &&
-					now.progressMs >= now.durationMs;
-				if (!atEnd)
-					return fail(
-						"unknown",
-						now?.isPlaying
-							? "Jetzt läuft ein anderer Song; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter."
-							: "Die Wiedergabe steht; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
-					);
-			}
 			const fresh = this.stationRow(stationId)!;
 			if (!session && this.stationOrphaned(fresh))
 				throw new HubError(
@@ -9041,7 +9051,7 @@ export class HubCore {
 			const zone = { timeZone: "Europe/Berlin" } as const;
 			const day = (t: number) => new Intl.DateTimeFormat("de-DE", { ...zone, dateStyle: "short" }).format(t);
 			const time = new Intl.DateTimeFormat("de-DE", { ...zone, hour: "2-digit", minute: "2-digit" }).format(until);
-			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr versucht true-shuffle es wieder.`;
+			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr (deutsche Zeit) nimmt Spotify wieder an.`;
 		};
 		const readHeld = active(PLAYER_READ_HOLDS);
 		const commandHeld = active(PLAYER_COMMAND_HOLDS);

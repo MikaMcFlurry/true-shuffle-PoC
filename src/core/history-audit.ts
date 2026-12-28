@@ -292,7 +292,9 @@ export function auditHistory(
 			for (let k = j; k < plays.length && plays[k]!.end <= r.at + o.matchWindowMs; k++) {
 				const p = plays[k]!;
 				if (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end)) near = p;
-				if (!take && !claimed.has(p)) take = p;
+				// A counted play (≥ 30 s) is taken before a short one in the same window.
+				if (!claimed.has(p) && (!take || (take.ms < o.thresholdMs && p.ms >= o.thresholdMs)))
+					take = p;
 			}
 			if (take) {
 				claimed.add(take);

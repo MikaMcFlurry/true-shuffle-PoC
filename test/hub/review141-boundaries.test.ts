@@ -104,12 +104,18 @@ async function dueAfterB() {
 	return { h, sid, s, b, c: outside[1]! };
 }
 
-it("R132B-DUE: C starts after the last look, before the resume is sent: the check right before sending stops it", async () => {
+it("R132B-DUE: C starts between the alarm's look and the resume's own look: nothing is sent", async () => {
 	const { h, c } = await dueAfterB();
-	// No look in between: the listener's C is seen only by the start's own look.
-	h.fake.playSong("mika", c);
+	// The first player read after this point (the alarm's) still sees B at its end;
+	// the listener starts C right before the next one (the resume's own look).
+	let reads = 0;
+	h.fake.failWhen = (m, path) => {
+		if (m === "GET" && path === "/me/player" && ++reads === 2) h.fake.playSong("mika", c);
+		return null;
+	};
 	const calls = h.fake.calls.length;
 	await h.listen(60_000);
+	expect(reads).toBeGreaterThanOrEqual(2);
 	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toEqual([]);
 	expect(h.fake.current()).toBe(c);
 	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
@@ -243,6 +249,33 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like added during the unknown wait, then one re
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
 	expect(playlist()!.items).toEqual([...ids, extra]);
 	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1701 });
+}, 120_000);
+
+it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while appends are held: no replacing write", async () => {
+	const { h, ids, playlist, writes } = await many();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		const p = playlist();
+		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (p.items.length !== 900) return null;
+		refused++;
+		return { status: 429 };
+	};
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 5; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	// The confirmed start changes: only a write from the top could make it exact again.
+	const before = h.fake.calls.length;
+	await h.hub.thumb(ids[10]!, 0);
+	for (let i = 0; i < 5; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
+	expect(playlist()!.items).toHaveLength(900);
+	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: if Spotify still refuses, the retry is one attempt and says so", async () => {
