@@ -29,7 +29,7 @@ export const RELEASE: Release = Object.freeze({
 	date: "2026-12-28",
 	changes: Object.freeze([
 		"„Nach diesem Song fortsetzen“ startet nur, wenn der Song direkt davor noch angehalten an seinem Ende steht; sonst startet nichts.",
-		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ einmal ab der bestätigten Stelle, und kürzt die Playlist nie.",
+		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ es einmal vorsichtig; lehnt Spotify ab, bleibt die Playlist, wie sie ist.",
 		"Jetzt sagt an der Taste, wenn Spotify bremst oder die Anmeldung abgelaufen ist, mit frühestem Zeitpunkt bzw. „Neu verbinden“.",
 		"Neu unter Mehr: deinen Verlauf als Datei laden; ein eigenes Skript gleicht sie lokal mit deinem Spotify-Download ab. Nichts wird geändert.",
 	]),

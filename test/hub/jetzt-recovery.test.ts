@@ -81,3 +81,21 @@ it("a lost login is said on Jetzt (the app shows „Neu mit Spotify verbinden“
 	const w = (await h.hub.state()).warnings.find((x) => x.code === "auth");
 	expect(w?.message).toMatch(/neu verbinden/);
 });
+
+it("the Verlauf export lists the own plays in a fixed shape and changes nothing", async () => {
+	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
+	expect(await h.hub.play(h.stationIds[0]!)).toMatchObject({ ok: true });
+	for (let i = 0; i < 3; i++) await h.listen(240_000);
+	const count = () => h.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM plays")!.n;
+	const before = count();
+	const out = h.hub.historyExport();
+	expect(out.schema).toBe("ts-plays-export/1");
+	expect(out.rows).toHaveLength(before);
+	for (const r of out.rows) {
+		expect(r).toHaveLength(5);
+		expect(typeof r[0]).toBe("number");
+		expect(typeof r[1]).toBe("string");
+	}
+	expect(count()).toBe(before);
+	expect(h.hub.historyExport().rows).toEqual(out.rows);
+});

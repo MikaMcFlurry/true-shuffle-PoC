@@ -330,6 +330,41 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
 }, 120_000);
 
+it("R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify accepts again: one probe, then exact", async () => {
+	const { h, ids, playlist, writes } = await many();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		const p = playlist();
+		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (p.items.length !== 900) return null;
+		refused++;
+		return { status: 429 };
+	};
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 5; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	await h.hub.thumb(ids[10]!, 0);
+	for (let i = 0; i < 3; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toHaveLength(900);
+	const before = h.fake.calls.length;
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 10; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	// The probing append went through, so the one replacing write follows and
+	// the playlist ends as exactly the Likes (the probe's songs replaced away).
+	expect(writes(before).filter((c) => c.startsWith("PUT"))).toHaveLength(1);
+	const want = ids.filter((id) => id !== ids[10]);
+	expect(playlist()!.items).toEqual(want);
+	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1699 });
+}, 120_000);
+
 it("R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the one explicit attempt", async () => {
 	const { h, ids, playlist, writes } = await many();
 	let refused = 0;
