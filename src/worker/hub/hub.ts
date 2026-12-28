@@ -2123,6 +2123,53 @@ export class HubCore {
 				delayMs: rounds > 1 ? (rounds - 1) * MINUTE_MS : 0,
 			};
 		};
+		// The job ends with the takeover, or neither happened: started again
+		// after it, a job would replace the whole stock with its last pages.
+		const takeOver = (): StepResult => {
+			this.db.transaction(() => {
+				this.finishImport(source, snapshot, count, skipped, startedAt);
+				this.db.run(`DELETE FROM jobs WHERE key = ?`, `import:${source}`);
+			});
+			return { done: true };
+		};
+		const progress = (looks?: number): ImportState => ({
+			source,
+			offset: 0,
+			part: {
+				offset,
+				skipped,
+				count,
+				snapshot,
+				startedAt,
+				total,
+				pages,
+				rounds: part?.rounds,
+				last: part?.last,
+				looks,
+			},
+		});
+		// Everything is read; what is left is the last look at the list. Only that
+		// is repeated when it fails, never the pages.
+		if (part?.looks !== undefined) {
+			if (!this.stagedComplete(source, pages, count)) return again(false);
+			try {
+				if (await this.listMoved(budget, source, snapshot)) return again(false);
+			} catch (err) {
+				if (!(err instanceof SpotifyError) || ["budget", "auth", "auth_config"].includes(err.kind))
+					throw err;
+				const looks = part.looks + 1;
+				const wait = Math.max(30_000 * 2 ** looks, err.retryAfterMs);
+				if (looks < IMPORT_LOOKS && wait <= IMPORT_LOOK_WAIT_MS)
+					return { done: false, state: progress(looks), delayMs: wait };
+				// No answer is no sign of a change, and nothing to be kept waiting for.
+				this.log(
+					"warn",
+					"import",
+					`${sourceLabel(source, this)}: ohne letzte Prüfung übernommen (${err.message})`,
+				);
+			}
+			return takeOver();
+		}
 		if (offset === 0 && source.startsWith("pl:")) {
 			const row = this.db.first<{ snapshot_id: string; readable: number }>(
 				`SELECT snapshot_id, readable FROM playlists WHERE id = ?`,
@@ -2190,37 +2237,13 @@ export class HubCore {
 			if (!next) {
 				const read = count + skipped;
 				if (!this.stagedComplete(source, pages, count)) return again(false);
-				// Interrupted on the way: same length alone does not make it one list.
-				if ((part?.offset ?? 0) > 0 && (await this.listMoved(client, source, snapshot)))
-					return again(false);
 				if (read !== total && part?.last !== `${read}/${total}`) return again(true);
-				// The job ends with the takeover, or neither happened: started again
-				// after it, a job would replace the whole stock with its last pages.
-				this.db.transaction(() => {
-					this.finishImport(source, snapshot, count, skipped, startedAt);
-					this.db.run(`DELETE FROM jobs WHERE key = ?`, `import:${source}`);
-				});
-				return { done: true };
+				// Interrupted on the way: same length alone does not make it one list.
+				if ((part?.offset ?? 0) > 0) return { done: false, state: progress(0) };
+				return takeOver();
 			}
 		}
-		return {
-			done: false,
-			state: {
-				source,
-				offset: 0,
-				part: {
-					offset,
-					skipped,
-					count,
-					snapshot,
-					startedAt,
-					total,
-					pages,
-					rounds: part?.rounds,
-					last: part?.last,
-				},
-			},
-		};
+		return { done: false, state: progress() };
 	}
 
 	/**
@@ -2238,13 +2261,20 @@ export class HubCore {
 	/**
 	 * Did the list change since its first page was read? One request: a playlist
 	 * has a version; a new Like stands on the first page of the Likes (and with
-	 * the length unchanged, there is no change without a new one).
+	 * the length unchanged, there is no change without a new one). It may ask
+	 * although an earlier 429 named no time: the caller asks a few times only.
 	 */
 	private async listMoved(
-		client: SpotifyClient,
+		budget: RequestBudget,
 		source: string,
 		snapshot: string | null,
 	): Promise<boolean> {
+		const client = this.client(
+			budget,
+			false,
+			false,
+			source === "liked" ? "GET /me/tracks" : "GET /playlists/:id",
+		);
 		if (source === "liked") {
 			const row = this.db.first<{ data: string }>(
 				`SELECT data FROM pages WHERE source = ? AND page = 0`,
@@ -2258,6 +2288,12 @@ export class HubCore {
 			return then.join() !== now.join();
 		}
 		const id = source.slice(3);
+		// The library was looked through meanwhile and already says so.
+		const known = this.db.first<{ snapshot_id: string | null }>(
+			`SELECT snapshot_id FROM playlists WHERE id = ?`,
+			id,
+		);
+		if (known && known.snapshot_id !== snapshot) return true;
 		const live = (await client.playlist(id))?.snapshot_id;
 		if (!live || live === snapshot) return false;
 		// The next round is measured against this version.
@@ -3336,8 +3372,19 @@ export class HubCore {
 		if (!this.stationReady(st)) {
 			// Waiting is only worth it while something is being read in; otherwise
 			// the next import or source change queues the deck again.
-			const importing = this.liveSources(st).some((s) => this.jobExists(`import:${sourceKey(s)}`));
-			return importing ? { done: false, state: { stationId }, delayMs: 30_000 } : { done: true };
+			// The import wakes a station without a deck; until its next step there is
+			// nothing to look for (ten minutes at most, should it end some other way).
+			const next = this.liveSources(st).flatMap((s) => {
+				const key = `import:${sourceKey(s)}`;
+				const job = this.db.first<{ run_after: number }>(
+					`SELECT run_after FROM jobs WHERE key = ?`,
+					key,
+				);
+				return job ? [job.run_after - this.now()] : [];
+			});
+			if (next.length === 0) return { done: true };
+			const delayMs = Math.min(10 * MINUTE_MS, Math.max(30_000, ...next));
+			return { done: false, state: { stationId }, delayMs };
 		}
 		// Never rewrite a playlist on an old picture of the player: someone may be
 		// listening to it right now. Look first; if Spotify cannot say, wait.
@@ -11162,6 +11209,8 @@ interface ImportState {
 		/** How often the list was read again from the top, and what the last round gave (read/total). */
 		rounds?: number;
 		last?: string;
+		/** Set once every page is read: how many last looks at the list failed so far. */
+		looks?: number;
 	};
 }
 
@@ -11170,6 +11219,10 @@ const LIKED_EVERY_MS = 3 * DAY_MS;
 
 /** A list that changes while it is read is read again this often. */
 const IMPORT_ROUNDS = 5;
+
+/** So many last looks before the takeover, and no longer wait between them than this. */
+const IMPORT_LOOKS = 4;
+const IMPORT_LOOK_WAIT_MS = 10 * MINUTE_MS;
 
 const NO_DEVICE_MESSAGE = "Öffne Spotify auf einem Gerät und setze dann fort.";
 

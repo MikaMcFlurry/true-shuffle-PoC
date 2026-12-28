@@ -1,6 +1,7 @@
 /** Regressions from the independent review of 1.4.3 (28.12.2026). Synthetic data only. */
 import { describe, expect, it } from "vitest";
 import { Keys } from "../../src/worker/lib/crypto";
+import { FakeSpotify } from "../fakes/fake-spotify";
 import { type Harness, onboarded } from "./harness";
 
 const MINUTE = 60_000;
@@ -650,6 +651,125 @@ describe("a long import never leaves half a stock", () => {
 		await h.settle();
 		expect(stock(h, b!.id)).toEqual(b!.items);
 		expect(staged(h)).toEqual([]);
+	});
+});
+
+describe("the last look before a long import is taken over", () => {
+	type Failure = { status: number; headers?: Record<string, string> } | null;
+	const isLook = (m: string, path: string) => m === "GET" && /^\/playlists\/[^/]+$/.test(path);
+	/** First import of a playlist of `n` songs; `look` decides what each last look gets. */
+	async function first(n: number, look: (nth: number, at: number) => Failure) {
+		const fake = new FakeSpotify();
+		const looks: number[] = [];
+		const begun = { at: 0 };
+		fake.failWhen = (m, path) => {
+			if (!isLook(m, path)) return null;
+			begun.at ||= fake.now();
+			looks.push(fake.now() - begun.at);
+			return look(looks.length, fake.now() - begun.at);
+		};
+		const h = await onboarded({ fake, tracks: n, playlists: [n] });
+		const p = [...fake.playlists.values()].find((x) => x.name === "Playlist 1")!;
+		return {
+			h,
+			p,
+			looks,
+			pages: () => fake.calls.filter((c) => c === `GET /v1${items(p.id)}`).length,
+			stock: () =>
+				h.sql
+					.all<{ data: string }>(
+						"SELECT data FROM pages WHERE source = ? ORDER BY page",
+						`pl:${p.id}`,
+					)
+					.flatMap((r) => (JSON.parse(r.data) as [string][]).map((t) => t[0])),
+			ready: async () => {
+				const st = await h.hub.state();
+				return st.stations.every((x) => x.ready);
+			},
+		};
+	}
+	const later = async (h: Harness, minutes: number) => {
+		for (let i = 0; i < minutes; i++) {
+			if (i % 5 === 0) h.restart();
+			await h.hub.state({ live: true });
+			await h.listen(MINUTE);
+		}
+	};
+
+	it("one 429 without a time does not lock the first import (1.860 songs)", async () => {
+		const x = await first(1860, (nth) => (nth === 1 ? { status: 429 } : null));
+		await later(x.h, 20);
+		expect(x.stock()).toEqual(x.p.items);
+		expect(await x.ready()).toBe(true);
+		expect(x.pages()).toBe(38);
+		expect(x.looks.length).toBe(2);
+		expect(await x.h.hub.play(x.h.stationIds[0]!)).toMatchObject({ ok: true });
+	});
+
+	it("nor does one that never goes away: a few looks, then as 1.4.2 did", async () => {
+		const x = await first(1860, () => ({ status: 429 }));
+		await later(x.h, 30);
+		expect(x.stock()).toEqual(x.p.items);
+		expect(await x.ready()).toBe(true);
+		expect(x.pages()).toBe(38);
+		expect(x.looks.length).toBeLessThanOrEqual(4);
+	});
+
+	it("35 minutes of 503 cost a few looks and not one page again (3.300 songs)", async () => {
+		const x = await first(3300, (_, at) => (at < 35 * MINUTE ? { status: 503 } : null));
+		await later(x.h, 95);
+		expect(x.stock()).toEqual(x.p.items);
+		expect(await x.ready()).toBe(true);
+		// 1.4.2 read 66 pages and never looked.
+		expect(x.pages()).toBe(66);
+		expect(x.looks.length).toBeLessThanOrEqual(8);
+	});
+
+	it("a named wait is kept, and one too long for it is not waited out", async () => {
+		const short = await first(1860, (nth) =>
+			nth === 1 ? { status: 429, headers: { "retry-after": "180" } } : null,
+		);
+		await later(short.h, 10);
+		expect(short.looks.length).toBe(2);
+		expect(short.looks[1]).toBeGreaterThanOrEqual(180_000);
+		expect(short.stock()).toEqual(short.p.items);
+		const long = await first(1860, () => ({
+			status: 429,
+			headers: { "retry-after": "30363" },
+		}));
+		await later(long.h, 10);
+		expect(long.looks.length).toBe(1);
+		expect(long.pages()).toBe(38);
+		expect(await long.ready()).toBe(true);
+	});
+
+	it("a change it does confirm is still read afresh, also after a failed look", async () => {
+		let p: { items: string[]; snapshot: number } | null = null;
+		const x = await first(1860, (_, at) => (at < 2 * MINUTE ? { status: 503 } : null));
+		p = x.p;
+		// While the next look is waited for: same songs, another order.
+		expect(x.stock()).toEqual([]);
+		p.items = [...p.items.slice(1700), ...p.items.slice(0, 1700)];
+		p.snapshot++;
+		await later(x.h, 30);
+		expect(x.stock()).toEqual(p.items);
+		expect(x.pages()).toBe(76);
+	});
+
+	it("a cassette waits for its import instead of asking every 30 s", async () => {
+		const fake = new FakeSpotify();
+		let broken = true;
+		fake.failWhen = (m, path) =>
+			broken && m === "GET" && path.endsWith("/items") ? { status: 503 } : null;
+		const h = await onboarded({ fake, tracks: 60, playlists: [60] });
+		const at = (like: string) =>
+			h.sql.first<{ t: number }>("SELECT MIN(run_after) AS t FROM jobs WHERE key LIKE ?", like)!.t;
+		await h.listen(5 * MINUTE);
+		expect(at("import:pl:%") - h.clock.t).toBeGreaterThan(31_000);
+		expect(at("deck:%")).toBeGreaterThanOrEqual(at("import:pl:%"));
+		broken = false;
+		await h.listen(10 * MINUTE);
+		expect((await h.hub.state()).stations.every((s) => s.ready)).toBe(true);
 	});
 });
 
