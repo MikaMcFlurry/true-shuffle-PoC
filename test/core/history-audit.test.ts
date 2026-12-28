@@ -2,6 +2,7 @@
  * The local Verlauf reconciliation (src/core/history-audit.ts) on synthetic
  * data only: invented 22-character ids, no real songs, no real history.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type AppPlay, auditHistory, type SpotifyEntry } from "../../src/core/history-audit";
 
@@ -61,13 +62,18 @@ describe("history audit (synthetic)", () => {
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
 	});
 
-	it("two real plays close together get one row each, not one duplicate (one-to-one in time order)", () => {
-		// Spotify: plays ending at 0:00 and 2:00; app rows at 0:00 and 0:50.
+	it("a row after one play and before the next: undecided, never two clean pairs", () => {
+		// Spotify: plays of 60 s ending at 0:00 and 2:00; app rows at 0:00 and 0:50. The
+		// second row is a late stamp of the first play (the second began at 1:00) or,
+		// with a pause and an unknown length, an early one of the second.
 		const spotify = [sp(1, T0, 60_000), sp(1, T0 + 2 * MIN, 60_000)];
 		const rows = [app(1, T0), app(1, T0 + 50_000)];
 		const { summary } = auditHistory(rows, spotify);
-		expect(summary.app.families.matched).toBe(2);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.app.families.ambiguous).toBe(1);
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+		expect(summary.spotify.onlyAmbiguousAppRow).toBe(1);
 	});
 
 	it("a skip and a counted play near each other: each row gets its own, no false duplicate", () => {
@@ -98,12 +104,14 @@ describe("history audit (synthetic)", () => {
 		expect(summary.spotify.withoutAppRow).toBe(0);
 	});
 
-	it("pairs shift along a chain when needed: skip 0 s, counted 50 s and 220 s, rows 0 s and 100 s", () => {
+	it("an exact stamp is not shifted along a chain to get more pairs: skip 0 s, counted 50 s and 220 s, rows 0 s and 100 s", () => {
 		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 50_000), sp(1, T0 + 220_000)];
 		const rows = [app(1, T0), app(1, T0 + 100_000)];
 		const { summary } = auditHistory(rows, spotify);
-		expect(summary.app.families.matched).toBe(2);
-		expect(summary.spotify.withoutAppRow).toBe(0);
+		expect(summary.app.families.app_counts_spotify_skip).toBe(1);
+		expect(summary.app.families.ambiguous).toBe(1); // 50 s late or 120 s early
+		expect(summary.app.families.matched).toBe(0);
+		expect(summary.spotify.onlyAmbiguousAppRow).toBe(2);
 	});
 
 	it("a song on repeat (plays every minute) stays fast", () => {
@@ -236,9 +244,9 @@ describe("history audit: stamp paths (own count at ≥ 30 s vs Spotify end stamp
 		expect(summary.app.duplicateByStamp.duringPlay).toBe(1);
 	});
 
-	it("without a known length nothing changes (export v1): the early row stays app_only", () => {
+	it("without a known length (export v1) a play too short by ms_played leaves the early row app_only", () => {
 		const end = T0 + DUR - 30_000;
-		const { summary } = auditHistory([app(1, T0)], [sp(2, T0 - MIN, DUR), sp(1, end, DUR)]);
+		const { summary } = auditHistory([app(1, T0)], [sp(2, T0 - MIN, DUR), sp(1, end, MIN)]);
 		expect(summary.app.families.app_only).toBe(1);
 		expect(summary.app.stampVsSpotifyEnd.unknownDuration).toBe(0);
 	});
@@ -256,5 +264,275 @@ describe("history audit: stamp paths (own count at ≥ 30 s vs Spotify end stamp
 	it("a play Spotify has but true-shuffle does not is counted as missing", () => {
 		const { summary } = auditHistory([], [sp(1, T0, DUR)]);
 		expect(summary.spotify.withoutAppRow).toBe(1);
+	});
+});
+
+describe("history audit r2: which row belongs to which play", () => {
+	const S = 1000;
+	const DUR = 300 * S;
+	const row = (sec: number, extra: Partial<AppPlay> = {}) =>
+		app(1, T0 + sec * S, { durationMs: DUR, ...extra });
+	const play = (sec: number, ms = DUR) => sp(1, T0 + sec * S, ms);
+
+	it("exact end first: row 300, plays ending 150 and 300", () => {
+		const { summary, cases } = auditHistory([row(300)], [play(150, 150 * S), play(300)], {}, true);
+		expect(cases.map((c) => [c.family, c.gapMs])).toEqual([["matched", 0]]);
+		expect(summary.app.stampVsSpotifyEnd.atEnd).toBe(1);
+		expect(summary.spotify.withoutAppRow).toBe(1);
+	});
+
+	it("one play counted twice and the next one missing: rows 30 and 300, plays 300 and 600", () => {
+		const { summary, cases } = auditHistory([row(30), row(300)], [play(300), play(600)], {}, true);
+		expect(cases.map((c) => [c.family, c.gapMs])).toEqual([
+			["duplicate_of_one_spotify_play", -270 * S],
+			["matched", 0],
+		]);
+		expect(summary.spotify.withoutAppRow).toBe(1);
+	});
+
+	it("a row before the song can have begun is not „during the play“: row 0, play ending 440", () => {
+		const { summary } = auditHistory([row(0)], [play(440)]);
+		expect(summary.app.stampVsSpotifyEnd.duringPlay).toBe(0);
+		expect(summary.app.families.matched).toBe(0);
+		expect(summary.app.families.app_only).toBe(1);
+		expect(summary.spotify.withoutAppRow).toBe(1);
+	});
+
+	it("the stamp 400 ms from the end is the match, the early one the surplus: rows 30 and 300.4, play 300", () => {
+		const { cases } = auditHistory([row(30), row(300.4)], [play(300)], {}, true);
+		expect(cases.map((c) => [c.family, c.gapMs])).toEqual([
+			["duplicate_of_one_spotify_play", -270 * S],
+			["matched", 400],
+		]);
+	});
+
+	it("„during the play“ runs from end − length + 30 s to the end", () => {
+		const family = (sec: number) =>
+			auditHistory([row(sec)], [play(300)], {}, true).cases[0]!.family;
+		expect(family(30)).toBe("matched");
+		expect(family(29.999)).toBe("app_only");
+		expect(family(289)).toBe("matched");
+	});
+
+	it("after the end only the unplayed rest of the song explains a stamp", () => {
+		const family = (sec: number, ms: number) =>
+			auditHistory([row(sec)], [play(300, ms)], {}, true).cases[0]!.family;
+		expect(family(350, 100 * S)).toBe("matched"); // left early, seen by a late look
+		expect(family(350, DUR)).toBe("app_only"); // it had played to its end
+	});
+
+	it("with the length unknown ms_played says how long the play ran", () => {
+		const { summary } = auditHistory([app(1, T0)], [sp(1, T0 + 270 * S, DUR)]);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.app.stampVsSpotifyEnd.unknownDuration).toBe(1);
+		const short = auditHistory([app(1, T0)], [sp(2, T0), sp(1, T0 + 270 * S, 60 * S)]).summary;
+		expect(short.app.families.app_only).toBe(1);
+	});
+
+	it("two plays the row fits, one without a row: ambiguous, and the play is not called missing", () => {
+		// Left after 100 s and begun again; one row at 130 s: a late look at the
+		// first, or an early own count of the second.
+		const spotify = [play(100, 100 * S), play(400)];
+		const alone = auditHistory([row(130)], spotify).summary;
+		expect(alone.app.families.ambiguous).toBe(1);
+		expect(alone.spotify.withoutAppRow).toBe(0);
+		expect(alone.spotify.onlyAmbiguousAppRow).toBe(2);
+		// Both plays held by rows at their ends: the third row is surplus either way.
+		const full = auditHistory([row(100), row(130), row(400)], spotify).summary;
+		expect(full.app.families).toMatchObject({
+			matched: 2,
+			duplicate_of_one_spotify_play: 1,
+			ambiguous: 0,
+		});
+	});
+
+	it("gap buckets of surplus rows: 10, 60 and 180 s are the limits, beyond is gt3m", () => {
+		const bucket = (sec: number) => {
+			const gaps = auditHistory([row(300 - sec), row(300)], [play(300)]).summary.app.duplicateGaps;
+			return Object.entries(gaps).filter(([, n]) => n > 0);
+		};
+		expect(bucket(9.999)).toEqual([["lt10s", 1]]);
+		expect(bucket(10)).toEqual([["lt1m", 1]]);
+		expect(bucket(59.999)).toEqual([["lt1m", 1]]);
+		expect(bucket(60)).toEqual([["le3m", 1]]);
+		expect(bucket(180)).toEqual([["le3m", 1]]);
+		expect(bucket(180.001)).toEqual([["gt3m", 1]]);
+		expect(bucket(270)).toEqual([["gt3m", 1]]);
+	});
+});
+
+describe("history audit r2: long and dense series of one song", () => {
+	const timed = <T>(fn: () => T): T => {
+		const started = performance.now();
+		const out = fn();
+		expect(performance.now() - started).toBeLessThan(10_000);
+		return out;
+	};
+	const N = 8_000;
+	const plays = (n: number) => Array.from({ length: n }, (_, i) => sp(1, T0 + i * MIN, 59_000));
+
+	it("8,000 plays a minute apart, a row each and one more: one surplus row, no stack overflow", () => {
+		const rows = Array.from({ length: N }, (_, i) => app(1, T0 + i * MIN, { durationMs: MIN }));
+		rows.push(app(1, T0 + 100 * MIN + 1, { durationMs: MIN }));
+		const { summary } = timed(() => auditHistory(rows, plays(N)));
+		expect(summary.app.families).toMatchObject({ matched: N, duplicate_of_one_spotify_play: 1 });
+		expect(summary.spotify.withoutAppRow).toBe(0);
+	});
+
+	it("the same with unknown lengths (the shifting chain of the old matching)", () => {
+		const rows = Array.from({ length: N }, (_, i) => app(1, T0 + i * MIN));
+		rows.unshift(app(1, T0 - 1));
+		const { summary } = timed(() => auditHistory(rows, plays(N)));
+		expect(summary.app.families.matched).toBe(N);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(1);
+	});
+
+	it("every tenth row missing, every seventh doubled at 40 s: exact counts", () => {
+		const rows: AppPlay[] = [];
+		let missing = 0;
+		let doubled = 0;
+		for (let i = 0; i < N; i++) {
+			if (i % 10 === 0) {
+				missing++;
+				continue;
+			}
+			rows.push(app(1, T0 + i * MIN, { durationMs: MIN }));
+			if (i % 7 === 0) {
+				doubled++;
+				rows.push(app(1, T0 + i * MIN - 20_000, { durationMs: MIN }));
+			}
+		}
+		const { summary } = timed(() => auditHistory(rows, plays(N)));
+		expect(summary.app.families).toMatchObject({
+			matched: N - missing,
+			duplicate_of_one_spotify_play: doubled,
+			ambiguous: 0,
+		});
+		expect(summary.spotify.withoutAppRow).toBe(missing);
+	});
+
+	it("8,000 plays and rows one second apart stay fast and add up", () => {
+		const spotify = Array.from({ length: N }, (_, i) => sp(1, T0 + i * 1000, 31_000));
+		const rows = Array.from({ length: N + 50 }, (_, i) =>
+			app(1, T0 + i * 1000 + 300, { durationMs: 300_000 }),
+		);
+		const { summary } = timed(() => auditHistory(rows, spotify));
+		expect(summary.app.families.matched).toBe(N);
+		const sum = Object.values(summary.app.families).reduce((a, b) => a + b, 0);
+		expect(sum).toBe(N + 50);
+	});
+});
+
+describe("history audit r2: one moment, one entry; one order", () => {
+	it("the same moment written with two offsets is one entry (1970 included)", () => {
+		const at = (ts: string): SpotifyEntry => ({ ts, ms_played: 60_000, spotify_track_uri: uri(1) });
+		const { summary } = auditHistory(
+			[app(1, 0)],
+			[at("1970-01-01T00:00:00Z"), at("1970-01-01T01:00:00+01:00")],
+		);
+		expect(summary.spotify.entries).toBe(1);
+		expect(summary.spotify.counted).toBe(1);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+		expect(summary.app.families.matched).toBe(1);
+	});
+
+	it("rows equal in time and song but not in the rest: same result in any order, and counted", () => {
+		const a = app(1, T0, { context: null, durationMs: null });
+		const b = app(1, T0, { durationMs: 200_000 });
+		const one = auditHistory([a, b, app(1, T0 + 1)], [sp(1, T0)], {}, true);
+		const two = auditHistory([app(1, T0 + 1), b, a], [sp(1, T0)], {}, true);
+		expect(two).toEqual(one);
+		expect(one.summary.app.conflictingRows).toBe(1);
+		expect(one.summary.app.identicalRows).toBe(0);
+	});
+
+	it("entries equal in time, song and length with other flags: same result in any order", () => {
+		const a = sp(1, T0, 200_000, { reason_end: "fwdbtn", offline: true });
+		const b = sp(1, T0, 200_000, { reason_end: "trackdone", incognito_mode: true });
+		const c = { ...a, ts: a.ts.replace("Z", "+00:00") };
+		const one = auditHistory([], [a, b, c]).summary;
+		expect(auditHistory([], [c, b, a]).summary).toEqual(one);
+		expect(auditHistory([], [b, a, c]).summary).toEqual(one);
+		expect(one.spotify.entries).toBe(1);
+	});
+});
+
+describe("history audit r2: any input adds up", () => {
+	it("every row is in one family, every counted play in one place, whatever the order", () => {
+		const sec = fc.integer({ min: 0, max: 1_500 });
+		const rowArb = fc.record({
+			at: sec.map((s) => T0 + s * 1000),
+			trackId: fc.constantFrom(id(1), id(2)),
+			context: fc.constantFrom(null, "c"),
+			station: fc.constantFrom(null, 1),
+			ignored: fc.constantFrom(0 as const, 0 as const, 1 as const),
+			durationMs: fc.constantFrom(null, 60_000, 300_000),
+			origin: fc.constantFrom(null, "recent" as const, "private" as const),
+		});
+		const playArb = fc
+			.record({ n: fc.constantFrom(1, 2), s: sec, ms: fc.integer({ min: 0, max: 300 }) })
+			.map(({ n, s, ms }) => sp(n, T0 + s * 1000, ms * 1000));
+		fc.assert(
+			fc.property(
+				fc.array(rowArb, { maxLength: 25 }),
+				fc.array(playArb, { maxLength: 25 }),
+				(rows, plays) => {
+					const { summary, cases } = auditHistory(rows, plays, {}, true);
+					const f = summary.app.families;
+					expect(Object.values(f).reduce((a, b) => a + b, 0)).toBe(rows.length);
+					expect(cases).toHaveLength(rows.length);
+					const { withoutAppRow, onlyAmbiguousAppRow, counted } = summary.spotify;
+					expect(f.matched + withoutAppRow + onlyAmbiguousAppRow).toBe(counted);
+					const { recorded, estimated } = summary.app.origin;
+					expect(recorded.rows + estimated.rows).toBe(rows.length);
+					expect(auditHistory([...rows].reverse(), [...plays].reverse(), {}, true)).toEqual({
+						summary,
+						cases,
+					});
+				},
+			),
+			{ numRuns: 500 },
+		);
+	});
+});
+
+describe("history audit r2: recorded and estimated origin stay apart", () => {
+	const DUR = 5 * MIN;
+	const end = T0 + DUR;
+	const spotify = [sp(1, end, DUR), sp(2, end + DUR, DUR), sp(3, end + 2 * DUR, DUR)];
+
+	it("rows without a stored path are estimated from the times only", () => {
+		const rows = [
+			app(1, end, { durationMs: DUR }),
+			app(1, T0 + 30_000, { durationMs: DUR }),
+			app(9, end, { durationMs: DUR }),
+		];
+		const { origin } = auditHistory(rows, spotify).summary.app;
+		expect(origin.recorded.rows).toBe(0);
+		expect(origin.recorded.duplicateBeside).toEqual({ unrecorded: 1 });
+		expect(origin.estimated).toEqual({
+			rows: 3,
+			byHint: { undecidable_at_end: 1, own_count_likely: 1, unclear: 0, no_reference: 1 },
+		});
+	});
+
+	it("a stored path is reported as it is, also against what the time suggests", () => {
+		// The own player can write exactly at the end, a listing can be a guest's.
+		const rows = [
+			app(1, end, { durationMs: DUR, origin: "native" }),
+			app(1, T0 + 40_000, { durationMs: DUR, origin: "private" }),
+			app(2, end + DUR, { durationMs: DUR, origin: "recent", ignored: 1 }),
+			app(3, end + 2 * DUR, { durationMs: DUR }),
+		];
+		const { summary, cases } = auditHistory(rows, spotify, {}, true);
+		const { recorded, estimated } = summary.app.origin;
+		expect(recorded.rows).toBe(3);
+		expect(recorded.byOrigin.native).toMatchObject({ rows: 1, stampVsSpotifyEnd: { atEnd: 1 } });
+		expect(recorded.byOrigin.private.families.duplicate_of_one_spotify_play).toBe(1);
+		expect(recorded.byOrigin.recent).toMatchObject({ rows: 1, guestRows: 1 });
+		expect(recorded.byOrigin.settled.rows).toBe(0);
+		expect(recorded.duplicateBeside).toEqual({ private_beside_native: 1 });
+		expect(estimated.rows).toBe(1);
+		expect(cases.map((c) => c.origin)).toEqual(["recent", "private", "native", null]);
 	});
 });

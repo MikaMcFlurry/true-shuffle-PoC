@@ -8,6 +8,7 @@
 	"include": [
 		"test/**/*.ts",
 		"e2e/**/*.ts",
+		"scripts/history-audit.ts",
 		"src/core/**/*.ts",
 		"src/shared/**/*.ts",
 		"src/worker/hub/**/*.ts",

@@ -98,11 +98,11 @@ it("the Verlauf export lists the own plays in a fixed shape and changes nothing"
 	const count = () => h.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM plays")!.n;
 	const before = count();
 	const out = h.hub.historyExport();
-	expect(out.schema).toBe("ts-plays-export/2");
+	expect(out.schema).toBe("ts-plays-export/3");
 	expect(out.rows).toHaveLength(before);
 	expect(before).toBeGreaterThan(0);
 	for (const r of out.rows) {
-		expect(r).toHaveLength(6);
+		expect(r).toHaveLength(7);
 		expect(typeof r[0]).toBe("number");
 		expect(typeof r[1]).toBe("string");
 		// Only the song length leaves the stored metadata, never names.

@@ -621,9 +621,11 @@ describe("storage and accounts", () => {
 		const kept = JSON.stringify(h.sql.all(`SELECT * FROM hist_pages ORDER BY page`));
 		for (const t of ["hist_stage", "hist_effective", "playlist_scan", "playlist_member_pages"])
 			h.sql.run(`DROP TABLE ${t}`);
+		// A store at version 7 has no later column either.
+		h.sql.run(`ALTER TABLE plays DROP COLUMN origin`);
 		h.sql.run(`UPDATE kv SET v = '7' WHERE k = 'schema_version'`);
 		migrate(h.sql);
-		expect(h.sql.first<{ v: string }>(`SELECT v FROM kv WHERE k = 'schema_version'`)!.v).toBe("8");
+		expect(h.sql.first<{ v: string }>(`SELECT v FROM kv WHERE k = 'schema_version'`)!.v).toBe("9");
 		expect(JSON.stringify(h.sql.all(`SELECT * FROM hist_pages ORDER BY page`))).toBe(kept);
 		h.restart();
 		// No selection was ever made: everything counts, exactly as before.
