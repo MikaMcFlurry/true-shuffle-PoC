@@ -66,6 +66,8 @@ export interface SpotifyTokens {
 	/** Epoch ms. */
 	expiresAt: number;
 	scope: string;
+	/** Written since 1.4.3, which notes the day of the sign-in; older versions drop it. */
+	dated?: true;
 }
 
 export interface TokenStore {
@@ -651,6 +653,7 @@ export class SpotifyClient {
 			refreshToken: r.refresh_token ?? t.refreshToken,
 			expiresAt: this.o.now() + r.expires_in * 1000,
 			scope: r.scope ?? t.scope,
+			...(t.dated ? { dated: t.dated } : {}),
 		};
 		await this.o.tokens.set(next);
 		return next;

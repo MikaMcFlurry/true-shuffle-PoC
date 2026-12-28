@@ -321,6 +321,33 @@ test("device refresh preserves an absent explicit device and the Spotify sentine
 	await expect.poll(() => sent).toEqual({ newQueue: false, sessionId: "session-a" });
 });
 
+test("a refused „Neu mischen“ is shuffled again on retry, not resumed at the old place", async ({
+	page,
+}) => {
+	const model = await setup(page, snapshot(false));
+	const sent: { newQueue?: boolean }[] = [];
+	await page.route("**/api/stations/1/play", async (route) => {
+		sent.push(route.request().postDataJSON());
+		await route.fulfill({
+			json: { ok: false, error: { code: "no_device", message: "Gerät fehlt." } },
+		});
+	});
+	await page.getByRole("button", { name: /neu mischen …$/ }).click();
+	await page.getByRole("button", { name: "Ja, neu mischen" }).click();
+	await expect.poll(() => sent.length).toBe(1);
+	expect(sent[0]!.newQueue).toBe(true);
+	const again = page.getByRole("button", { name: "Befehl erneut versuchen" });
+	await again.click();
+	await expect.poll(() => sent.length).toBe(2);
+	expect(sent[1]!.newQueue).toBe(true);
+	// The new queue stood after all: the retry starts it, and makes no third one.
+	model.state.session!.sessionId = "session-new";
+	await refresh(page);
+	await again.click();
+	await expect.poll(() => sent.length).toBe(3);
+	expect(sent[2]!.newQueue).toBe(false);
+});
+
 test("projection expires without advancing further and seeks, offline and private observations correct it", async ({
 	page,
 }) => {

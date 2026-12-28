@@ -1266,7 +1266,11 @@ export function Home({ state }: { state: AppState }) {
 								disabled={s.stale}
 								onClick={() =>
 									void act(
-										command.action === "new" ||
+										// A refused „Neu mischen“ left the old queue: only then is it
+										// shuffled again, else the new one is started.
+										(command.action === "new" &&
+											(command.phase === "unconfirmed" ||
+												command.sessionId !== session?.sessionId)) ||
 											(command.phase === "unconfirmed" && command.action === "next")
 											? "play"
 											: command.action,

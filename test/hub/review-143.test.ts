@@ -1,5 +1,6 @@
 /** Regressions from the independent review of 1.4.3 (28.12.2026). Synthetic data only. */
 import { describe, expect, it } from "vitest";
+import { Keys } from "../../src/worker/lib/crypto";
 import { type Harness, onboarded } from "./harness";
 
 const MINUTE = 60_000;
@@ -136,6 +137,121 @@ describe("„Neu mischen“ never costs the saved place", () => {
 		expect(now.currentIndex).toBe(0);
 		expect(h.fake.playlists.get(deckPlaylist(h, id))!.items).toEqual(deckIds(h, id));
 		expect(h.fake.current()).toBe(deckIds(h, id)[0]);
+	});
+});
+
+describe("„Neu mischen“ whose start Spotify refuses keeps the old place too", () => {
+	const intent = (h: Harness, id: number) =>
+		h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k = ?", `deck_intent:${id}`);
+
+	it("without a device: nothing is written, nothing is lost", async () => {
+		const { h, id, resumesThere } = await midway();
+		const user = h.fake.user("mika");
+		const devices = user.devices.splice(0);
+		user.player.deviceId = null;
+		h.clock.t += 5 * MINUTE;
+		h.sql.run("DELETE FROM kv WHERE k IN ('spotify_devices', 'player')");
+		const order = h.fake.playlists.get(deckPlaylist(h, id))!.items.slice();
+		expect(await h.hub.play(id, null, { newQueue: true })).toMatchObject({
+			ok: false,
+			error: { code: "no_device" },
+		});
+		expect(h.fake.playlists.get(deckPlaylist(h, id))!.items).toEqual(order);
+		h.restart();
+		user.devices.push(...devices);
+		h.sql.run("DELETE FROM kv WHERE k = 'spotify_devices'");
+		await resumesThere();
+	});
+
+	it.each([
+		["403 on the start", "/me/player/play", { status: 403 }],
+		["429 on the start", "/me/player/play", { status: 429, headers: { "retry-after": "60" } }],
+		["404 on the start", "/me/player/play", { status: 404 }],
+		["429 on the modes before it", "/me/player/shuffle", { status: 429 }],
+	])("%s: old session and order, put back into the playlist", async (_n, path, answer) => {
+		const { h, id, before, resumesThere } = await midway();
+		h.fake.user("mika").player.shuffle = true;
+		const count = h.fake.playlists.size;
+		const oldDeck = deckIds(h, id);
+		h.fake.failWhen = (m, p) => (m === "PUT" && p === path ? answer : null);
+		const refused = await h.hub.play(id, null, { newQueue: true });
+		expect(refused).toMatchObject({ ok: false });
+		expect(refused.uncertain).toBeFalsy();
+		expect(session(h, id)).toMatchObject({
+			...before,
+			contextUri: expect.any(String),
+			observedAt: expect.any(Number),
+		});
+		expect(session(h, id)).toMatchObject({ pending: null });
+		expect(deckIds(h, id)).toEqual(oldDeck);
+		h.restart();
+		h.fake.failWhen = null;
+		h.clock.t += 2 * MINUTE;
+		// „429“ without a time: only a listener's tap tries it again.
+		await resumesThere();
+		expect(intent(h, id)).toBeNull();
+		if (path !== "/me/player/play" || answer.status !== 404)
+			expect(h.fake.playlists.size).toBe(count);
+	});
+
+	it("an unclear answer keeps the new order: it may be playing", async () => {
+		const { h, id, before } = await midway();
+		h.fake.failWhen = (m, p) => (m === "PUT" && p === "/me/player/play" ? { status: 502 } : null);
+		expect(await h.hub.play(id, null, { newQueue: true })).toMatchObject({
+			ok: false,
+			uncertain: true,
+		});
+		expect(session(h, id)!.sessionId).not.toBe(before.sessionId);
+		expect(h.fake.playlists.get(deckPlaylist(h, id))!.items).toEqual(deckIds(h, id));
+	});
+
+	it("a skip still waiting for its booking is neither lost nor counted twice", async () => {
+		const run = async (refuse: boolean) => {
+			const { h, id } = await midway();
+			expect(await h.hub.play(id)).toMatchObject({ ok: true });
+			expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+			await h.listen(5_000);
+			const early = h.fake.current()!;
+			expect(await h.hub.playerAction("next")).toMatchObject({ ok: true });
+			await h.listen(20_000);
+			const passed = JSON.parse(
+				h.sql.first<{ deck: string }>("SELECT deck FROM stations WHERE id = ?", id)!.deck,
+			).items.filter((it: { state: string }) => it.state === "passed");
+			expect(passed.map((it: { id: string }) => it.id)).toContain(early);
+			h.fake.failWhen = (m, p) =>
+				refuse && m === "PUT" && p === "/me/player/play" ? { status: 403 } : null;
+			await h.hub.play(id, null, { newQueue: true });
+			h.fake.failWhen = null;
+			await h.listen(60 * MINUTE);
+			return (
+				h.sql.first<{ early_skips: number }>("SELECT early_skips FROM memory WHERE id = ?", early)
+					?.early_skips ?? 0
+			);
+		};
+		expect(await run(false)).toBe(1);
+		expect(await run(true)).toBe(1);
+	});
+});
+
+describe("a refused playlist write makes no new playlist", () => {
+	it.each([403, 404])("permanent %i: never more playlists than 1.4.2 made", async (status) => {
+		const { h, id, before } = await midway();
+		const count = h.fake.playlists.size;
+		const refuse = (m: string, p: string) =>
+			m === "PUT" && p.endsWith("/items") ? { status } : null;
+		h.fake.failWhen = refuse;
+		await h.hub.play(id, null, { newQueue: true });
+		for (let i = 0; i < 3; i++) {
+			h.restart();
+			await h.hub.play(id);
+		}
+		// 1.4.2 in this scenario: 1.
+		expect(h.fake.playlists.size - count).toBeLessThanOrEqual(status === 403 ? 0 : 1);
+		expect(session(h, id)).toMatchObject({
+			sessionId: before.sessionId,
+			currentIndex: before.currentIndex,
+			progressMs: before.progressMs,
+		});
 	});
 });
 
@@ -295,6 +411,140 @@ describe("a re-read playlist changes as a whole or not at all", () => {
 	});
 });
 
+describe("a long import never leaves half a stock", () => {
+	const source = (id: string) => `pl:${id}`;
+	const stock = (h: Harness, id: string) =>
+		h.sql
+			.all<{ data: string }>("SELECT data FROM pages WHERE source = ? ORDER BY page", source(id))
+			.flatMap((r) => (JSON.parse(r.data) as [string][]).map((t) => t[0]));
+	const staged = (h: Harness) =>
+		h.sql.all<{ source: string }>("SELECT DISTINCT source FROM pages WHERE source LIKE 'stage:%'");
+	const row = (h: Harness, id: string) =>
+		h.sql.first<{ imported_count: number }>(
+			"SELECT imported_count FROM playlists WHERE id = ?",
+			id,
+		);
+	const offset = (h: Harness, id: string) => {
+		const job = h.sql.first<{ state: string }>(
+			"SELECT state FROM jobs WHERE key = ?",
+			`import:${source(id)}`,
+		);
+		return job ? ((JSON.parse(job.state).part?.offset ?? 0) as number) : null;
+	};
+	/** A changed playlist of `n` songs whose second round breaks off at `at`. */
+	async function long(n: number, at: number) {
+		const h = await onboarded({ tracks: n, playlists: [n] });
+		const p = [...h.fake.playlists.values()].find((x) => x.name === "Playlist 1")!;
+		const before = stock(h, p.id);
+		expect(before.length).toBe(n);
+		p.items = p.items.slice().reverse();
+		p.snapshot++;
+		const handle = h.fake.handle.bind(h.fake);
+		const gate = { broken: true };
+		h.fake.handle = async (req) => {
+			const url = new URL(req.url);
+			return gate.broken &&
+				req.method === "GET" &&
+				url.pathname.endsWith(items(p.id)) &&
+				Number(url.searchParams.get("offset") ?? 0) >= at
+				? Response.json({ error: { status: 503, message: "later" } }, { status: 503 })
+				: handle(req);
+		};
+		h.clock.t += 601_000;
+		await h.hub.refreshPlaylistsSoon();
+		await h.settle();
+		const saved = offset(h, p.id)!;
+		expect(saved).toBeGreaterThan(1000);
+		expect(saved).toBeLessThan(at);
+		expect(stock(h, p.id)).toEqual(before);
+		return { h, p, before, gate };
+	}
+
+	it("takeover and end of the job are one step (1.860 songs, the job's end fails)", async () => {
+		const { h, p, before, gate } = await long(1860, 1800);
+		h.sql.run(
+			`CREATE TRIGGER hold BEFORE DELETE ON jobs WHEN old.key = 'import:${source(p.id)}' BEGIN SELECT RAISE(ABORT, 'broken'); END`,
+		);
+		gate.broken = false;
+		try {
+			await h.listen(20 * MINUTE);
+		} catch {
+			// The instance ends here, as in production.
+		}
+		expect(stock(h, p.id)).toEqual(before);
+		h.sql.run("DROP TRIGGER hold");
+		h.restart();
+		await h.hub.alarm();
+		await h.listen(3 * 60 * MINUTE);
+		expect(stock(h, p.id)).toEqual(p.items);
+		expect(row(h, p.id)!.imported_count).toBe(1860);
+		expect(staged(h)).toEqual([]);
+		expect(offset(h, p.id)).toBeNull();
+	});
+
+	it("a playlist shortened in between is read again, not mixed (503 at 1.950, then 1.820 songs)", async () => {
+		const { h, p, gate } = await long(2100, 1950);
+		p.items = p.items.slice(0, 1820);
+		p.snapshot++;
+		gate.broken = false;
+		h.restart();
+		await h.listen(3 * 60 * MINUTE);
+		expect(stock(h, p.id)).toEqual(p.items);
+		expect(row(h, p.id)!.imported_count).toBe(1820);
+		expect(staged(h)).toEqual([]);
+	});
+
+	it("a page lost on the way is noticed before the takeover", async () => {
+		const { h, p, gate } = await long(1860, 1800);
+		h.sql.run("DELETE FROM pages WHERE source = ? AND page = 7", `stage:${source(p.id)}`);
+		gate.broken = false;
+		h.restart();
+		await h.listen(3 * 60 * MINUTE);
+		expect(stock(h, p.id)).toEqual(p.items);
+		expect(row(h, p.id)!.imported_count).toBe(1860);
+	});
+
+	it("a total Spotify always reports wrongly does not keep the playlist out", async () => {
+		const h = await onboarded({ tracks: 60, playlists: [60] });
+		const p = [...h.fake.playlists.values()].find((x) => x.name === "Playlist 1")!;
+		p.items = p.items.slice().reverse();
+		p.snapshot++;
+		const handle = h.fake.handle.bind(h.fake);
+		h.fake.handle = async (req) => {
+			const res = await handle(req);
+			if (req.method !== "GET" || !new URL(req.url).pathname.endsWith(items(p.id))) return res;
+			return Response.json({ ...((await res.json()) as object), total: 63 });
+		};
+		h.clock.t += 601_000;
+		await h.hub.refreshPlaylistsSoon();
+		await h.settle();
+		await h.listen(60 * MINUTE);
+		expect(stock(h, p.id)).toEqual(p.items);
+		expect(offset(h, p.id)).toBeNull();
+		expect(
+			h.fake.calls.filter((c) => c.startsWith("GET") && c.includes(items(p.id))).length,
+		).toBeLessThanOrEqual(6);
+	});
+
+	it("clears waiting pages nobody will take over (left by a stay on 1.4.2)", async () => {
+		const h = await onboarded({ tracks: 60, playlists: [30, 30] });
+		const [a, b] = [...h.fake.playlists.values()].filter((x) => x.name.startsWith("Playlist"));
+		for (const page of [0, 1])
+			h.sql.run(
+				"INSERT INTO pages (source, page, data) VALUES (?, ?, '[]')",
+				`stage:${source(a!.id)}`,
+				page,
+			);
+		b!.items = b!.items.slice().reverse();
+		b!.snapshot++;
+		h.clock.t += 601_000;
+		await h.hub.refreshPlaylistsSoon();
+		await h.settle();
+		expect(stock(h, b!.id)).toEqual(b!.items);
+		expect(staged(h)).toEqual([]);
+	});
+});
+
 describe("a playlist Spotify answers for, but without one playable song", () => {
 	it("is said as that, not as refused and not as still being prepared", async () => {
 		const h = await onboarded({ tracks: 12, playlists: [6] });
@@ -349,5 +599,62 @@ describe("the reminder before a sign-in runs out", () => {
 		h.sql.run("DELETE FROM events WHERE kind='connect'");
 		upgrade();
 		expect(h.sql.first("SELECT v FROM kv WHERE k='authorized_at'")).toBeNull();
+	});
+
+	it("a sign-in made while 1.4.2 ran again counts, and no old date warns", async () => {
+		const h = await onboarded({ tracks: 12, playlists: [6] });
+		const DAY = 24 * 60 * MINUTE;
+		const kv = (k: string) =>
+			h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k = ?", k)?.v ?? null;
+		const first = kv("authorized_at");
+		h.clock.t += 171 * DAY;
+		const warned = async () =>
+			(await h.hub.state()).warnings.some((w) => w.code === "auth_expiring");
+		expect(await warned()).toBe(true);
+		const at = h.clock.t;
+		// What 1.4.2 leaves behind: tokens as Spotify gave them and its log line, no date.
+		const keys = new Keys("test-secret-test-secret-test-secret-42");
+		const tokens = {
+			accessToken: h.fake.issueToken("mika"),
+			refreshToken: "again",
+			expiresAt: at + 3_600_000,
+			scope: "all",
+		};
+		h.sql.run(
+			"UPDATE kv SET v = ? WHERE k = 'tokens'",
+			JSON.stringify(await keys.encrypt(JSON.stringify(tokens))),
+		);
+		h.sql.run(
+			"INSERT INTO events (at, level, kind, message) VALUES (?, 'info', 'connect', 'Mit Spotify verbunden als Test')",
+			at,
+		);
+		expect(kv("authorized_at")).toBe(first);
+		h.restart();
+		expect(await warned()).toBe(false);
+		expect(Number(kv("authorized_at"))).toBe(at);
+	});
+
+	it("notes that sign-in on the first use, before the log forgets it", async () => {
+		const h = await onboarded({ tracks: 12, playlists: [6] });
+		const at = h.clock.t;
+		const keys = new Keys("test-secret-test-secret-test-secret-42");
+		const box = JSON.parse(h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k='tokens'")!.v);
+		const { accessToken, refreshToken, expiresAt, scope } = JSON.parse(await keys.decrypt(box));
+		h.sql.run(
+			"UPDATE kv SET v = ? WHERE k = 'tokens'",
+			JSON.stringify(
+				await keys.encrypt(JSON.stringify({ accessToken, refreshToken, expiresAt, scope })),
+			),
+		);
+		h.sql.run("UPDATE kv SET v = '5' WHERE k = 'authorized_at'");
+		h.sql.run(
+			"INSERT INTO events (at, level, kind, message) VALUES (?, 'info', 'connect', 'Mit Spotify verbunden als Test')",
+			at,
+		);
+		h.restart();
+		await h.hub.devices();
+		expect(Number(h.sql.first<{ v: string }>("SELECT v FROM kv WHERE k='authorized_at'")!.v)).toBe(
+			at,
+		);
 	});
 });

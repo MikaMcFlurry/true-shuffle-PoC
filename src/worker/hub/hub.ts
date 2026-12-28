@@ -1234,7 +1234,12 @@ export class HubCore {
 			get: async () => {
 				const box = this.kvGet<string>("tokens");
 				if (!box) return null;
-				return JSON.parse(await this.d.keys.decrypt(box)) as SpotifyTokens;
+				const t = JSON.parse(await this.d.keys.decrypt(box)) as SpotifyTokens;
+				if (t.dated) return t;
+				// Written by a version that notes no sign-in day (1.4.2, also after a
+				// rollback): look once whether the listener signed in there.
+				this.adoptLaterSignIn();
+				return { ...t, dated: true };
 			},
 			set: async (t) => {
 				this.kvSet("tokens", await this.d.keys.encrypt(JSON.stringify(t)));
@@ -1261,6 +1266,21 @@ export class HubCore {
 				this.kvSet("auth_config", { failures, until: this.now() + wait });
 			},
 		};
+	}
+
+	private signInChecked = false;
+	/**
+	 * A sign-in the log knows and `authorized_at` does not: made while an older
+	 * version ran. Only a logged sign-in counts, never the time that passed.
+	 */
+	private adoptLaterSignIn(): void {
+		if (this.signInChecked) return;
+		this.signInChecked = true;
+		const at = this.db.first<{ at: number }>(
+			`SELECT at FROM events WHERE kind = 'connect' AND message LIKE 'Mit Spotify verbunden als %' ORDER BY id DESC LIMIT 1`,
+		)?.at;
+		if (at !== undefined && at > (this.kvGet<number>("authorized_at") ?? 0))
+			this.kvSet("authorized_at", at);
 	}
 
 	/**
@@ -1598,7 +1618,7 @@ export class HubCore {
 		profile: { id: string; name: string; imageUrl: string | null },
 		tokens: SpotifyTokens,
 	): Promise<number> {
-		await this.tokenStore().set(tokens);
+		await this.tokenStore().set({ ...tokens, dated: true });
 		this.kvSet("profile", profile);
 		this.kvSet("authorized_at", this.now());
 		this.kvDel("auth_lost");
@@ -2048,7 +2068,49 @@ export class HubCore {
 		let snapshot = part?.snapshot ?? null;
 		const startedAt = part?.startedAt ?? this.now();
 		let total = part?.total ?? 0;
+		let pages = part?.pages ?? 0;
 		if (offset === 0) this.dropStagedPages(source);
+		// Pages read after the saved progress are read again: the list may have
+		// changed since, and a page it no longer has would stay among the others.
+		else
+			this.db.run(`DELETE FROM pages WHERE source = ? AND page >= ?`, stagedSource(source), pages);
+		/**
+		 * What was read is not one whole list: read it again from the top. The
+		 * stock stays as it is. Two rounds with the very same answer are the
+		 * answer (Spotify's total is simply off); a list that never holds still
+		 * is given up like any failing job, and read again when it changes.
+		 */
+		const again = (complete: boolean): StepResult => {
+			this.dropStagedPages(source);
+			const rounds = (part?.rounds ?? 0) + 1;
+			if (rounds > IMPORT_ROUNDS) {
+				this.log(
+					"warn",
+					"import",
+					`${sourceLabel(source, this)}: Liste änderte sich beim Lesen immer wieder; der bisherige Stand bleibt`,
+				);
+				return { done: true };
+			}
+			return {
+				done: false,
+				state: {
+					source,
+					offset: 0,
+					part: {
+						offset: 0,
+						skipped: 0,
+						count: 0,
+						snapshot: null,
+						startedAt: this.now(),
+						total: 0,
+						pages: 0,
+						rounds,
+						last: complete ? `${count + skipped}/${total}` : undefined,
+					},
+				},
+				delayMs: rounds > 1 ? (rounds - 1) * MINUTE_MS : 0,
+			};
+		};
 		if (offset === 0 && source.startsWith("pl:")) {
 			const row = this.db.first<{ snapshot_id: string; readable: number }>(
 				`SELECT snapshot_id, readable FROM playlists WHERE id = ?`,
@@ -2060,11 +2122,13 @@ export class HubCore {
 		while (budget.left > 4) {
 			let items: (SpTrack | null)[] = [];
 			let next: string | null = null;
+			const before = total;
 			if (source === "liked") {
 				const page = await client.likedTracks(offset);
-				items = (page?.items ?? []).map((i) => i.track);
-				next = page?.next ?? null;
-				total = page?.total ?? 0;
+				if (!page) throw new SpotifyError("server", "Spotify hat keine Liste geliefert");
+				items = (page.items ?? []).map((i) => i.track);
+				next = page.next ?? null;
+				total = page.total ?? 0;
 			} else {
 				let page: Awaited<ReturnType<SpotifyClient["playlistItems"]>>;
 				try {
@@ -2086,10 +2150,13 @@ export class HubCore {
 					}
 					throw err;
 				}
-				items = (page?.items ?? []).map((i) => (i.is_local ? null : i.item));
-				next = page?.next ?? null;
-				total = page?.total ?? 0;
+				if (!page) throw new SpotifyError("server", "Spotify hat keine Liste geliefert");
+				items = (page.items ?? []).map((i) => (i.is_local ? null : i.item));
+				next = page.next ?? null;
+				total = page.total ?? 0;
 			}
+			// Longer or shorter than a page ago: its pages no longer fit together.
+			if (offset > 0 && total !== before) return again(false);
 			const packed: PackedTrack[] = [];
 			for (const t of items) {
 				const p = t ? packTrack(t) : null;
@@ -2097,28 +2164,68 @@ export class HubCore {
 				else skipped++;
 			}
 			count += packed.length;
-			const pageNo = Math.floor(offset / PAGE_SIZE);
 			this.db.run(
 				`INSERT INTO pages (source, page, data) VALUES (?, ?, ?)
 				 ON CONFLICT(source, page) DO UPDATE SET data = excluded.data`,
 				stagedSource(source),
-				pageNo,
+				pages,
 				JSON.stringify(packed),
 			);
-			offset += items.length || PAGE_SIZE;
+			pages++;
+			offset += items.length;
 			if (!next || items.length === 0) {
-				this.db.transaction(() => this.finishImport(source, snapshot, count, skipped, startedAt));
+				const read = count + skipped;
+				if (!this.stagedComplete(source, pages, count)) return again(false);
+				if (read !== total && part?.last !== `${read}/${total}`) return again(true);
+				// The job ends with the takeover, or neither happened: started again
+				// after it, a job would replace the whole stock with its last pages.
+				this.db.transaction(() => {
+					this.finishImport(source, snapshot, count, skipped, startedAt);
+					this.db.run(`DELETE FROM jobs WHERE key = ?`, `import:${source}`);
+				});
 				return { done: true };
 			}
 		}
 		return {
 			done: false,
-			state: { source, offset: 0, part: { offset, skipped, count, snapshot, startedAt, total } },
+			state: {
+				source,
+				offset: 0,
+				part: {
+					offset,
+					skipped,
+					count,
+					snapshot,
+					startedAt,
+					total,
+					pages,
+					rounds: part?.rounds,
+					last: part?.last,
+				},
+			},
 		};
 	}
 
+	/**
+	 * The waiting pages of this source go, and those no import will ever take
+	 * over: 1.4.2 (after a rollback) ends an import without knowing of them.
+	 */
 	private dropStagedPages(source: string): void {
-		this.db.run(`DELETE FROM pages WHERE source = ?`, stagedSource(source));
+		this.db.run(
+			`DELETE FROM pages WHERE source >= 'stage:' AND source < 'stage;'
+			   AND (source = ? OR 'import:' || substr(source, 7) NOT IN (SELECT key FROM jobs))`,
+			stagedSource(source),
+		);
+	}
+
+	/** Every page read waits there, with every song counted. */
+	private stagedComplete(source: string, pages: number, count: number): boolean {
+		const row = this.db.first<{ pages: number; last: number | null; songs: number | null }>(
+			`SELECT COUNT(*) AS pages, MAX(page) AS last, SUM(json_array_length(data)) AS songs
+			 FROM pages WHERE source = ?`,
+			stagedSource(source),
+		);
+		return row?.pages === pages && row.last === pages - 1 && row.songs === count;
 	}
 
 	private finishImport(
@@ -2713,6 +2820,7 @@ export class HubCore {
 		this.heardOnStation.delete(id);
 		this.db.run(`DELETE FROM bans WHERE station_id = ?`, id);
 		this.db.run(`DELETE FROM discoveries WHERE station_id = ? AND status != 'kept'`, id);
+		this.kvDel(`playlist_remade:${id}`);
 		for (const k of [`deck:${id}`, `extend:${id}`, `discover:${id}`, `rename:${id}`]) {
 			this.db.run(`DELETE FROM jobs WHERE key = ?`, k);
 		}
@@ -2751,8 +2859,18 @@ export class HubCore {
 	private async replacePlaylist(client: SpotifyClient, st: StationRow): Promise<string> {
 		const id = await this.ensurePlaylist(client, { ...st, playlist_id: null });
 		st.playlist_id = id;
+		this.kvSet(`playlist_remade:${st.id}`, { id, at: this.now() });
 		this.rebindSession(st);
 		return id;
+	}
+
+	/**
+	 * Is this playlist the replacement made a moment ago? Then „not found“ says
+	 * nothing about it, and another new one would not help: it is used again.
+	 */
+	private justRemade(st: StationRow): boolean {
+		const made = this.kvGet<{ id: string; at: number }>(`playlist_remade:${st.id}`);
+		return made !== null && made.id === st.playlist_id && this.now() - made.at < HOUR_MS;
 	}
 
 	/** The saved place belongs to the cassette: it follows to the playlist Spotify has now. */
@@ -2765,7 +2883,9 @@ export class HubCore {
 	}
 
 	/**
-	 * Write a whole order into the cassette's playlist, made again if it is gone.
+	 * Write a whole order into the cassette's playlist, made again if it is gone
+	 * (404). A refused write (403) is no missing playlist: a new one would only
+	 * be refused as well, and stay behind empty in the listener's library.
 	 * `untouched`: Spotify refused before anything changed (or nothing was sent).
 	 */
 	private async writeOrder(
@@ -2780,7 +2900,7 @@ export class HubCore {
 			await client.replaceItems(st.playlist_id!, uris.slice(0, 100));
 		} catch (err) {
 			const kind = err instanceof SpotifyError ? err.kind : null;
-			if (kind !== "not_found" && kind !== "forbidden") {
+			if (kind !== "not_found" || this.justRemade(st)) {
 				if (kind !== null && kind !== "network" && kind !== "server") untouched();
 				throw err;
 			}
@@ -2829,6 +2949,7 @@ export class HubCore {
 		st: StationRow,
 		mode?: "start",
 		avoid?: TrackId | null,
+		replaced?: (old: Replaced) => void,
 	): Promise<Deck>;
 	private async rebuildDeck(
 		client: SpotifyClient,
@@ -2840,6 +2961,8 @@ export class HubCore {
 		st: StationRow,
 		mode: "start" | "background" = "start",
 		avoid: TrackId | null = null,
+		/** Gets the deck and session this order took the place of; the caller settles them. */
+		replaced?: (old: Replaced) => void,
 	): Promise<Deck | null> {
 		if (this.stationOrphaned(st)) throw this.noSourceError(st);
 		if (!this.stationReady(st))
@@ -2998,7 +3121,7 @@ export class HubCore {
 			}
 			await this.writeOrder(client, st, intended);
 		}
-		if (prev) this.carryPasses(st.id, prev);
+		if (prev && !kept) this.carryPasses(st.id, prev);
 		const deck = newDeck(layout, intent.version, intent.writtenAt);
 		// Positions stay trustworthy only through a continuation of an order we
 		// trusted. A fresh plan nobody started is not ours until true-shuffle
@@ -3126,8 +3249,9 @@ export class HubCore {
 			];
 		}
 		// A new deck: a noted song with another reason in it keeps no lane.
-		this.reconcileLaneNotes(st.id, deck);
+		if (!kept) this.reconcileLaneNotes(st.id, deck);
 		this.db.transaction(() => {
+			const old = kept ? { row: this.stationRow(st.id), session: this.savedSession(st.id) } : null;
 			this.db.run(
 				`UPDATE stations SET deck = ?, deck_dirty = 0, fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
 				JSON.stringify(deck),
@@ -3140,8 +3264,10 @@ export class HubCore {
 			st.deck_dirty = 0;
 			if (kept) {
 				// Now the new order stands: its session takes the place of the old one.
-				this.createSession(st, deck);
+				const session = this.createSession(st, deck);
 				this.kvDel(`extend_intent:${st.id}`);
+				if (old?.row && old.session)
+					replaced?.({ row: old.row, session: old.session, by: session.sessionId });
 			}
 			this.kvDel(intentKey);
 		});
@@ -6783,6 +6909,50 @@ export class HubCore {
 		this.saveSession(session);
 	}
 
+	/**
+	 * The start of a new order is settled: it plays (or may play), so what the
+	 * old deck still had open goes on without it.
+	 */
+	private leaveReplaced(old: Replaced): void {
+		const prev = this.deckOf(old.row);
+		if (prev) this.carryPasses(old.row.id, prev);
+		const now = this.stationRow(old.row.id);
+		const deck = now ? this.deckOf(now) : null;
+		if (deck) this.reconcileLaneNotes(old.row.id, deck);
+	}
+
+	/**
+	 * Spotify clearly refused to start the new order: nothing of it was heard,
+	 * so deck and saved place are the old ones again. Its playlist still holds
+	 * the new order; the noted way back is taken by the next „fortsetzen“.
+	 */
+	private putBackReplaced(old: Replaced): void {
+		const id = old.row.id;
+		const st = this.stationRow(id);
+		const prev = this.deckOf(old.row);
+		// Something else took the place in the meantime: that stays.
+		if (!st || !prev || this.savedSession(id)?.sessionId !== old.by) {
+			this.leaveReplaced(old);
+			return;
+		}
+		this.db.transaction(() => {
+			this.db.run(
+				`UPDATE stations SET deck = ?, deck_dirty = MAX(deck_dirty, ?), fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
+				old.row.deck,
+				old.row.deck_dirty,
+				old.row.fresh_remaining,
+				old.row.pool_size,
+				old.row.stats,
+				id,
+			);
+			this.saveSession({ ...old.session, pending: null });
+			this.rebindSession(st);
+			this.kvSet(`deck_intent:${id}`, restoreIntent(prev));
+			this.kvDel(`extend_intent:${id}`);
+			this.reconcileLaneNotes(id, prev);
+		});
+	}
+
 	private async resumeSession(
 		stationId: number,
 		deviceId?: string | null,
@@ -6804,6 +6974,8 @@ export class HubCore {
 		const budget = new RequestBudget(BUDGET_PER_INVOCATION, opts.deadline ?? null);
 		const client = this.client(budget);
 		let transportAttempted = false;
+		// The old order a „Neu mischen“ has just replaced, until its start is settled.
+		const swap: { old: Replaced | null } = { old: null };
 		try {
 			this.transportRevision += 1;
 			// The automatic continuation re-checks before anything is sent or written
@@ -6868,6 +7040,12 @@ export class HubCore {
 			const fresh = this.stationRow(stationId)!;
 			if (!session && this.stationOrphaned(fresh)) throw this.noSourceError(fresh);
 			let deck = this.deckOf(fresh);
+			let target: { id: string; name: string } | null = null;
+			if (opts.newQueue && !intent && session && deck) {
+				// Nowhere to play: said before anything is written for it.
+				target = await this.pickDevice(client, deviceId ?? null, { observed });
+				if (!target) return fail("no_device", NO_DEVICE_MESSAGE);
+			}
 			if (
 				(opts.newQueue && !intent) ||
 				(!session && fresh.deck_dirty === 1) ||
@@ -6881,9 +7059,13 @@ export class HubCore {
 						fresh,
 						"start",
 						opts.newQueue ? this.shownHeardSong() : null,
+						(old) => {
+							swap.old = old;
+						},
 					);
 				} finally {
-					this.rebuilding.delete(stationId);
+					// Until the new order's start is settled, nobody appends to it.
+					if (!swap.old) this.rebuilding.delete(stationId);
 				}
 				session = this.savedSession(stationId);
 			}
@@ -6901,7 +7083,7 @@ export class HubCore {
 				startedAt: this.now(),
 			};
 			this.saveSession(session);
-			let target = await this.pickDevice(client, deviceId ?? null, { observed });
+			target ??= await this.pickDevice(client, deviceId ?? null, { observed });
 			if (!target) {
 				const current = this.savedSession(stationId);
 				if (
@@ -6912,7 +7094,7 @@ export class HubCore {
 					current.status = "disconnected";
 					this.saveSession(current);
 				}
-				return fail("no_device", "Öffne Spotify auf einem Gerät und setze dann fort.");
+				return fail("no_device", NO_DEVICE_MESSAGE);
 			}
 			const snapshot = this.kvGet<PlayerSnapshot>("player");
 			if (
@@ -7014,7 +7196,8 @@ export class HubCore {
 					!(
 						err instanceof SpotifyError &&
 						err.kind === "not_found" &&
-						err.operation === "PUT /me/player/play"
+						err.operation === "PUT /me/player/play" &&
+						!this.justRemade(fresh)
 					)
 				)
 					throw err;
@@ -7032,6 +7215,8 @@ export class HubCore {
 					deviceId: target.id,
 				});
 			}
+			if (swap.old) this.leaveReplaced(swap.old);
+			swap.old = null;
 			if (replacedSong && replacedSong !== deck.items[session.currentIndex]?.id)
 				this.noteShownPending(replacedSong);
 			session.pending = null;
@@ -7067,6 +7252,10 @@ export class HubCore {
 				current.pending = null;
 				this.saveSession(current);
 			}
+			if (swap.old) {
+				if (result.uncertain) this.leaveReplaced(swap.old);
+				else this.putBackReplaced(swap.old);
+			}
 			if (result.uncertain) {
 				this.kvSet("active_session_station", stationId);
 				this.transportRevision += 1;
@@ -7076,6 +7265,8 @@ export class HubCore {
 				await this.deferPlayerObservation();
 			}
 			return result;
+		} finally {
+			this.rebuilding.delete(stationId);
 		}
 	}
 
@@ -9361,7 +9552,12 @@ export class HubCore {
 					message: `„${st.name}“: ${PLAYLISTS_EMPTY} ${PICK_ANOTHER}`,
 				});
 		}
-		const authorizedAt = this.kvGet<number>("authorized_at");
+		const signInOld = () => {
+			const at = this.kvGet<number>("authorized_at");
+			return at !== null && this.now() - at >= 170 * DAY_MS;
+		};
+		// Before it is said: did a sign-in under an older version renew it?
+		if (signInOld()) this.adoptLaterSignIn();
 		if (this.kvGet("auth_lost") !== null)
 			warnings.push({
 				code: "auth",
@@ -9369,7 +9565,7 @@ export class HubCore {
 			});
 		else if (this.kvGet("auth_config"))
 			warnings.push({ code: "auth_config", message: SPOTIFY_CONFIG_MESSAGE });
-		else if (authorizedAt !== null && this.now() - authorizedAt >= 170 * DAY_MS)
+		else if (signInOld())
 			warnings.push({
 				code: "auth_expiring",
 				message:
@@ -10858,6 +11054,14 @@ function restoreIntent(deck: Deck): DeckIntent {
 	};
 }
 
+/** What „Neu mischen“ took the place of, as it stood then. */
+interface Replaced {
+	row: StationRow;
+	session: SavedSession;
+	/** The session that took the place. */
+	by: string;
+}
+
 interface ImportState {
 	source: string;
 	/** Always 0 since 1.4.3: a version that reads only this begins again. */
@@ -10870,8 +11074,18 @@ interface ImportState {
 		/** When this import read its first page. */
 		startedAt: number;
 		total: number;
+		/** Pages waiting so far; they are numbered in the order they were read. */
+		pages?: number;
+		/** How often the list was read again from the top, and what the last round gave (read/total). */
+		rounds?: number;
+		last?: string;
 	};
 }
+
+/** A list that changes while it is read is read again this often. */
+const IMPORT_ROUNDS = 5;
+
+const NO_DEVICE_MESSAGE = "Öffne Spotify auf einem Gerät und setze dann fort.";
 
 /** Where a source's pages wait until its import is complete. */
 const stagedSource = (source: string): string => `stage:${source}`;
