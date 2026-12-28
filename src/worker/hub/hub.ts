@@ -37,6 +37,7 @@ import {
 	toRanges,
 } from "../../core/deck";
 import { fromRow, type HistoryRow } from "../../core/history";
+import type { PlayOrigin } from "../../core/history-audit";
 import {
 	applyOverrides,
 	artistKeys,
@@ -607,6 +608,8 @@ interface SeenPlay {
 	end: number;
 	contextUri: string | null;
 	track: PackedTrack;
+	/** The path that counted it, stored with the row. */
+	origin: Exclude<PlayOrigin, "recent">;
 	/**
 	 * Still on the player when counted, its rest unplayed (default: by its
 	 * duration). Only such a play may be listed minutes later — after a pause.
@@ -4259,6 +4262,7 @@ export class HubCore {
 			end: rec.end,
 			contextUri: rec.contextUri,
 			track: rec.track,
+			origin: "private",
 		};
 	}
 
@@ -4396,6 +4400,7 @@ export class HubCore {
 				end: Math.max(at, e.at),
 				contextUri: e.contextUri,
 				track: e.track,
+				origin: "settled",
 				// Replaced or left: over, no later end for a pause to delay.
 				open: false,
 			});
@@ -4451,13 +4456,14 @@ export class HubCore {
 			? this.stations().find((x) => this.deckUri(x) === e.contextUri)
 			: undefined;
 		this.db.run(
-			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane) VALUES (?, ?, ?, ?, 0, ?, ?)`,
+			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
 			e.at,
 			e.id,
 			e.contextUri,
 			st?.id ?? null,
 			JSON.stringify(e.track),
 			st && e.contextUri === this.deckUri(st) ? this.laneFor(st.id, e.id, e.at) : null,
+			e.origin,
 		);
 		this.noteHeard(st?.id, e.id);
 		const seen = (this.kvGet<SeenEntry[]>("seen_plays") ?? []).filter(
@@ -4710,7 +4716,7 @@ export class HubCore {
 			const station = ctx ? deckByUri.get(ctx) : deckHolding(id, at);
 			const packed = packTrack(i.track);
 			this.db.run(
-				`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, ?, ?, ?, 'recent')`,
 				at,
 				id,
 				ctx,
@@ -6205,7 +6211,7 @@ export class HubCore {
 			if (id && track) {
 				if (sample.ignored)
 					this.db.run(
-						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta) VALUES (?,?,?,?,1,?)`,
+						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta,origin) VALUES (?,?,?,?,1,?,'native')`,
 						now,
 						id,
 						session.contextUri,
@@ -6221,6 +6227,7 @@ export class HubCore {
 						after: sample.start,
 						contextUri: session.contextUri,
 						track,
+						origin: "native",
 					});
 				sample.recorded = true;
 			}
@@ -10222,29 +10229,60 @@ export class HubCore {
 	}
 
 	/**
-	 * Every stored play, bare (time, song id, context, station, guest flag), for
-	 * the listener's own local reconciliation with their Spotify download
-	 * (scripts/history-audit.ts, 1.4.2). Read on an explicit tap only, never
-	 * by a poll; changes nothing. No names, no meta: the file is for matching.
+	 * Every stored play, bare (time, song id, context, station, guest flag,
+	 * song length, write path), for the listener's own local reconciliation
+	 * with their Spotify download (scripts/history-audit.ts, 1.4.2). Read on an
+	 * explicit tap only, never by a poll; changes nothing. No names: of the
+	 * stored metadata only the length leaves, picked by SQLite, so the metadata
+	 * itself is never held here. The bare rows are: one answer, not a stream,
+	 * and the log is not pruned, so it grows with the years (some 100 bytes a play).
 	 */
 	historyExport(): {
-		schema: "ts-plays-export/1";
+		schema: "ts-plays-export/3";
 		exportedAt: string;
-		rows: [number, string, string | null, number | null, number][];
+		/** [played_at, track_id, context_uri, station_id, ignored, duration_ms | null, origin | null] */
+		rows: [
+			number,
+			string,
+			string | null,
+			number | null,
+			number,
+			number | null,
+			PlayOrigin | null,
+		][];
 	} {
+		// The length (packed track slot 5) counts only in a packed track of this
+		// very song and as a positive whole number; anything else says null.
 		const rows = this.db.all<{
 			played_at: number;
 			track_id: string;
 			context_uri: string | null;
 			station_id: number | null;
 			ignored: number;
+			duration: number | null;
+			origin: PlayOrigin | null;
 		}>(
-			`SELECT played_at, track_id, context_uri, station_id, ignored FROM plays ORDER BY played_at, track_id`,
+			`SELECT played_at, track_id, context_uri, station_id, ignored, origin,
+				CASE WHEN json_valid(meta) THEN
+					CASE WHEN json_type(meta) = 'array' AND json_extract(meta, '$[0]') = track_id
+						AND json_type(meta, '$[5]') = 'integer'
+						AND json_extract(meta, '$[5]') BETWEEN 1 AND ${Number.MAX_SAFE_INTEGER}
+					THEN json_extract(meta, '$[5]') END
+				END AS duration
+			FROM plays ORDER BY played_at, track_id`,
 		);
 		return {
-			schema: "ts-plays-export/1",
+			schema: "ts-plays-export/3",
 			exportedAt: new Date(this.now()).toISOString(),
-			rows: rows.map((r) => [r.played_at, r.track_id, r.context_uri, r.station_id, r.ignored]),
+			rows: rows.map((r) => [
+				r.played_at,
+				r.track_id,
+				r.context_uri,
+				r.station_id,
+				r.ignored,
+				r.duration,
+				r.origin,
+			]),
 		};
 	}
 

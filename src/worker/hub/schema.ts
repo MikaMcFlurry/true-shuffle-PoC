@@ -183,6 +183,12 @@ const MIGRATIONS: string[][] = [
 			PRIMARY KEY (playlist_id, page)
 		) WITHOUT ROWID`,
 	],
+	[
+		// Which path wrote the play ('recent' | 'private' | 'native' | 'settled',
+		// see core/history-audit PLAY_ORIGINS), stamped once when it is recorded;
+		// null for every play from before and stays so: unknown, never guessed.
+		`ALTER TABLE plays ADD COLUMN origin TEXT`,
+	],
 ];
 
 export function migrate(db: SqlDb): void {
