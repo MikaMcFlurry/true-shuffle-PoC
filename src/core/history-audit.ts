@@ -181,7 +181,20 @@ export function auditHistory(
 	// Deterministic whatever the file order: entries sorted by all their used
 	// fields first, so of two entries sharing time, song and length the same one wins.
 	const ordered = [...spotifyEntries]
-		.map((e) => ({ e, k: JSON.stringify([e.ts, e.spotify_track_uri ?? "", e.ms_played, e.reason_start ?? "", e.reason_end ?? "", !!e.skipped, !!e.shuffle, !!e.offline, !!e.incognito_mode]) }))
+		.map((e) => ({
+			e,
+			k: JSON.stringify([
+				e.ts,
+				e.spotify_track_uri ?? "",
+				e.ms_played,
+				e.reason_start ?? "",
+				e.reason_end ?? "",
+				!!e.skipped,
+				!!e.shuffle,
+				!!e.offline,
+				!!e.incognito_mode,
+			]),
+		}))
 		.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0))
 		.map((x) => x.e);
 	for (const e of ordered) {
@@ -222,7 +235,8 @@ export function auditHistory(
 
 	// --- App side: sort deterministically, count identical rows, near pairs.
 	const rows = [...appRows].sort(
-		(a, b) => a.at - b.at || a.trackId.localeCompare(b.trackId) || (a.station ?? -1) - (b.station ?? -1),
+		(a, b) =>
+			a.at - b.at || a.trackId.localeCompare(b.trackId) || (a.station ?? -1) - (b.station ?? -1),
 	);
 	let identical = 0;
 	const nearPairs = { lt30s: 0, lt2m: 0, lt10m: 0 };
@@ -274,7 +288,12 @@ export function auditHistory(
 			note("guest_row", r, null);
 			continue;
 		}
-		if (spFirst === null || spLast === null || r.at < spFirst - o.matchWindowMs || r.at > spLast + o.matchWindowMs) {
+		if (
+			spFirst === null ||
+			spLast === null ||
+			r.at < spFirst - o.matchWindowMs ||
+			r.at > spLast + o.matchWindowMs
+		) {
 			note("outside_spotify_coverage", r, null);
 			continue;
 		}
@@ -335,13 +354,14 @@ export function auditHistory(
 		const rowsPaired = list.filter((r) => pair.has(r));
 		const playsPaired = rowsPaired.map((r) => pair.get(r)!).sort((x, y) => x.end - y.end);
 		if (rowsPaired.every((r, i) => inWindow(r, playsPaired[i]!)))
-			rowsPaired.forEach((r, i) => pair.set(r, playsPaired[i]!));
+			for (const [i, r] of rowsPaired.entries()) pair.set(r, playsPaired[i]!);
 		for (const r of list) {
 			const take = pair.get(r) ?? null;
 			let near: Sp | null = null;
 			if (!take)
 				for (const p of plays)
-					if (inWindow(r, p) && (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end))) near = p;
+					if (inWindow(r, p) && (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end)))
+						near = p;
 			if (take) {
 				note(take.ms < o.thresholdMs ? "app_counts_spotify_skip" : "matched", r, take);
 				continue;

@@ -10,7 +10,8 @@ import { onboarded } from "./harness";
 
 it("a 429 on the start without Retry-After is said on Jetzt, as an unknown wait", async () => {
 	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
-	h.fake.failWhen = (m, path) => (m === "PUT" && path === "/me/player/play" ? { status: 429 } : null);
+	h.fake.failWhen = (m, path) =>
+		m === "PUT" && path === "/me/player/play" ? { status: 429 } : null;
 	const r = await h.hub.play(h.stationIds[0]!);
 	expect(r.ok).toBe(false);
 	const w = (await h.hub.state()).warnings.find((x) => x.code.endsWith("_command"));
@@ -40,7 +41,9 @@ it("a confirmed wait with Retry-After names the time, and the warning goes once 
 it("a 429 on the player read offers the recheck of exactly that function", async () => {
 	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
 	h.fake.failWhen = (m, path) =>
-		m === "GET" && path === "/me/player/devices" ? { status: 429, headers: { "retry-after": "600" } } : null;
+		m === "GET" && path === "/me/player/devices"
+			? { status: 429, headers: { "retry-after": "600" } }
+			: null;
 	await h.hub.devices().catch(() => undefined);
 	const w = (await h.hub.state()).warnings.find((x) => /^(rate|quota)_devices$/.test(x.code));
 	expect(w?.message).toMatch(/die Geräteliste wird nicht aktualisiert/);
@@ -66,9 +69,12 @@ it("player and device list held at once: each its own line, its own time and its
 it("an unknown wait on Pause never hides the known time on Starten", async () => {
 	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
 	h.fake.failWhen = (m, path) =>
-		m === "PUT" && path === "/me/player/play" ? { status: 429, headers: { "retry-after": "600" } } : null;
+		m === "PUT" && path === "/me/player/play"
+			? { status: 429, headers: { "retry-after": "600" } }
+			: null;
 	await h.hub.play(h.stationIds[0]!);
-	h.fake.failWhen = (m, path) => (m === "PUT" && path === "/me/player/pause" ? { status: 429 } : null);
+	h.fake.failWhen = (m, path) =>
+		m === "PUT" && path === "/me/player/pause" ? { status: 429 } : null;
 	await h.hub.playerAction("pause").catch(() => undefined);
 	const w = (await h.hub.state()).warnings.find((x) => x.code === "rate_command");
 	expect(w?.message).toMatch(/Starten: Frühestens ab/);
@@ -77,7 +83,10 @@ it("an unknown wait on Pause never hides the known time on Starten", async () =>
 
 it("a lost login is said on Jetzt (the app shows „Neu mit Spotify verbinden“ for this code)", async () => {
 	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
-	h.sql.run(`INSERT INTO kv(k,v) VALUES('auth_lost', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, String(h.clock.t));
+	h.sql.run(
+		`INSERT INTO kv(k,v) VALUES('auth_lost', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
+		String(h.clock.t),
+	);
 	const w = (await h.hub.state()).warnings.find((x) => x.code === "auth");
 	expect(w?.message).toMatch(/neu verbinden/);
 });

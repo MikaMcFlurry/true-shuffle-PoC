@@ -9,7 +9,12 @@ const id = (n: number) => `T${String(n).padStart(21, "0")}`;
 const uri = (n: number) => `spotify:track:${id(n)}`;
 const T0 = Date.parse("2026-11-01T10:00:00Z");
 const MIN = 60_000;
-const sp = (n: number, endMs: number, ms = 200_000, extra: Partial<SpotifyEntry> = {}): SpotifyEntry => ({
+const sp = (
+	n: number,
+	endMs: number,
+	ms = 200_000,
+	extra: Partial<SpotifyEntry> = {},
+): SpotifyEntry => ({
 	ts: new Date(endMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
 	ms_played: ms,
 	spotify_track_uri: uri(n),
@@ -112,7 +117,10 @@ describe("history audit (synthetic)", () => {
 	});
 
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
-		const { summary } = auditHistory([app(1, T0)], [sp(1, T0, 200_000, { reason_end: "x-private-value" })]);
+		const { summary } = auditHistory(
+			[app(1, T0)],
+			[sp(1, T0, 200_000, { reason_end: "x-private-value" })],
+		);
 		expect(summary.spotify.reasonEnd).toEqual({ other: 1 });
 		expect(JSON.stringify(summary)).not.toContain("x-private-value");
 		expect(summary.spotify.firstMonth).toBe("2026-11");
@@ -130,7 +138,10 @@ describe("history audit (synthetic)", () => {
 	});
 
 	it("Spotify under 30 s, guest rows and rows outside the files' range are told apart", () => {
-		const spotify = [sp(1, T0, 12_000, { reason_end: "fwdbtn", skipped: true }), sp(2, T0 + 10 * MIN)];
+		const spotify = [
+			sp(1, T0, 12_000, { reason_end: "fwdbtn", skipped: true }),
+			sp(2, T0 + 10 * MIN),
+		];
 		const rows = [
 			app(1, T0 + 5_000),
 			app(2, T0 + 10 * MIN, { ignored: 1 }),

@@ -185,7 +185,11 @@ it("R132B-DUE: Spotify reports no player at all after the end: cancelled, nothin
 	const calls = h.fake.calls.length;
 	await h.listen(60_000);
 	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toEqual([]);
-	expect(h.hub.continueAfterView()).toMatchObject({ trackId: null, due: false, result: { ok: false } });
+	expect(h.hub.continueAfterView()).toMatchObject({
+		trackId: null,
+		due: false,
+		result: { ok: false },
+	});
 });
 
 async function many() {
@@ -196,9 +200,18 @@ async function many() {
 		JSON.stringify({ v: 1, rev: 2, items: ids.map((id) => ({ id, at: h.clock.t })) }),
 	);
 	const playlist = () => [...h.fake.playlists.values()].find((p) => p.name === LIKES_NAME);
+	// Writes to „TrueShuffle Likes“ only (the Likes cassette's own playlist is rewritten on its own).
 	const writes = (from: number) =>
-		h.fake.calls.slice(from).filter((c) => /^(PUT|POST) \/v1\/playlists\/[^/]+\/items/.test(c));
-	return { h, ids, playlist, writes };
+		h.fake.calls
+			.slice(from)
+			.filter((c) => /^(PUT|POST) \/v1\/playlists\/[^/]+\/items/.test(c))
+			.filter((c) => c.includes(`/playlists/${playlist()?.id}/items`));
+	// The seeded Likes carry no thumb: set one, then take it back (removes the like).
+	const unlike = async (id: string) => {
+		await h.hub.thumb(id, 1);
+		await h.hub.thumb(id, 0);
+	};
+	return { h, ids, playlist, writes, unlike };
 }
 
 it("R132B-LIKES-UNKNOWN-RETRY: one explicit retry after a 429 without Retry-After keeps the confirmed 900 and ends exact", async () => {
@@ -305,11 +318,15 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like added during the unknown wait, then one re
 	}
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
 	expect(playlist()!.items).toEqual([...ids, extra]);
-	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1701 });
+	expect((await h.hub.state()).likes?.sync).toMatchObject({
+		pending: false,
+		error: null,
+		count: 1701,
+	});
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while appends are held: no replacing write", async () => {
-	const { h, ids, playlist, writes } = await many();
+	const { h, ids, playlist, writes, unlike } = await many();
 	let refused = 0;
 	h.fake.failWhen = (m, path) => {
 		const p = playlist();
@@ -325,7 +342,7 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 	}
 	// The confirmed start changes: only a write from the top could make it exact again.
 	const before = h.fake.calls.length;
-	await h.hub.thumb(ids[10]!, 0);
+	await unlike(ids[10]!);
 	for (let i = 0; i < 5; i++) {
 		await h.listen(60_000);
 		await h.settle();
@@ -350,7 +367,7 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify accepts again: one probe, then exact", async () => {
-	const { h, ids, playlist, writes } = await many();
+	const { h, ids, playlist, writes, unlike } = await many();
 	let refused = 0;
 	h.fake.failWhen = (m, path) => {
 		const p = playlist();
@@ -364,7 +381,7 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify 
 		await h.listen(60_000);
 		await h.settle();
 	}
-	await h.hub.thumb(ids[10]!, 0);
+	await unlike(ids[10]!);
 	for (let i = 0; i < 3; i++) {
 		await h.listen(60_000);
 		await h.settle();
@@ -381,7 +398,11 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify 
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toHaveLength(1);
 	const want = ids.filter((id) => id !== ids[10]);
 	expect(playlist()!.items).toEqual(want);
-	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1699 });
+	expect((await h.hub.state()).likes?.sync).toMatchObject({
+		pending: false,
+		error: null,
+		count: 1699,
+	});
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: the playlist was changed in Spotify meanwhile: the retry starts from the top and ends exact", async () => {
@@ -409,7 +430,11 @@ it("R132B-LIKES-UNKNOWN-RETRY: the playlist was changed in Spotify meanwhile: th
 		await h.settle();
 	}
 	expect(playlist()!.items).toEqual(ids);
-	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1700 });
+	expect((await h.hub.state()).likes?.sync).toMatchObject({
+		pending: false,
+		error: null,
+		count: 1700,
+	});
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the one explicit attempt", async () => {
@@ -437,7 +462,11 @@ it("R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the 
 	}
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
 	expect(playlist()!.items).toEqual(ids);
-	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1700 });
+	expect((await h.hub.state()).likes?.sync).toMatchObject({
+		pending: false,
+		error: null,
+		count: 1700,
+	});
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: if Spotify still refuses, the retry is one attempt and says so", async () => {

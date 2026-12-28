@@ -665,7 +665,16 @@ export class SpotifyClient {
 			if (opts.noAuthRetry && res.status === 401) {
 				// Not sent again on its own (an automatic start must look first): the
 				// login is renewed for the next request, and the caller decides.
-				await this.metric(endpoint, category, res.status, "auth", undefined, null, method, startedAt);
+				await this.metric(
+					endpoint,
+					category,
+					res.status,
+					"auth",
+					undefined,
+					null,
+					method,
+					startedAt,
+				);
 				await this.token(true);
 				throw new SpotifyError(
 					"auth",

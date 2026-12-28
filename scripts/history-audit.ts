@@ -73,7 +73,8 @@ for (const f of files) {
 		console.error(`${basename(f)}: keine Liste, übersprungen.`);
 		continue;
 	}
-	for (const e of data) if (e && typeof e === "object") entries.push(pick(e as Record<string, unknown>));
+	for (const e of data)
+		if (e && typeof e === "object") entries.push(pick(e as Record<string, unknown>));
 }
 
 const { summary, cases } = auditHistory(appRows, entries, {}, casesFile !== undefined);
@@ -83,7 +84,10 @@ if (casesFile) {
 	writeFileSync(
 		casesFile,
 		JSON.stringify(
-			{ note: "NUR LOKAL: enthält Song-IDs. Nicht teilen, nicht hochladen, nicht in KI-Tools.", cases },
+			{
+				note: "NUR LOKAL: enthält Song-IDs. Nicht teilen, nicht hochladen, nicht in KI-Tools.",
+				cases,
+			},
 			null,
 			1,
 		),

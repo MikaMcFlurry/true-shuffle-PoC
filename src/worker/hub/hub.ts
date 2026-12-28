@@ -1320,10 +1320,6 @@ export class HubCore {
 		this.activateOperationPolicy();
 	}
 
-	private providerCooldown(_scope?: SpotifyCooldownScope): SpotifyCooldown | null {
-		return null;
-	}
-
 	/** Explicit owner recheck for an unknown provider reset; known deadlines stay enforced. */
 	async retryQuota(
 		requestedScope?: Exclude<SpotifyCooldownScope, "legacy-catalog">,
@@ -6588,7 +6584,11 @@ export class HubCore {
 						: "Die Wiedergabe steht nicht mehr am Ende des Songs; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.";
 			};
 			if (opts.afterSong) {
-				const looked = await this.sync(budget, { force: true, observationOnly: true, playerOnly: true });
+				const looked = await this.sync(budget, {
+					force: true,
+					observationOnly: true,
+					playerOnly: true,
+				});
 				const refusal = afterSongRefusal(looked);
 				if (refusal) return fail("unknown", refusal);
 			}
@@ -6692,7 +6692,11 @@ export class HubCore {
 			// Refused here, nothing was sent and the prepared start is released.
 			const afterSongLastLook = async () => {
 				if (!opts.afterSong) return;
-				const looked = await this.sync(budget, { force: true, observationOnly: true, playerOnly: true });
+				const looked = await this.sync(budget, {
+					force: true,
+					observationOnly: true,
+					playerOnly: true,
+				});
 				const refusal = afterSongRefusal(looked);
 				if (refusal) throw new HubError("unknown", refusal);
 			};
@@ -9105,10 +9109,16 @@ export class HubCore {
 			// Spotify's wait is a minimum, not a promise. A known time is said even
 			// when part of the same key has no time (1.4.2 re-review).
 			const until = Math.ceil(Math.max(...known.map((c) => c.until ?? 0)) / 60_000) * 60_000;
-			const partly = known.length < held.length ? " Für einen Teil hat Spotify keine Zeit genannt." : "";
+			const partly =
+				known.length < held.length ? " Für einen Teil hat Spotify keine Zeit genannt." : "";
 			const zone = { timeZone: "Europe/Berlin" } as const;
-			const day = (t: number) => new Intl.DateTimeFormat("de-DE", { ...zone, dateStyle: "short" }).format(t);
-			const time = new Intl.DateTimeFormat("de-DE", { ...zone, hour: "2-digit", minute: "2-digit" }).format(until);
+			const day = (t: number) =>
+				new Intl.DateTimeFormat("de-DE", { ...zone, dateStyle: "short" }).format(t);
+			const time = new Intl.DateTimeFormat("de-DE", {
+				...zone,
+				hour: "2-digit",
+				minute: "2-digit",
+			}).format(until);
 			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr (deutsche Zeit) nimmt Spotify wieder an.${partly}`;
 		};
 		const commandHeld = active(PLAYER_COMMAND_HOLDS);
@@ -9137,7 +9147,9 @@ export class HubCore {
 			] as const;
 			const parts: string[] = [];
 			for (const [label, ops] of keys) {
-				const held = commandHeld.filter((c) => (ops as readonly string[]).includes(c.operation ?? ""));
+				const held = commandHeld.filter((c) =>
+					(ops as readonly string[]).includes(c.operation ?? ""),
+				);
 				if (held.length > 0) parts.push(`${label}: ${when(held)}`);
 			}
 			const quota = commandHeld.some((c) => c.kind === "quota");
