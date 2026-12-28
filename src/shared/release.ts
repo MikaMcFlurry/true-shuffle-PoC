@@ -28,10 +28,10 @@ export const RELEASE: Release = Object.freeze({
 	version,
 	date: "2026-12-28",
 	changes: Object.freeze([
-		"„Nach diesem Song fortsetzen“ startet nur, wenn der Song direkt davor noch angehalten an seinem Ende steht; sonst startet nichts.",
-		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ es einmal vorsichtig; lehnt Spotify das ab, bleibt die Playlist unverändert.",
-		"Jetzt sagt an der Taste, wenn Spotify bremst oder die Anmeldung abgelaufen ist, mit frühestem Zeitpunkt bzw. „Neu verbinden“.",
-		"Neu unter Mehr: deinen Verlauf als Datei laden; ein eigenes Skript gleicht sie lokal mit deinem Spotify-Download ab. Nichts wird geändert.",
+		"Auch Playlists anderer können jetzt Kassetten werden, sofern Spotify ihre Songs freigibt.",
+		"true-shuffle erinnert dich rechtzeitig an eine neue Spotify-Anmeldung; ein Anmeldefehler der App löscht deine Verbindung nicht.",
+		"Songs und Kassetten öffnest du direkt in Spotify; unter „Mehr“ steht, welche Funktionen freigegeben sind.",
+		"Neue Verlaufseinträge merken sich, wie sie gezählt wurden; der lokale Abgleich trennt sichere Treffer von unklaren Fällen.",
 	]),
 
 	known:
