@@ -93,6 +93,24 @@ describe("history audit (synthetic)", () => {
 		expect(summary.spotify.withoutAppRow).toBe(0);
 	});
 
+	it("pairs shift along a chain when needed: skip 0 s, counted 50 s and 220 s, rows 0 s and 100 s", () => {
+		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 50_000), sp(1, T0 + 220_000)];
+		const rows = [app(1, T0), app(1, T0 + 100_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(2);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+	});
+
+	it("a song on repeat (plays every minute) stays fast", () => {
+		const n = 5_000;
+		const spotify = Array.from({ length: n }, (_, i) => sp(1, T0 + i * MIN, 59_000));
+		const rows = Array.from({ length: n }, (_, i) => app(1, T0 + i * MIN + 1_000));
+		const started = performance.now();
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(n);
+		expect(performance.now() - started).toBeLessThan(5_000);
+	});
+
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
 		const { summary } = auditHistory([app(1, T0)], [sp(1, T0, 200_000, { reason_end: "x-private-value" })]);
 		expect(summary.spotify.reasonEnd).toEqual({ other: 1 });

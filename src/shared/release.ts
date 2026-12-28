@@ -29,14 +29,14 @@ export const RELEASE: Release = Object.freeze({
 	date: "2026-12-28",
 	changes: Object.freeze([
 		"„Nach diesem Song fortsetzen“ startet nur, wenn der Song direkt davor noch angehalten an seinem Ende steht; sonst startet nichts.",
-		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ es einmal vorsichtig; lehnt Spotify ab, bleibt die Playlist, wie sie ist.",
+		"Likes: Nach einer Spotify-Sperre versucht „Erneut abgleichen“ es einmal vorsichtig; lehnt Spotify das ab, bleibt die Playlist unverändert.",
 		"Jetzt sagt an der Taste, wenn Spotify bremst oder die Anmeldung abgelaufen ist, mit frühestem Zeitpunkt bzw. „Neu verbinden“.",
 		"Neu unter Mehr: deinen Verlauf als Datei laden; ein eigenes Skript gleicht sie lokal mit deinem Spotify-Download ab. Nichts wird geändert.",
 	]),
 
 
 	known:
-		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer.",
+		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten Abgleich kürzer sein.",
 });
 
 /** "1.2.3" as numbers; anything else (a pre-release, a word) is no version here. */

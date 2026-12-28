@@ -159,6 +159,25 @@ it("R132B-DUE: C starts while true-shuffle switches Spotify-Shuffle off before t
 	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
 });
 
+it("R132B-DUE: a 401 on the automatic start is not sent again after the login renewal", async () => {
+	const { h, c } = await dueAfterB();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		if (m !== "PUT" || path !== "/me/player/play" || refused) return null;
+		refused++;
+		// While the login is renewed, the listener starts C.
+		h.fake.playSong("mika", c);
+		return { status: 401 };
+	};
+	const calls = h.fake.calls.length;
+	await h.listen(60_000);
+	expect(refused).toBe(1);
+	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toHaveLength(1);
+	expect(h.fake.current()).toBe(c);
+	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
+	expect((await h.hub.state()).warnings.some((w) => w.code === "auth")).toBe(false);
+});
+
 it("R132B-DUE: Spotify reports no player at all after the end: cancelled, nothing started", async () => {
 	const { h } = await dueAfterB();
 	h.fake.user("mika").player.deviceId = "weg";
@@ -363,6 +382,34 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify 
 	const want = ids.filter((id) => id !== ids[10]);
 	expect(playlist()!.items).toEqual(want);
 	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1699 });
+}, 120_000);
+
+it("R132B-LIKES-UNKNOWN-RETRY: the playlist was changed in Spotify meanwhile: the retry starts from the top and ends exact", async () => {
+	const { h, ids, playlist } = await many();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		const p = playlist();
+		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (p.items.length !== 900) return null;
+		refused++;
+		return { status: 429, headers: { "retry-after": "3600" } };
+	};
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 3; i++) {
+		await h.listen(20_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toHaveLength(900);
+	// The listener removes one song from the playlist in Spotify itself; the
+	// wait passes and they press „Erneut abgleichen“ (pressed: the job may run).
+	playlist()!.items.splice(5, 1);
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 10; i++) {
+		await h.listen(600_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toEqual(ids);
+	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1700 });
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the one explicit attempt", async () => {

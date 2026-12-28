@@ -286,38 +286,50 @@ export function auditHistory(
 		const plays = spByTrack.get(track) ?? [];
 		const W = o.matchWindowMs;
 		const inWindow = (r: AppPlay, p: Sp) => Math.abs(r.at - p.end) <= W;
-		// 1. Most pairs: each row (in time order) takes the earliest free play in
-		//    its window; with equal windows sliding forward this is a maximum.
-		const pair = new Map<AppPlay, Sp>();
-		let j = 0;
+		// Each row may pair with any play of the song within the window. The
+		// pairing is a maximum matching (augmenting paths), first over counted
+		// plays only (≥ 30 s), then over all: as many counted pairs as possible,
+		// and then as many pairs as possible (matched plays stay matched).
+		const lo: number[] = [];
+		const hi: number[] = [];
+		let a0 = 0;
+		let b0 = 0;
 		for (const r of list) {
-			while (j < plays.length && plays[j]!.end < r.at - W) j++;
-			for (let k = j; k < plays.length && plays[k]!.end <= r.at + W; k++)
-				if (!claimed.has(plays[k]!)) {
-					claimed.add(plays[k]!);
-					pair.set(r, plays[k]!);
-					break;
-				}
+			while (a0 < plays.length && plays[a0]!.end < r.at - W) a0++;
+			if (b0 < a0) b0 = a0;
+			while (b0 < plays.length && plays[b0]!.end <= r.at + W) b0++;
+			lo.push(a0);
+			hi.push(b0);
 		}
-		// 2. Same number of pairs, counted plays (≥ 30 s) first: a row paired with a
-		//    short one takes a free counted one in its window instead.
-		let j2 = 0;
-		for (const r of list) {
-			while (j2 < plays.length && plays[j2]!.end < r.at - W) j2++;
-			const cur = pair.get(r);
-			if (!cur || cur.ms >= o.thresholdMs) continue;
-			let better: Sp | null = null;
-			for (let k = j2; k < plays.length && plays[k]!.end <= r.at + W; k++)
-				if (!claimed.has(plays[k]!) && plays[k]!.ms >= o.thresholdMs) {
-					better = plays[k]!;
-					break;
+		const matchP = new Array<number>(plays.length).fill(-1);
+		const matchR = new Array<number>(list.length).fill(-1);
+		const seen = new Array<number>(plays.length).fill(-1);
+		let stamp = 0;
+		const augment = (i: number, countedOnly: boolean): boolean => {
+			for (let k = lo[i]!; k < hi[i]!; k++) {
+				if (seen[k] === stamp || (countedOnly && plays[k]!.ms < o.thresholdMs)) continue;
+				seen[k] = stamp;
+				if (matchP[k] === -1 || augment(matchP[k]!, countedOnly)) {
+					matchP[k] = i;
+					matchR[i] = k;
+					return true;
 				}
-			if (better) {
-				claimed.delete(cur);
-				claimed.add(better);
-				pair.set(r, better);
 			}
-		}
+			return false;
+		};
+		for (const countedOnly of [true, false])
+			for (let i = 0; i < list.length; i++)
+				if (matchR[i] === -1) {
+					stamp++;
+					augment(i, countedOnly);
+				}
+		const pair = new Map<AppPlay, Sp>();
+		list.forEach((r, i) => {
+			if (matchR[i]! >= 0) {
+				pair.set(r, plays[matchR[i]!]!);
+				claimed.add(plays[matchR[i]!]!);
+			}
+		});
 		// 3. Smallest gaps: paired rows and their plays in the same time order
 		//    (uncrossed pairs stay inside the equal windows).
 		const rowsPaired = list.filter((r) => pair.has(r));

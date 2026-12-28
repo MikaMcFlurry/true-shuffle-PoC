@@ -615,7 +615,7 @@ export class SpotifyClient {
 	async request<T>(
 		inputMethod: string,
 		path: string,
-		opts: { query?: Query; body?: unknown } = {},
+		opts: { query?: Query; body?: unknown; noAuthRetry?: boolean } = {},
 	): Promise<T | null> {
 		const method = inputMethod.toUpperCase();
 		const url = new URL(path.startsWith("http") ? path : `${this.o.endpoints.apiBase}${path}`);
@@ -656,6 +656,23 @@ export class SpotifyClient {
 					0,
 					0,
 					undefined,
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
+			}
+			if (opts.noAuthRetry && res.status === 401) {
+				// Not sent again on its own (an automatic start must look first): the
+				// login is renewed for the next request, and the caller decides.
+				await this.metric(endpoint, category, res.status, "auth", undefined, null, method, startedAt);
+				await this.token(true);
+				throw new SpotifyError(
+					"auth",
+					"Spotify hat die Anmeldung erneuert; nichts wurde gesendet",
+					401,
+					0,
+					"not_retried",
 					null,
 					undefined,
 					endpoint,
@@ -849,8 +866,11 @@ export class SpotifyClient {
 		position?: number;
 		progressMs?: number;
 		deviceId?: string | null;
+		/** A 401 is not sent again on its own (automatic continuation, 1.4.2). */
+		noAuthRetry?: boolean;
 	}): Promise<unknown> {
 		return this.request("PUT", "/me/player/play", {
+			noAuthRetry: opts.noAuthRetry,
 			query: { device_id: opts.deviceId ?? undefined },
 			body: {
 				context_uri: opts.contextUri,

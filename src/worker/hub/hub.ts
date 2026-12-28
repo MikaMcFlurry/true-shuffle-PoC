@@ -5384,8 +5384,9 @@ export class HubCore {
 		this.db.run(
 			// A known wait is in `delay`; an unknown one must not keep its parked run_after.
 			`UPDATE jobs SET state = ?, attempts = 0, run_after = ? WHERE key = 'likes-sync'`,
-			// The step decides from the kept progress (and its fingerprint) where to go on.
-			JSON.stringify({}),
+			// The step decides from the kept progress (and its fingerprint) where to go on,
+			// after a look at the playlist itself (it may have been changed in Spotify).
+			JSON.stringify({ verify: true }),
 			this.now() + delay,
 		);
 		await this.scheduleSoon(0);
@@ -5403,7 +5404,7 @@ export class HubCore {
 	 */
 	private async stepLikesSync(
 		client: SpotifyClient,
-		state: { rev?: number; offset?: number; remade?: boolean },
+		state: { rev?: number; offset?: number; remade?: boolean; verify?: boolean },
 	): Promise<StepResult> {
 		const list = this.likesList();
 		const uris = list.items.map((x) => `spotify:track:${x.id}`);
@@ -5470,6 +5471,13 @@ export class HubCore {
 						);
 						return { done: true };
 					}
+				}
+				// „Erneut abgleichen“ goes on from a kept place only if the playlist in
+				// Spotify still holds exactly that many (changed there: from the top;
+				// 1.4.2 re-review). One read, on the press only.
+				if (state.verify && offset > 0) {
+					const pl = await client.playlist(pid);
+					if (pl?.items?.total !== offset) offset = 0;
 				}
 				// A replacing first write makes sense only if the appends after it can
 				// go out: while Spotify holds appends back (a known wait, or an unknown
@@ -6688,6 +6696,21 @@ export class HubCore {
 				const refusal = afterSongRefusal(looked);
 				if (refusal) throw new HubError("unknown", refusal);
 			};
+			// A 401 on the automatic start is not sent again after the login renewal
+			// (time in which C may have started): nothing was played, nothing starts.
+			const afterSongPlay = async (o: Parameters<SpotifyClient["play"]>[0]) => {
+				if (!opts.afterSong) return client.play(o);
+				try {
+					return await client.play({ ...o, noAuthRetry: true });
+				} catch (err) {
+					if (err instanceof SpotifyError && err.reason === "not_retried")
+						throw new HubError(
+							"unknown",
+							"Spotify hat die Anmeldung erneuert; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+						);
+					throw err;
+				}
+			};
 			const start = async (device: { id: string; name: string }) => {
 				// Only a successful observation from this command can avoid mode writes.
 				// Unknown modes and a different target retain the ordered-start sequence.
@@ -6701,7 +6724,7 @@ export class HubCore {
 				session!.pending = { ...session!.pending!, phase: "submitted" };
 				this.saveSession(session!);
 				transportAttempted = true;
-				await client.play({
+				await afterSongPlay({
 					contextUri: session!.contextUri,
 					position: session!.currentIndex,
 					progressMs: session!.progressMs ?? 0,
@@ -6748,7 +6771,7 @@ export class HubCore {
 				this.kvDel(`deck_intent:${stationId}`);
 				await afterSongLastLook();
 				budget.beforeStart();
-				await client.play({
+				await afterSongPlay({
 					contextUri: session.contextUri,
 					position: session.currentIndex,
 					progressMs: session.progressMs ?? 0,
@@ -9076,15 +9099,17 @@ export class HubCore {
 				.map((op) => states[op]?.cooldown)
 				.filter((c): c is SpotifyCooldown => !!c && (c.until === null || c.until > this.now()));
 		const when = (held: SpotifyCooldown[]): string => {
-			if (held.some((c) => c.until === null))
-				return "Wann Spotify wieder annimmt, hat es nicht gesagt.";
+			const known = held.filter((c) => c.until !== null);
+			if (known.length === 0) return "Wann Spotify wieder annimmt, hat es nicht gesagt.";
 			// Rounded up to the next minute, with the day when it is not today;
-			// Spotify's wait is a minimum, not a promise.
-			const until = Math.ceil(Math.max(...held.map((c) => c.until ?? 0)) / 60_000) * 60_000;
+			// Spotify's wait is a minimum, not a promise. A known time is said even
+			// when part of the same key has no time (1.4.2 re-review).
+			const until = Math.ceil(Math.max(...known.map((c) => c.until ?? 0)) / 60_000) * 60_000;
+			const partly = known.length < held.length ? " Für einen Teil hat Spotify keine Zeit genannt." : "";
 			const zone = { timeZone: "Europe/Berlin" } as const;
 			const day = (t: number) => new Intl.DateTimeFormat("de-DE", { ...zone, dateStyle: "short" }).format(t);
 			const time = new Intl.DateTimeFormat("de-DE", { ...zone, hour: "2-digit", minute: "2-digit" }).format(until);
-			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr (deutsche Zeit) nimmt Spotify wieder an.`;
+			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr (deutsche Zeit) nimmt Spotify wieder an.${partly}`;
 		};
 		const commandHeld = active(PLAYER_COMMAND_HOLDS);
 		// Player and device list each with their own wait and their own check key
