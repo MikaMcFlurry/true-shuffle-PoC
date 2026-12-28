@@ -121,6 +121,23 @@ it("R132B-DUE: C starts between the alarm's look and the resume's own look: noth
 	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
 });
 
+it("R132B-DUE: C starts after the resume's own look, right before the start: still nothing is sent", async () => {
+	const { h, c } = await dueAfterB();
+	// Alarm look and the resume's own look still see B at its end; the listener
+	// starts C right before the last look ahead of the start (1.4.2 re-review).
+	let reads = 0;
+	h.fake.failWhen = (m, path) => {
+		if (m === "GET" && path === "/me/player" && ++reads === 3) h.fake.playSong("mika", c);
+		return null;
+	};
+	const calls = h.fake.calls.length;
+	await h.listen(60_000);
+	expect(reads).toBeGreaterThanOrEqual(3);
+	expect(h.fake.calls.slice(calls).filter((x) => x.startsWith(PLAY))).toEqual([]);
+	expect(h.fake.current()).toBe(c);
+	expect(h.hub.continueAfterView()?.result?.ok).toBe(false);
+});
+
 it("R132B-DUE: Spotify reports no player at all after the end: cancelled, nothing started", async () => {
 	const { h } = await dueAfterB();
 	h.fake.user("mika").player.deviceId = "weg";
@@ -276,6 +293,45 @@ it("R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while
 	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
 	expect(playlist()!.items).toHaveLength(900);
 	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
+	// Even „Erneut abgleichen“ does not replace while appends are held: a refused
+	// append after it would leave the playlist at a hundred (1.4.2 re-review).
+	const pressed = h.fake.calls.length;
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 5; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	expect(writes(pressed).filter((c) => c.startsWith("PUT"))).toEqual([]);
+	expect(playlist()!.items).toHaveLength(900);
+	expect((await h.hub.state()).likes?.sync?.pending).toBe(true);
+}, 120_000);
+
+it("R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the one explicit attempt", async () => {
+	const { h, ids, playlist, writes } = await many();
+	let refused = 0;
+	h.fake.failWhen = (m, path) => {
+		const p = playlist();
+		if (refused || !p || m !== "POST" || path !== `/playlists/${p.id}/items`) return null;
+		if (p.items.length !== 900) return null;
+		refused++;
+		return { status: 429 };
+	};
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 5; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	expect(playlist()!.items).toHaveLength(900);
+	const before = h.fake.calls.length;
+	await h.hub.retryLikesSync();
+	await h.hub.retryLikesSync();
+	for (let i = 0; i < 10; i++) {
+		await h.listen(60_000);
+		await h.settle();
+	}
+	expect(writes(before).filter((c) => c.startsWith("PUT"))).toEqual([]);
+	expect(playlist()!.items).toEqual(ids);
+	expect((await h.hub.state()).likes?.sync).toMatchObject({ pending: false, error: null, count: 1700 });
 }, 120_000);
 
 it("R132B-LIKES-UNKNOWN-RETRY: if Spotify still refuses, the retry is one attempt and says so", async () => {

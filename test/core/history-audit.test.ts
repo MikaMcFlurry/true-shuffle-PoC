@@ -65,6 +65,25 @@ describe("history audit (synthetic)", () => {
 		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
 	});
 
+	it("a skip and a counted play near each other: each row gets its own, no false duplicate", () => {
+		// Spotify: a 5 s skip at 0:00, a counted play at 2:30; app rows at 0:00 and 3:20.
+		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 150_000)];
+		const rows = [app(1, T0), app(1, T0 + 200_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.duplicate_of_one_spotify_play).toBe(0);
+		expect(summary.app.families.app_counts_spotify_skip).toBe(1);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+	});
+
+	it("one row between a skip and a counted play takes the counted one", () => {
+		const spotify = [sp(1, T0, 5_000), sp(1, T0 + 60_000)];
+		const rows = [app(1, T0 + 50_000)];
+		const { summary } = auditHistory(rows, spotify);
+		expect(summary.app.families.matched).toBe(1);
+		expect(summary.spotify.withoutAppRow).toBe(0);
+	});
+
 	it("unknown reason values are counted as „other“, coverage only to the month", () => {
 		const { summary } = auditHistory([app(1, T0)], [sp(1, T0, 200_000, { reason_end: "x-private-value" })]);
 		expect(summary.spotify.reasonEnd).toEqual({ other: 1 });

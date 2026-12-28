@@ -5,6 +5,7 @@
  * Synthetic data only.
  */
 import { expect, it } from "vitest";
+import { RequestBudget } from "../../src/worker/spotify/client";
 import { onboarded } from "./harness";
 
 it("a 429 on the start without Retry-After is said on Jetzt, as an unknown wait", async () => {
@@ -42,6 +43,23 @@ it("a 429 on the player read offers the recheck of exactly that function", async
 	await h.hub.devices().catch(() => undefined);
 	const w = (await h.hub.state()).warnings.find((x) => /^(rate|quota)_devices$/.test(x.code));
 	expect(w?.message).toMatch(/die Geräteliste wird nicht aktualisiert/);
+});
+
+it("player and device list held at once: each its own line, its own time and its own recheck", async () => {
+	const h = await onboarded({ tracks: 12, playlists: [6, 6] });
+	h.fake.failWhen = (m, path) =>
+		m === "GET" && path === "/me/player/devices"
+			? { status: 429 }
+			: m === "GET" && path === "/me/player"
+				? { status: 429, headers: { "retry-after": "600" } }
+				: null;
+	await h.hub.devices().catch(() => undefined);
+	await h.hub.sync(new RequestBudget(8), { force: true }).catch(() => undefined);
+	const warnings = (await h.hub.state()).warnings;
+	const devices = warnings.find((x) => x.code === "rate_devices");
+	const player = warnings.find((x) => x.code === "rate");
+	expect(devices?.message).toMatch(/Geräteliste.*nicht gesagt/);
+	expect(player?.message).toMatch(/Wiedergabestand.*Frühestens ab/);
 });
 
 it("a lost login is said on Jetzt (the app shows „Neu mit Spotify verbinden“ for this code)", async () => {

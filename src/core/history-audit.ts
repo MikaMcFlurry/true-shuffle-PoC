@@ -285,16 +285,28 @@ export function auditHistory(
 	for (const [track, list] of [...rowsByTrack.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
 		const plays = spByTrack.get(track) ?? [];
 		let j = 0;
-		for (const r of list) {
+		for (let i = 0; i < list.length; i++) {
+			const r = list[i]!;
+			const next = list[i + 1];
 			while (j < plays.length && plays[j]!.end < r.at - o.matchWindowMs) j++;
+			// The earliest free play in the window keeps the most pairs possible
+			// (windows slide forward with time). A counted play (≥ 30 s) is taken
+			// over an earlier short one only when the next row could not take it.
 			let take: Sp | null = null;
 			let near: Sp | null = null;
 			for (let k = j; k < plays.length && plays[k]!.end <= r.at + o.matchWindowMs; k++) {
 				const p = plays[k]!;
 				if (!near || Math.abs(r.at - p.end) < Math.abs(r.at - near.end)) near = p;
-				// A counted play (≥ 30 s) is taken before a short one in the same window.
-				if (!claimed.has(p) && (!take || (take.ms < o.thresholdMs && p.ms >= o.thresholdMs)))
+				if (claimed.has(p)) continue;
+				if (!take) take = p;
+				else if (
+					take.ms < o.thresholdMs &&
+					p.ms >= o.thresholdMs &&
+					!(next && Math.abs(next.at - p.end) <= o.matchWindowMs)
+				) {
 					take = p;
+					break;
+				}
 			}
 			if (take) {
 				claimed.add(take);
