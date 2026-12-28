@@ -1,6 +1,7 @@
 import {
 	ChartColumn,
 	ChevronRight,
+	FileDown,
 	FileUp,
 	Headphones,
 	Heart,
@@ -309,6 +310,19 @@ export function MenuScreen({ state }: { state: AppState }) {
 					<LinkRow href="/profil" icon={ChartColumn} title="Dein Hörprofil">
 						Wann und was du hörst, deine Top-Künstler und was true-shuffle über dich weiß.
 					</LinkRow>
+					<li>
+						{/* Own plays as a file on this device, for the local check against the Spotify download. */}
+						<a class="row mehr-row" href="/api/history/export" download="true-shuffle-plays.json">
+							<FileDown class="mehr-row__icon" size={22} aria-hidden="true" />
+							<span class="row__main">
+								<span class="row__title">Verlauf für den Abgleich herunterladen</span>
+								<span class="row__sub">
+									Deine mitgezählten Plays als Datei auf diesem Gerät, zum Vergleich mit deinem
+									Spotify-Download. Es wird nichts geändert und nichts verschickt.
+								</span>
+							</span>
+						</a>
+					</li>
 				</ul>
 			</Section>
 

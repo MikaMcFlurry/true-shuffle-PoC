@@ -931,19 +931,25 @@ export function Home({ state }: { state: AppState }) {
 					{state.warnings.map((w) => (
 						<div class="notice notice--warn" key={w.code}>
 							<p>{w.message}</p>
-							{/quota|rate/.test(w.code) ? (
+							{/^(quota|rate)(_devices)?$/.test(w.code) ? (
 								<button
 									type="button"
 									class="act"
 									onClick={() =>
 										void api
-											.retrySpotify()
+											.retrySpotify(w.code.endsWith("_devices") ? "devices" : "player")
 											.then(() => store.refresh(true))
 											.catch((e: Error) => store.say(e.message, "error"))
 									}
 								>
 									Spotify-Freigabe prüfen
 								</button>
+							) : w.code === "auth" ? (
+								// The same Spotify login again: tokens are replaced, the listener's
+								// data, Kassetten and saved place stay (same account, same hub).
+								<a class="key key--lit" href="/auth/login">
+									Neu mit Spotify verbinden
+								</a>
 							) : null}
 						</div>
 					))}
@@ -1208,7 +1214,10 @@ export function Home({ state }: { state: AppState }) {
 					>
 						<p>
 							{command.phase === "failed"
-								? `${command.error} Bitte erneut versuchen.`
+								? // A confirmed Spotify wait already says when; no „try again“ on top.
+									/^Spotify(-Kontingent| bremst)/.test(command.error ?? "")
+									? command.error
+									: `${command.error} Bitte erneut versuchen.`
 								: `${command.error ? `${command.error} ` : ""}Die Gerätebestätigung fehlt noch. Der gespeicherte Song bleibt erhalten. Erneutes Fortsetzen kann zur gespeicherten Position zurückspringen.`}
 						</p>
 						<div class="row-actions">

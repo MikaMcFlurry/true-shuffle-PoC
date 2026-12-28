@@ -225,6 +225,12 @@ export interface ClientOptions {
 	requestTimeoutMs?: number;
 	singleTransport?: boolean;
 	allowUnknownRetry?: boolean;
+	/**
+	 * With allowUnknownRetry false: the one operation an explicit listener
+	 * request may try once despite an unknown hold (1.4.2, Likes retry). Every
+	 * other held operation stays blocked; a second failure blocks it again.
+	 */
+	unknownRetryOperation?: string;
 	/** Deterministic timeout injection for the transport harness. */
 	timeoutSignal?: (timeoutMs: number) => AbortSignal;
 }
@@ -239,6 +245,11 @@ export class SpotifyClient {
 	private refreshes = 0;
 
 	constructor(private readonly o: ClientOptions) {}
+
+	/** The single operation this client may try once despite an unknown hold, if any. */
+	get unknownRetryFor(): string | undefined {
+		return this.o.allowUnknownRetry === false ? this.o.unknownRetryOperation : undefined;
+	}
 
 	/** Requests this invocation may still make. */
 	get requestsLeft(): number {
@@ -293,7 +304,8 @@ export class SpotifyClient {
 			c?.operation === operation &&
 			((c.until !== null && c.until > this.o.now()) ||
 				(c.until === null &&
-					(this.failedOperations.has(operation) || this.o.allowUnknownRetry === false)))
+					(this.failedOperations.has(operation) ||
+						(this.o.allowUnknownRetry === false && this.o.unknownRetryOperation !== operation))))
 		) {
 			await this.metric(endpoint, category, 429, "blocked", c.reason, c.retryAfter, method);
 			throw new SpotifyError(
@@ -603,7 +615,7 @@ export class SpotifyClient {
 	async request<T>(
 		inputMethod: string,
 		path: string,
-		opts: { query?: Query; body?: unknown } = {},
+		opts: { query?: Query; body?: unknown; noAuthRetry?: boolean; notAfter?: number } = {},
 	): Promise<T | null> {
 		const method = inputMethod.toUpperCase();
 		const url = new URL(path.startsWith("http") ? path : `${this.o.endpoints.apiBase}${path}`);
@@ -621,6 +633,18 @@ export class SpotifyClient {
 			await this.guard(endpoint, category, method);
 			const token = await this.token(forced);
 			const fence = await this.guard(endpoint, category, method);
+			if (opts.notAfter !== undefined && this.o.now() > opts.notAfter)
+				throw new SpotifyError(
+					"network",
+					"Zu spät für diesen Befehl; nichts wurde gesendet",
+					0,
+					0,
+					"too_late",
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
 			this.o.budget.take();
 			const startedAt = this.o.now();
 			let res: Response;
@@ -644,6 +668,32 @@ export class SpotifyClient {
 					0,
 					0,
 					undefined,
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
+			}
+			if (opts.noAuthRetry && res.status === 401) {
+				// Not sent again on its own (an automatic start must look first): the
+				// login is renewed for the next request, and the caller decides.
+				await this.metric(
+					endpoint,
+					category,
+					res.status,
+					"auth",
+					undefined,
+					null,
+					method,
+					startedAt,
+				);
+				await this.token(true);
+				throw new SpotifyError(
+					"auth",
+					"Spotify hat die Anmeldung erneuert; nichts wurde gesendet",
+					401,
+					0,
+					"not_retried",
 					null,
 					undefined,
 					endpoint,
@@ -837,8 +887,14 @@ export class SpotifyClient {
 		position?: number;
 		progressMs?: number;
 		deviceId?: string | null;
+		/** A 401 is not sent again on its own (automatic continuation, 1.4.2). */
+		noAuthRetry?: boolean;
+		/** Not sent at all after this time (automatic continuation, 1.4.2). */
+		notAfter?: number;
 	}): Promise<unknown> {
 		return this.request("PUT", "/me/player/play", {
+			noAuthRetry: opts.noAuthRetry,
+			notAfter: opts.notAfter,
 			query: { device_id: opts.deviceId ?? undefined },
 			body: {
 				context_uri: opts.contextUri,
