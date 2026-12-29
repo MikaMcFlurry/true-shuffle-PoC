@@ -6708,6 +6708,9 @@ export class HubCore {
 			window?: number;
 			/** Gone back to an earlier spot: the rest may be a second hearing. */
 			restarted?: boolean;
+			/** The last progress reported (not null), and in which epoch. */
+			last?: number;
+			lastEpoch?: number;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6783,8 +6786,10 @@ export class HubCore {
 		// second play. Play again is a new epoch: its first report can only
 		// shrink the window (when Play was really pressed is unknown). Once the
 		// player went back to an earlier spot, what follows may be heard a
-		// second time: from then on the window stays. Written only when it
-		// moves.
+		// second time: from then on the window never grows, only shrinks. A
+		// report without progress changes nothing and hides no jump: the last
+		// known progress and its epoch are kept. Written only when the window
+		// moves by more than 5 s.
 		else if (
 			sameEntry &&
 			sample.recorded &&
@@ -6797,16 +6802,17 @@ export class HubCore {
 			progress != null
 		) {
 			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			if (prev.progress != null && progress < prev.progress - 2_000) sample.restarted = true;
-			const window = sample.restarted
-				? sample.window
-				: same
-					? sample.window + (until - sample.until)
-					: Math.min(sample.window, until);
+			const last = prev.last ?? prev.progress;
+			const run = (prev.lastEpoch ?? prev.epoch) === session.playbackEpoch;
+			if (last != null && progress < last - 2_000) sample.restarted = true;
+			const follow = run && !sample.restarted;
+			const window = follow
+				? sample.window + (until - sample.until)
+				: Math.min(sample.window, until);
+			const moves = Math.abs(window - sample.window) > 5_000;
 			// The reported end the window was last moved by; small steps add up.
-			if (!same || sample.restarted || Math.abs(window - sample.window) > 5_000)
-				sample.until = until;
-			if (window !== sample.window && (!same || Math.abs(window - sample.window) > 5_000)) {
+			if (moves || !follow) sample.until = until;
+			if (moves) {
 				sample.window = window;
 				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
 				const mine = seen.find(
@@ -6822,6 +6828,10 @@ export class HubCore {
 					this.kvSet("seen_plays", seen);
 				}
 			}
+		}
+		if (progress != null) {
+			sample.last = progress;
+			sample.lastEpoch = session.playbackEpoch;
 		}
 		this.kvSet(key, sample);
 	}

@@ -34,7 +34,7 @@ function native(h: H) {
 	const session = h.hub.nativeSession(id);
 	const track = h.hub.sessionView(id)!.queue[0]!.track.id;
 	let sequence = 0;
-	const at = (progressMs: number, isPlaying = true) =>
+	const at = (progressMs: number | null, isPlaying = true) =>
 		h.hub.acceptSessionObservation(id, {
 			sessionId: session.sessionId,
 			entryId: session.entryIds[0]!,
@@ -43,7 +43,7 @@ function native(h: H) {
 			progressMs,
 			isPlaying,
 		});
-	const step = (ms: number, progress: number, isPlaying = true) => {
+	const step = (ms: number, progress: number | null, isPlaying = true) => {
 		h.clock.t += ms;
 		at(progress, isPlaying);
 	};
@@ -398,7 +398,7 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		const id = h.stationIds[0]!;
 		const session = h.hub.nativeSession(id);
 		let sequence = 0;
-		return (progressMs: number, isPlaying = true) =>
+		return (progressMs: number | null, isPlaying = true) =>
 			h.hub.acceptSessionObservation(id, {
 				sessionId: session.sessionId,
 				entryId: session.entryIds[0]!,
@@ -540,4 +540,40 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		playOn(h, again, 30_000);
 		await expectTwo(h, p.track);
 	});
+
+	it("played again a little earlier, then skipped ahead: the window still shrinks (a second play)", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		for (let q = 31_000; q < 611_000; ) {
+			const d = Math.min(30_000, 611_000 - q);
+			q += d;
+			p.step(d, q);
+		}
+		p.step(1_000, 611_000, false);
+		for (let t = 0; t < 25_000; t += 5_000) p.step(5_000, 611_000, false);
+		expect(h.clock.t).toBe(start + 637_000);
+		h.clock.t = start + 638_000;
+		const again = replay(h);
+		again(608_000);
+		h.clock.t = start + 639_000;
+		again(643_000);
+		h.clock.t = start + 696_000;
+		await expectTwo(h, p.track);
+	});
+
+	for (const fresh of [false, true])
+		it(`started over behind a report without progress${fresh ? " (new epoch)" : ""}: a second play`, async () => {
+			const { h, p, start } = await countedThenPaused();
+			h.clock.t = start + 101_000;
+			const again = fresh ? replay(h) : p.at;
+			again(null);
+			h.clock.t = start + 102_000;
+			again(1_000);
+			playOn(h, again, 1_000);
+			expect(h.clock.t).toBe(start + 761_000);
+			await expectTwo(h, p.track);
+		});
 });
