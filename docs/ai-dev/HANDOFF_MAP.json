@@ -120,7 +120,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "architecture_runtime": {
       "path": "docs/ai-dev/PROJECT_CONTEXT.md",
@@ -138,7 +138,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "run_deploy_operations": {
       "path": "docs/ai-dev/PROJECT_CONTEXT.md",
@@ -156,7 +156,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "production_baseline": {
       "path": "docs/ai-dev/PROJECT_CONTEXT.md",
@@ -174,7 +174,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "product_truth": {
       "path": "PRODUCT.md",
@@ -260,7 +260,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "execution_plan": {
       "path": "docs/ai-dev/EXECUTION_PLAN.md",
@@ -278,7 +278,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "verification_ledger": {
       "path": "docs/ai-dev/EVIDENCE.json",
@@ -296,7 +296,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
+      "freshness_trigger": "Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims."
     },
     "evidence_manifest": {
       "path": "docs/ai-dev/EVIDENCE_MANIFEST.json",
