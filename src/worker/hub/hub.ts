@@ -5075,16 +5075,11 @@ export class HubCore {
 		// Listed after a guest time, before any look showed which play was on the
 		// player across its end: held (holdGuestListings), judged once it is known.
 		const waits = (at: number) => this.guestUndecided(at);
-		// One listing once (1.4.4): the same time and song twice in one answer is one play.
-		const inRead = new Set<string>();
 		const fresh = items
 			.map((i) => ({ i, at: Date.parse(i.played_at) }))
 			.filter((x) => {
 				const id = x.i.track?.id;
 				if (!Number.isFinite(x.at) || !id || waits(x.at)) return false;
-				const k = key(x.at, id);
-				if (inRead.has(k)) return false;
-				inRead.add(k);
 				if (x.at > s.recentCursor) return true;
 				if (x.at <= lateFrom || known.has(key(x.at, id))) return false;
 				return !this.db.first(`SELECT 1 FROM plays WHERE played_at = ? AND track_id = ?`, x.at, id);

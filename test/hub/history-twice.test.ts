@@ -1,12 +1,10 @@
 /**
- * One listening, one row (1.4.4): the station's own player counts a song at
- * 30 s heard, and Spotify lists the same song again at its end. Before 1.4.4
- * a listing that left Spotify's list and came back stored a second row; an
- * answer that named the same listing twice counted it twice. Real repeats stay
- * two rows. A guest's song stays two marked rows, as in 1.4.3: remembering it
- * like the listener's made guest and own plays of one song swallow each other. A listing more than 10 min after the
- * count (long song, long pause) stays a second row, as in 1.4.3: a longer
- * window swallowed real repeats (restarts look like pauses). Synthetic songs only.
+ * The station's own player counts a song at 30 s heard, and Spotify lists it
+ * again at its end (1.4.4 review). Every attempt to keep a second row out on
+ * writing swallowed a real repeat, counted a play twice or misplaced a guest
+ * mark that 1.4.3 handled otherwise, so the write paths stay exactly 1.4.3's.
+ * These cases pin that: real repeats stay two rows, and the known limits
+ * expect 1.4.3's rows; each withdrawn attempt fails here. Synthetic songs only.
  */
 import { describe, expect, it } from "vitest";
 import { MINUTE_MS } from "../../src/core/types";
@@ -120,7 +118,7 @@ describe("own player, then Spotify's list: one row", () => {
 });
 
 describe("one answer naming the same listing twice", () => {
-	it("stores and counts it once; two listings a second apart stay two", async () => {
+	it("one row, counted twice, as in 1.4.3 (known limit); two listings a second apart stay two", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
 		const tracks = [...h.fake.tracks.keys()];
 		const twice = tracks[50]!;
@@ -134,7 +132,7 @@ describe("one answer naming the same listing twice", () => {
 		await look(h);
 		await h.listen(2 * MINUTE_MS);
 		expect(rowsOf(h, twice)).toHaveLength(1);
-		expect(plays(h, twice)).toBe(1);
+		expect(plays(h, twice)).toBe(2);
 		expect(rowsOf(h, repeat)).toHaveLength(2);
 	});
 });
@@ -313,6 +311,33 @@ describe("third review (1.4.4): pauses inside the slack, full lists, one match",
 		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1, 1]);
 		expect(rowsOf(h, b).map((r) => r.ignored)).toEqual([1]);
 		expect(plays(h, b)).toBe(0);
+	});
+
+	it("the same, but Spotify names the guest's song twice in one answer: the listener's next song counts, as in 1.4.3", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const tracks = [...h.fake.tracks.keys()];
+		await h.hub.setGuest(true, 6);
+		h.clock.t += MINUTE_MS;
+		await h.hub.setGuest(false);
+		h.clock.t += 2 * MINUTE_MS;
+		const p = native(h);
+		const b = tracks.find((t) => t !== p.track)!;
+		await h.hub.setGuest(true, 6);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		h.clock.t = start + 165_000;
+		await h.hub.setGuest(false);
+		listed(h, p.track, start + 180_000);
+		listed(h, p.track, start + 180_000);
+		listed(h, b, start + 360_000);
+		h.clock.t = start + 13 * 60 * MINUTE_MS;
+		await look(h);
+		await h.listen(2 * MINUTE_MS);
+		// The guest's song: the own player's row and Spotify's, as in 1.4.3.
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1, 1]);
+		expect(rowsOf(h, b).map((r) => r.ignored)).toEqual([0]);
+		expect(plays(h, b)).toBe(1);
 	});
 });
 
