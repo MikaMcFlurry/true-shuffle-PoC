@@ -646,8 +646,6 @@ interface SeenEntry {
 	ctx?: string | null;
 	until?: number;
 	listed?: boolean;
-	/** The very listing that was this play (1.4.4): the same listing read again is still it. */
-	listedAt?: number;
 }
 
 /** A song seen starting on a station, with its lane (see `noteLane`). */
@@ -4317,13 +4315,7 @@ export class HubCore {
 			// No look has shown a song since the end, and the listings waited as long
 			// as they may: the first one listed after the end may have been paused
 			// across it — the guest's.
-			if (
-				p.last === undefined &&
-				!p.firstTaken &&
-				at - p.to < GUEST_FOLLOW_MS &&
-				// A later guest time began before this listing: it is that one's (1.4.4).
-				!periods.some((q) => q.from >= p.to && q.from < at)
-			) {
+			if (p.last === undefined && !p.firstTaken && at - p.to < GUEST_FOLLOW_MS) {
 				p.firstTaken = true;
 				listed = true;
 				return true;
@@ -4957,9 +4949,6 @@ export class HubCore {
 	 */
 	private isSeenListing(e: SeenEntry, id: TrackId, at: number, ctx: string | null): boolean {
 		if (e.id !== id || at < e.from) return false;
-		// Taken by one listing (1.4.4): that listing read again (it left Spotify's
-		// list and came back) is still this play; any other is a play of its own.
-		if (e.listedAt !== undefined) return e.listedAt === at;
 		if (at <= e.to) return true;
 		if (e.until === undefined || at > e.until || e.listed || e.ctx === undefined) return false;
 		// Spotify lists some plays without their context (API starts among them):
@@ -5168,30 +5157,28 @@ export class HubCore {
 			}
 			// Counted already from the looks in a private session: it still tells
 			// the decks it was heard, and memory nothing new.
-			const prior = () => {
-				let b = Number.NEGATIVE_INFINITY;
-				for (const t of times) if (t < at && t > b) b = t;
-				if (b === Number.NEGATIVE_INFINITY)
-					b =
-						this.db.first<{ at: number | null }>(
-							`SELECT MAX(played_at) AS at FROM plays WHERE played_at < ?`,
-							at,
-						)?.at ?? Number.NEGATIVE_INFINITY;
-				return b;
-			};
 			const counted = seen.find((e) => this.isSeenListing(e, id, at, ctx));
 			if (counted) {
 				// Listed now: a further listing of the song is a play of its own.
 				if (!counted.listed) {
 					counted.listed = true;
-					counted.listedAt = at;
 					seenListed = true;
 				}
 				s.recentCursor = Math.max(s.recentCursor, at);
 				out.push({ trackId: id, playedAt: at, contextUri: ctx });
 				continue;
 			}
-			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
+			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, () => {
+				let before = Number.NEGATIVE_INFINITY;
+				for (const t of times) if (t < at && t > before) before = t;
+				if (before === Number.NEGATIVE_INFINITY)
+					before =
+						this.db.first<{ at: number | null }>(
+							`SELECT MAX(played_at) AS at FROM plays WHERE played_at < ?`,
+							at,
+						)?.at ?? Number.NEGATIVE_INFINITY;
+				return before;
+			});
 			const ignored = guest.ignored;
 			const station = ctx ? deckByUri.get(ctx) : deckHolding(id, at);
 			const packed = packTrack(i.track);
@@ -6689,12 +6676,6 @@ export class HubCore {
 			const id = index >= 0 ? deck?.items[index]?.id : null;
 			const track = id ? this.lookupTracks([id], this.usedSources()).get(id) : null;
 			if (id && track) {
-				// Exactly 1.4.3 (1.4.4 tried more and withdrew it): a guest's play is
-				// stored marked; the listener's is remembered with 1.4.3's window of
-				// 10 min from the count against Spotify's later listing. A wider
-				// window, or a guest's play remembered alike, took in real second
-				// hearings (a restart looks like a pause; guest and own plays of the
-				// same song overlap).
 				if (sample.ignored)
 					this.db.run(
 						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta,origin) VALUES (?,?,?,?,1,?,'native')`,
