@@ -5200,12 +5200,18 @@ export class HubCore {
 						)?.at ?? Number.NEGATIVE_INFINITY;
 				return b;
 			};
-			const counted = seen.find((e) => this.isSeenListing(e, id, at, ctx));
+			let counted = seen.find((e) => this.isSeenListing(e, id, at, ctx));
+			// A guest's play, listed: it is the play guestPlay waits for across a
+			// guest time's end, so a later one is not taken for it (1.4.4). If
+			// guestPlay finds it is no guest's play (the owner played the song
+			// again after the guest time), it is not that play: it is stored and
+			// counted as in 1.4.3.
+			let guestSeen: { ignored: boolean; from?: number } | undefined;
+			if (counted?.ignored && counted.listedAt === undefined) {
+				guestSeen = this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
+				if (!guestSeen.ignored) counted = undefined;
+			}
 			if (counted) {
-				// A guest's play, listed: it is the play guestPlay waits for across a
-				// guest time's end, so a later one is not taken for it (1.4.4).
-				if (counted.ignored && counted.listedAt === undefined)
-					this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
 				// Listed now: a further listing of the song is a play of its own.
 				if (!counted.listed) {
 					counted.listed = true;
@@ -5221,7 +5227,7 @@ export class HubCore {
 				});
 				continue;
 			}
-			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
+			const guest = guestSeen ?? this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
 			const ignored = guest.ignored;
 			const station = ctx ? deckByUri.get(ctx) : deckHolding(id, at);
 			const packed = packTrack(i.track);
@@ -6720,13 +6726,11 @@ export class HubCore {
 			const track = id ? this.lookupTracks([id], this.usedSources()).get(id) : null;
 			if (id && track) {
 				// A guest's play is remembered alike (1.4.4), so its listing is not
-				// stored a second time. The window for Spotify's listing stays 10
-				// min from the count, as in 1.4.3: a longer one, however derived
-				// from the player's reports, can take in a real second hearing
-				// (a restart looks like a pause), so it is not widened. Whether
-				// it is still on says the player's progress, not wall time (a
-				// pause before 30 s heard is no end); never past those 10 min.
-				const open = track[5] > 0 && progress != null ? track[5] - progress > 5_000 : undefined;
+				// stored a second time. Everything else is exactly 1.4.3: the window
+				// for Spotify's listing is 10 min from the count, and whether the
+				// play was still on is judged as there. The player's progress is no
+				// guide: a restart, a seek or a missing report looks like a pause,
+				// and a window derived from it took in real second hearings.
 				this.recordSeenPlay({
 					id,
 					at: now,
@@ -6736,7 +6740,6 @@ export class HubCore {
 					contextUri: session.contextUri,
 					track,
 					origin: "native",
-					...(open !== undefined ? { open } : {}),
 					...(sample.ignored ? { ignored: true } : {}),
 				});
 				sample.recorded = true;

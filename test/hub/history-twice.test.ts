@@ -169,7 +169,7 @@ describe("second review (1.4.4): no real play swallowed, no guest mark misplaced
 	});
 
 	for (const guest of [false, true])
-		it(`paused before 30 s heard, then heard on: one row${guest ? " (guest)" : ""}`, async () => {
+		it(`paused before 30 s heard, then heard on: two rows, as in 1.4.3 (known limit)${guest ? " (guest)" : ""}`, async () => {
 			const h = await onboarded({ tracks: 60, durationMs: 180_000 });
 			const p = native(h);
 			if (guest) await h.hub.setGuest(true, 6);
@@ -186,8 +186,10 @@ describe("second review (1.4.4): no real play swallowed, no guest mark misplaced
 			await look(h);
 			await h.listen(15 * MINUTE_MS);
 			await look(h);
-			expect(rowsOf(h, p.track)).toHaveLength(1);
-			expect(plays(h, p.track)).toBe(guest ? 0 : 1);
+			const rows = rowsOf(h, p.track);
+			expect(rows).toHaveLength(2);
+			expect(rows.every((r) => r.ignored === (guest ? 1 : 0))).toBe(true);
+			expect(plays(h, p.track)).toBe(guest ? 0 : 2);
 		});
 
 	it("paused 15 minutes after the count, then heard to the end: two rows, as in 1.4.3 (known limit)", async () => {
@@ -640,5 +642,76 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		await h.listen(15 * MINUTE_MS);
 		expect(rowsOf(h, p.track)).toHaveLength(2);
 		expect(plays(h, p.track)).toBe(2);
+	});
+});
+
+describe("fifth review (1.4.4): the own player's window is exactly 1.4.3's", () => {
+	it("a 60-s song started over before the count, first listing missing: the repeat is a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 60_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(25_000, 25_000);
+		p.step(1_000, 0);
+		p.step(30_000, 30_000);
+		p.step(30_000, 60_000);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		h.clock.t = start + 146_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
+	});
+
+	it("started near the end, paused 90 s just before it, then finished: one row", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(145_000);
+		p.step(31_000, 176_000);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		for (let t = 0; t < 90_000; t += 30_000) p.step(30_000, 176_000, false);
+		p.step(4_000, 180_000);
+		expect(h.clock.t).toBe(start + 125_000);
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		expect(plays(h, p.track)).toBe(1);
+	});
+
+	it("a guest's song never listed, then the listener plays it after the guest time: one guest row and one own play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const p = native(h);
+		await h.hub.setGuest(true, 6);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1]);
+		h.clock.t = start + 181_000;
+		await h.hub.setGuest(false);
+		h.clock.t = start + 191_000;
+		h.fake.playSong(h.fake.user().id, p.track);
+		await look(h);
+		await h.listen(4 * MINUTE_MS);
+		await look(h);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1, 0]);
+		expect(plays(h, p.track)).toBe(1);
+	});
+
+	it("a guest's song whose listing is missing, heard again by the guest unseen within 10 min: one row (known limit, nothing counted)", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const p = native(h);
+		await h.hub.setGuest(true, 6);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		h.clock.t = start + 400_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1]);
+		expect(plays(h, p.track)).toBe(0);
 	});
 });
