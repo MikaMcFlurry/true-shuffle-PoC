@@ -1,0 +1,30 @@
+
+ RUN  v5.0.2 /workspace/review-143-source
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+{"level":"info","kind":"import","message":"Lieblingssongs: 1 Songs übernommen, 0 übersprungen"}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+{"level":"info","kind":"import","message":"„Playlist 1“: 12 Songs übernommen, 0 übersprungen"}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+STALLED_READ {"reads":1,"newHeartKnown":false,"job":{"run_after":9007199254740991,"error":"Spotify hat diese Anfrage vorübergehend gesperrt"}}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+{"level":"info","kind":"liked","message":"Herz in Spotify: „Song 11“ — Artist 1 ist jetzt Favorit"}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+{"level":"info","kind":"import","message":"Lieblingssongs: 2 Songs übernommen, 0 übersprungen"}
+
+stdout | ../review-evidence-143/likes-read-probes/head.test.ts > independent143 read-heart429: outgoing Likes retry and source selection do not probe read hold; new queue does
+NEW_QUEUE_WORKAROUND {"ok":true,"reads":3,"newHeartKnown":true}
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  05:31:37
+   Duration  2.64s (transform 59%, tests 21%, import 20%)
+

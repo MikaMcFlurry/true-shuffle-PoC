@@ -1,0 +1,49 @@
+
+ RUN  v5.0.2 /workspace/review-143-source
+
+stdout | test/hub/independent143-swap-occurrence.test.ts > a rejected reshuffle retains the pending skip of a later identical occurrence
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+
+stdout | test/hub/independent143-swap-occurrence.test.ts > a rejected reshuffle retains the pending skip of a later identical occurrence
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/independent143-swap-occurrence.test.ts > a rejected reshuffle retains the pending skip of a later identical occurrence
+{"level":"info","kind":"import","message":"„Playlist 1“: 24 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/independent143-swap-occurrence.test.ts > a rejected reshuffle retains the pending skip of a later identical occurrence
+{"during":0,"states":[{"id":"T00000000000000000000B","state":"passed","at":1790314862500},{"id":"T00000000000000000000B","state":"passed","at":1790316060500}]}
+
+ ❯ test/hub/independent143-swap-occurrence.test.ts (1 test | 1 failed) 960ms
+   × a rejected reshuffle retains the pending skip of a later identical occurrence 958ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/hub/independent143-swap-occurrence.test.ts > a rejected reshuffle retains the pending skip of a later identical occurrence
+AssertionError: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ test/hub/independent143-swap-occurrence.test.ts:20:17
+     18|  const back=JSON.parse(h.sql.first<{deck:string}>('SELECT deck FROM st…
+     19|  console.log(JSON.stringify({during,states:back.items.slice(0,2).map((…
+     20|  expect(during).toBe(1);expect(back.items[0].state).toBe('skipped');ex…
+       |                 ^
+     21|  await h.listen(21*60000);expect(skips()).toBe(2);
+     22| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  05:27:51
+   Duration  5.46s (transform 67%, tests 20%, import 13%)
+
+  Transform  transforming modules took 3.20s · 67% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns
+

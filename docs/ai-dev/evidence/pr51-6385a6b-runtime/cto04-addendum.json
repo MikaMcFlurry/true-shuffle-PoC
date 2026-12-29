@@ -1,0 +1,59 @@
+{
+  "subject": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+  "independence": "FRESH",
+  "classification": "TEST_FIXTURE_PRECONDITION_FAILURE",
+  "functional_regression_established": false,
+  "finding": {
+    "id": "R143-CTO04-FIXTURE",
+    "severity": "P2",
+    "blocking": true,
+    "title": "CTO04 assumes an unbanned seeded history row without establishing that precondition",
+    "affected": [
+      "e2e/cto-history-import.spec.ts:138",
+      "e2e/cto-history-import.spec.ts:246"
+    ],
+    "captured_actual": "The root full-run screenshot has Nie wieder already pressed and Kommt nie wieder before the CTO04 click; .hist-rate__hint absent. Original assertion times out on absent element.",
+    "expected": "CTO04 begins with a known unbanned rating, then verifies save−1, no playback movement, no player API calls, and undo to0.",
+    "cause_evidence": "playbackHint returns empty at value−1 (src/client/history-ratings-text.ts:84), unchanged vs2fc0e38. Hint span conditional remains unchanged. Seed chooses unique history song without rating filter/reset (line138), so precondition not guaranteed.",
+    "reproduction": "Seed a history row, set thumb−1, play same song, open Verlauf: Nie wieder pressed and no .hist-rate__hint. This is valid production state but fails the original test precondition.",
+    "repair_direction": "Make CTO04 fixture deterministically unbanned and assert that initial rating, restoring it at cleanup, or use a dedicated fresh listener. Retain all existing save/no-transport/same-song/undo assertions; do not bypass with .first or delete the hint assertion.",
+    "required_evidence": "Complete original browser suite green including serial follow-ons; retain failed root invocation."
+  },
+  "supplement": {
+    "subject": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+    "checks": [
+      {
+        "name": "zero-rating precondition shows rate-only hint",
+        "ok": true
+      },
+      {
+        "name": "rating saved minus1",
+        "ok": true
+      },
+      {
+        "name": "same song still playing",
+        "ok": true
+      },
+      {
+        "name": "no player API requests",
+        "ok": true
+      },
+      {
+        "name": "undo rating only same song",
+        "ok": true
+      },
+      {
+        "name": "pre-banned row intentionally has no hint",
+        "ok": true
+      }
+    ]
+  },
+  "setup_limit": "Initial independent setup-only attempt timed out waiting5s for a newly prepared station; archived separately and contributes zero acceptance evidence. Successful probe uses FakeSpotify external-song setup like CTO04, fresh account, explicit zero-rating precondition.",
+  "refs": [
+    "cto04-probe.mjs",
+    "cto04-probe.json",
+    "cto04-setup-attempt.json",
+    "cto04-setup-attempt.log",
+    "/workspace/review-143-source/e2e/.artifacts/results/cto-history-import-CTO-acc-fdf72-g-rates-only-playback-stays/error-context.md"
+  ]
+}

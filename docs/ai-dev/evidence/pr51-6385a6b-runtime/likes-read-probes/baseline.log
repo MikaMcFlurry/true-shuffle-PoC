@@ -1,0 +1,30 @@
+
+ RUN  v5.0.2 /workspace/review-142-source
+
+ ❯ ../review-evidence-143/likes-read-probes/baseline.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../review-evidence-143/likes-read-probes/baseline.test.ts [ ../review-evidence-143/likes-read-probes/baseline.test.ts ]
+Error: Vitest failed to find the current suite. One of the following is possible:
+- "vitest" is imported directly without running "vitest" command
+- "vitest" is imported inside "globalSetup" (to fix this, use "setupFiles" instead, because "globalSetup" runs in a different context)
+- "vitest" is imported inside Vite / Vitest config file
+- Otherwise, it might be a Vitest bug. Please report it to https://github.com/vitest-dev/vitest/issues
+
+ ❯ ../review-evidence-143/likes-read-probes/baseline.test.ts:4:1
+      2| import {onboarded} from '/workspace/review-142-source/test/hub/harness…
+      3| import {RequestBudget} from '/workspace/review-142-source/src/worker/s…
+      4| it('independent143 read-heart429: outgoing Likes retry and source sele…
+       | ^
+      5|  const h=await onboarded({tracks:12,playlists:[12],liked:1});
+      6|  const ids=[...h.fake.tracks.keys()]; const fresh=ids[11]!;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  05:32:15
+   Duration  2.70s (worker 96%, environment 4%)
+

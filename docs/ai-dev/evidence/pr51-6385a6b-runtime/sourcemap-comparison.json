@@ -1,0 +1,37 @@
+{
+  "version": {
+    "equal": true
+  },
+  "file": {
+    "equal": true
+  },
+  "names": {
+    "equal": true
+  },
+  "sources": {
+    "equal": false,
+    "differences": [
+      {
+        "local": "../../../review-143-source/node_modules/preact/dist/preact.module.js",
+        "remote": "../../../../feat-true-shuffle-mixta-8400231ff40921cc/node_modules/preact/dist/preact.module.js"
+      },
+      {
+        "local": "../../../review-143-source/node_modules/lucide-preact/dist/esm/shared/src/utils/mergeClasses.mjs",
+        "remote": "../../../../feat-true-shuffle-mixta-8400231ff40921cc/node_modules/lucide-preact/dist/esm/shared/src/utils/mergeClasses.mjs"
+      },
+      {
+        "local": "../../../review-143-source/node_modules/lucide-preact/dist/esm/shared/src/utils/toKebabCase.mjs",
+        "remote": "../../../../feat-true-shuffle-mixta-8400231ff40921cc/node_modules/lucide-preact/dist/esm/shared/src/utils/toKebabCase.mjs"
+      }
+    ]
+  },
+  "sourcesContent": {
+    "equal": true
+  },
+  "x_google_ignoreList": {
+    "equal": true
+  },
+  "mappings": {
+    "equal": true
+  }
+}

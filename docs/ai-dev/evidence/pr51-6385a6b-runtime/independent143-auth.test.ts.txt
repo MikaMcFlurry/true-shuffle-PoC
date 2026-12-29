@@ -1,0 +1,23 @@
+import {expect,it} from 'vitest';
+import {onboarded} from './harness';
+import {switches,DEFAULT_SWITCHES} from '../../src/shared/compliance';
+it('independent143: app refusal then explicit token429 remains held through restart and further taps',async()=>{
+ const h=await onboarded({tracks:12,playlists:[6]});
+ const saved=h.sql.first<{v:string}>("SELECT v FROM kv WHERE k='tokens'")!.v;
+ const base=h.fake.handle.bind(h.fake);let phase='config';let renewals=0;
+ h.fake.handle=async req=>{if(!new URL(req.url).pathname.endsWith('/api/token'))return base(req);renewals++;if(phase==='config')return Response.json(null,{status:401});if(phase==='429')return Response.json({error:'temporarily_unavailable'},{status:429,headers:{'retry-after':'600'}});return base(req)};
+ h.clock.t+=3_600_000;
+ await expect(h.hub.devices()).rejects.toMatchObject({kind:'auth_config'});
+ expect(renewals).toBe(1);expect(h.sql.first<{v:string}>("SELECT v FROM kv WHERE k='tokens'")!.v).toBe(saved);
+ phase='429';await h.hub.devices().catch(()=>{});expect(renewals).toBe(2);
+ phase='ok';h.restart();
+ for(let n=0;n<3;n++){h.clock.t+=120_000;await h.hub.devices().catch(()=>{});h.restart()}
+ expect(renewals).toBe(2);expect(h.hub.isConnected()).toBe(true);
+ h.clock.t+=241_000;expect((await h.hub.devices()).length).toBeGreaterThan(0);expect(renewals).toBe(3);
+ expect((await h.hub.state()).warnings.filter(w=>w.code==='auth_config')).toEqual([]);
+});
+it('independent143: malformed control configuration cannot mutate defaults or turn unrelated controls off',()=>{
+ expect(switches('__proto__=off,constructor=off,ai=false,remote=off=on, ha_resume= off ')).toEqual({...DEFAULT_SWITCHES,ha_resume:false});
+ expect(switches()).toEqual(DEFAULT_SWITCHES);
+ expect(switches('native_ma_bridge=off,ha_resume=on')).toEqual({...DEFAULT_SWITCHES,native_ma_bridge:false});
+});
