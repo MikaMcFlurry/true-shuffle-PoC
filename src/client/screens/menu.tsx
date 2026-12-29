@@ -614,8 +614,9 @@ export function HistoryScreen() {
 			<p class="sr-only" role="status" aria-live="polite">
 				{lastSaid()}
 			</p>
-			{/* What „Ältere laden“ did; mounted through a search, so nothing is said again. */}
-			<p class="sr-only" role="status">
+			{/* What „Ältere laden“ did, apart from the ratings' status line; mounted
+			    through a search, so nothing is said again. */}
+			<p class="sr-only hist-more__said" aria-live="polite">
 				{said}
 			</p>
 			{/* The sample's own announcements, apart from the ratings' status line. */}
