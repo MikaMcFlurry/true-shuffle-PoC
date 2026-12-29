@@ -26,13 +26,16 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-12-04",
+	date: "2026-12-28",
 	changes: Object.freeze([
-		"Home Assistant kann deine zuletzt gespielte Kassette genau an ihrer Stelle fortsetzen, auf einem Spotify-Gerät deiner Wahl.",
-		"Lief dazwischen etwas anderes in Spotify, setzt Home Assistant trotzdem deine Kassette fort, nicht das andere.",
+		"Auch Playlists anderer können Kassetten werden. Gibt Spotify keine Songs daraus frei, sagt true-shuffle das klar.",
+		"Lehnt Spotify „Neu mischen“ ab oder fehlt ein Gerät, bleiben deine Warteschlange und deine gespeicherte Stelle erhalten.",
+		"Ein Anmeldefehler der App trennt dich nicht von Spotify. Kennt sie den Tag deiner Anmeldung, erinnert sie dich vor deren Ablauf.",
+		"Songs und Kassetten öffnest du direkt in Spotify; „Mehr“ zeigt unter „App“, welche Funktionen freigegeben sind.",
 	]),
+
 	known:
-		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer.",
+		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten erfolgreichen Abgleich kürzer sein oder Songs doppelt enthalten.",
 });
 
 /** "1.2.3" as numbers; anything else (a pre-release, a word) is no version here. */

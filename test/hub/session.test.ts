@@ -115,6 +115,7 @@ describe("durable listening session NN-02–07", () => {
 		const memory = h.sql.all("SELECT * FROM memory");
 		h.sql.run("DROP TABLE playback_sessions");
 		h.sql.run("ALTER TABLE plays DROP COLUMN lane");
+		h.sql.run("ALTER TABLE plays DROP COLUMN origin");
 		h.sql.run("ALTER TABLE memory DROP COLUMN verdict");
 		h.sql.run("ALTER TABLE memory DROP COLUMN verdict_at");
 		h.sql.run("UPDATE kv SET v = '3' WHERE k = 'schema_version'");
@@ -160,7 +161,9 @@ it("retains the saved queue after a definite preflight failure across restart", 
 	expect(h.hub.savedSession(id)!.entryIds).toEqual(old.entryIds);
 });
 
-it("recovers a partially written new queue idempotently after Worker restart", async () => {
+// Until 1.4.3 a broken „Neu mischen“ already counted as the new queue; since the
+// review of 28.12.2026 the old one stays until the new one stands completely.
+it("keeps the saved queue after a partially written new one and puts it back after Worker restart", async () => {
 	const h = await onboarded();
 	const id = h.stationIds[0]!;
 	await h.hub.play(id);
@@ -174,19 +177,22 @@ it("recovers a partially written new queue idempotently after Worker restart", a
 				)
 			: handle(req);
 	expect(await h.hub.play(id, null, { newQueue: true })).toMatchObject({ ok: false });
-	const pending = h.hub.savedSession(id)!;
-	expect(pending.sessionId).not.toBe(old.sessionId);
-	expect(pending.pending).not.toBeNull();
+	const kept = h.hub.savedSession(id)!;
+	expect(kept.sessionId).toBe(old.sessionId);
+	expect(kept.entryIds).toEqual(old.entryIds);
+	expect(kept.pending).toBeNull();
 	h.fake.handle = handle;
 	h.restart();
 	expect(await h.hub.play(id)).toMatchObject({ ok: true });
-	expect(h.hub.savedSession(id)!.sessionId).toBe(pending.sessionId);
-	expect(h.hub.savedSession(id)!.entryIds).toEqual(pending.entryIds);
-	const row = h.sql.first<{ playlist_id: string }>(
-		"SELECT playlist_id FROM stations WHERE id = ?",
+	expect(h.hub.savedSession(id)!.sessionId).toBe(old.sessionId);
+	expect(h.hub.savedSession(id)!.entryIds).toEqual(old.entryIds);
+	const row = h.sql.first<{ playlist_id: string; deck: string }>(
+		"SELECT playlist_id, deck FROM stations WHERE id = ?",
 		id,
 	)!;
-	expect(h.fake.playlists.get(row.playlist_id)!.items.length).toBe(pending.entryIds.length);
+	expect(h.fake.playlists.get(row.playlist_id)!.items).toEqual(
+		JSON.parse(row.deck).items.map((it: { id: string }) => it.id),
+	);
 });
 
 it("preserves large imported history, preferences and bans through additive migration", async () => {
@@ -221,6 +227,7 @@ it("preserves large imported history, preferences and bans through additive migr
 	};
 	h.sql.run("DROP TABLE playback_sessions");
 	h.sql.run("ALTER TABLE plays DROP COLUMN lane");
+	h.sql.run("ALTER TABLE plays DROP COLUMN origin");
 	h.sql.run("ALTER TABLE memory DROP COLUMN verdict");
 	h.sql.run("ALTER TABLE memory DROP COLUMN verdict_at");
 	h.sql.run("UPDATE kv SET v = '3' WHERE k = 'schema_version'");

@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ExternalLink, Minus, Play, Plus } from "lucide-preact";
+import { ArrowLeft, ChevronDown, Minus, Play, Plus } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { type MixShares, PRESETS, sharesForRules } from "../../core/mix";
@@ -10,15 +10,18 @@ import type {
 	StationSource,
 	StationSummary,
 } from "../../shared/api";
+import { PICK_ANOTHER, sourceNote } from "../../shared/source-notes";
 import { api } from "../api";
 import { Cassette, shellOf } from "../components/cassette";
+import { FeatureGate } from "../components/compliance";
 import { LikesStatus } from "../components/likes";
 import { RateHit, ThumbMark } from "../components/rate";
 import { factsOf, SongTags } from "../components/song-tags";
-import { Cover, MixFine, MixScale, PageBar, Section } from "../components/ui";
-import { ago, DECK_PREFIX, num, pct } from "../format";
+import { Cover, MixFine, MixScale, PageBar, Section, SpotifyLink } from "../components/ui";
+import { ago, DECK_PREFIX, num, pct, playlistHint } from "../format";
 import { back, navigate } from "../router";
 import { store } from "../store";
+import { discoverySources } from "../switch-text";
 import { playStation } from "./home";
 
 /** What a mix value gives, in one line for screen readers. */
@@ -258,28 +261,28 @@ export function SourcePicker(props: {
 					</span>
 				</label>
 			</li>
-			{lists.map((p) => (
-				<li key={p.id}>
-					<label class="row" aria-disabled={!p.readable}>
-						<input
-							type="checkbox"
-							disabled={!p.readable}
-							checked={has({ type: "playlist", id: p.id })}
-							onChange={() => toggle({ type: "playlist", id: p.id })}
-						/>
-						<span class="row__main">
-							<span class="row__title">{p.name}</span>
-							<span class="row__sub">
-								{p.readable
-									? p.total !== null
-										? `${num(p.total)} Songs`
-										: "Playlist"
-									: `von ${p.ownerName ?? "jemand anderem"} — Spotify gibt die Songs nicht heraus`}
+			{lists.map((p) => {
+				const source: StationSource = { type: "playlist", id: p.id };
+				const checked = has(source);
+				// A refused source can still be removed from an existing cassette.
+				const disabled = p.readable === false && !checked;
+				return (
+					<li key={p.id}>
+						<label class="row" aria-disabled={disabled}>
+							<input
+								type="checkbox"
+								disabled={disabled}
+								checked={checked}
+								onChange={() => toggle(source)}
+							/>
+							<span class="row__main">
+								<span class="row__title">{p.name}</span>
+								<span class="row__sub">{playlistHint(p)}</span>
 							</span>
-						</span>
-					</label>
-				</li>
-			))}
+						</label>
+					</li>
+				);
+			})}
 		</ul>
 	);
 }
@@ -468,6 +471,7 @@ export function Station({
 	}
 
 	const summary: StationSummary = state.stations.find((s) => s.id === id) ?? d;
+	const note = sourceNote(summary);
 	const np = state.nowPlaying;
 	const session = state.session;
 	const here = np && np.stationId === id ? np : null;
@@ -528,23 +532,15 @@ export function Station({
 								Einlegen
 							</button>
 						)}
-						{d.playlistId ? (
-							<a
-								class="key"
-								href={`https://open.spotify.com/playlist/${d.playlistId}`}
-								target="_blank"
-								rel="noopener"
-							>
-								<ExternalLink size={18} aria-hidden="true" />
-								In Spotify öffnen
-							</a>
-						) : null}
+						{d.playlistId ? <SpotifyLink id={d.playlistId} type="playlist" /> : null}
 					</div>
 					{!summary.ready ? (
 						<p class="hint">
-							{summary.importing
-								? "Die Songs werden gerade eingelesen. Danach kannst du abspielen."
-								: "Die Kassette wird vorbereitet. Danach kannst du abspielen."}
+							{note
+								? `${note} ${PICK_ANOTHER}`
+								: summary.importing
+									? "Die Songs werden gerade eingelesen. Danach kannst du abspielen."
+									: "Die Kassette wird vorbereitet. Danach kannst du abspielen."}
 						</p>
 					) : session?.stationId === id && !playingHere ? (
 						<p class="hint">Fortsetzen spielt genau an deiner gespeicherten Stelle weiter.</p>
@@ -693,9 +689,11 @@ export function Station({
 														? "Deine Herzen in Spotify"
 														: s.type === "likes"
 															? "Jeder Daumen hoch, einmal pro Song"
-															: p && p.total !== null
-																? `${num(p.total)} Songs`
-																: "Playlist aus Spotify"}
+															: p?.readable === false
+																? playlistHint(p)
+																: p && p.total !== null
+																	? `${num(p.total)} Songs`
+																	: "Playlist aus Spotify"}
 												</span>
 											</span>
 										</li>
@@ -719,11 +717,15 @@ export function Station({
 
 			<Section title="Neue Entdeckungen" id="disc">
 				<p class="section__lead">
-					Songs, die nicht in deinen Playlists stehen: mehr von Künstlern, die du magst, ihre neuen
-					Veröffentlichungen, Vorschläge von Last.fm und Deezer
-					{state.aiSource === "off" ? "" : " und von einer KI"}. Jeder Vorschlag wird vorher bei
-					Spotify geprüft.
+					Songs, die nicht in deinen Playlists stehen:{" "}
+					{discoverySources({
+						external: state.compliance?.external_discovery !== false,
+						ai: state.compliance?.ai !== false && state.aiSource !== "off",
+					})}
+					. Jeder Vorschlag wird vorher bei Spotify geprüft.
 				</p>
+				<FeatureGate feature="external_discovery" />
+				<FeatureGate feature="ai" />
 				{rules.discoveryEnabled ? null : (
 					<p class="notice">
 						Entdeckungen sind für diese Kassette ausgeschaltet. Einschalten kannst du sie unter

@@ -9,6 +9,7 @@
 import { type BrowserContext, expect, type Page, type Route, test } from "@playwright/test";
 import { DEFAULT_RULES } from "../src/core/types";
 import type { AppState } from "../src/shared/api";
+import { DEFAULT_SWITCHES } from "../src/shared/compliance";
 
 /** The release notice (e2e/release-notes.spec.ts) is closed the normal way, by its own key, wherever it opens. */
 function acknowledgeRelease(context: BrowserContext): void {
@@ -102,9 +103,9 @@ interface Held {
 }
 
 /** The stand-in: what is stored, what was asked, and the answers still on their way. */
-async function setup(page: Page) {
+async function setup(page: Page, warnings: AppState["warnings"] = []) {
 	const model = {
-		state: snapshot(),
+		state: { ...snapshot(), warnings },
 		thumbs: new Map<string, -1 | 0 | 1>(),
 		verdicts: [] as { id: string; keep: boolean }[],
 		writes: [] as { path: string; body: Record<string, unknown> }[],
@@ -397,4 +398,95 @@ test("CTO-04 a late answer with a failed skip for A never offers to skip B", asy
 	await expect(page.locator(".now-copy h2")).toHaveText("Song B");
 	await expect(page.getByRole("button", { name: "Jetzt überspringen" })).toHaveCount(0);
 	expect(model.nexts).toEqual([]);
+});
+
+for (const code of ["auth_expiring", "auth", "auth_config"]) {
+	test(`Jetzt: ${code} offers reconnection only for the listener's grant`, async ({ page }) => {
+		const message =
+			code === "auth_config"
+				? "Deine Anmeldung bleibt gespeichert."
+				: code === "auth"
+					? "Anmeldung abgelaufen."
+					: "Deine Spotify-Anmeldung läuft bald ab.";
+		await setup(page, [{ code, message }]);
+		await expect(page.getByText(message, { exact: true })).toBeVisible();
+		const link = page.getByRole("link", { name: "Neu mit Spotify verbinden" });
+		if (code === "auth_config") await expect(link).toHaveCount(0);
+		else {
+			await expect(link).toBeVisible();
+			await expect(link).toHaveAttribute("href", "/auth/login");
+			// One lit key at a time: a reminder never competes with the player's own.
+			await expect(link).toHaveClass(code === "auth" ? "key key--lit" : "key");
+		}
+	});
+}
+
+test("Jetzt without the heart: the rating is named by what it does, everywhere on the page", async ({
+	page,
+}) => {
+	const model = await setup(page);
+	model.mode = "now";
+	model.state = { ...model.state, compliance: { ...DEFAULT_SWITCHES, favorite_heart: false } };
+	model.thumbs.set(B.id, 1);
+	await page.reload();
+	const often = page.getByRole("button", { name: "Öfter spielen" });
+	await often.click();
+	await expect(page.locator(".flash")).toHaveText("Wird öfter gespielt");
+	await expect(often).toHaveAttribute("aria-pressed", "true");
+	// Open strokes stay strokes when the key is held on.
+	await expect(often.locator("svg")).toHaveCSS("fill", "none");
+	const row = page.locator(".queue-row").filter({ hasText: "Song B" });
+	await expect(row.locator(".tag--fav")).toHaveText("Öfter");
+	await expect(
+		page.getByText(/Öfter: kommt öfter, weil du den Song hervorgehoben hast\./),
+	).toBeVisible();
+	// "Favoriten" stays the mix's own word (often heard counts too); no single song is called one.
+	await expect(page.locator("#content").getByText(/Favorit(?!en)/)).toHaveCount(0);
+	// The sheet for a song in the queue uses the same words.
+	await row.getByRole("button", { name: /^Song B/ }).click();
+	await expect(page.getByRole("dialog")).toContainText("Daumen hoch: öfter spielen");
+	await expect(page.getByRole("dialog")).not.toContainText("Favorit");
+});
+
+test("Jetzt with Home Assistant switched off says which device to choose instead", async ({
+	page,
+}) => {
+	const model = await setup(page);
+	const session = { ...model.state.session!, status: "paused" as const };
+	model.state = {
+		...model.state,
+		compliance: { ...DEFAULT_SWITCHES, native_ma_bridge: false },
+		nowPlaying: null,
+		session: { ...session, controller: { kind: "home-assistant", deviceId: "media_player.test" } },
+	};
+	await page.reload();
+	await expect(page.locator(".transport-main")).toBeDisabled();
+	await expect(page.locator(".player-state__line")).toContainText(
+		"Wähle zum Abspielen unten ein Spotify-Gerät.",
+	);
+});
+
+test("Jetzt: a tape whose playlist Spotify refuses or has nothing to play says so on the shelf and in the sheet", async ({
+	page,
+}) => {
+	const model = await setup(page);
+	const base = model.state.stations[0]!;
+	const blank = { ...base, ready: false, playing: false, poolSize: 0, freshRemaining: 0 };
+	model.state = {
+		...model.state,
+		stations: [
+			base,
+			{ ...blank, id: 2, name: "Gesperrt", sourceDenied: true },
+			{ ...blank, id: 3, name: "Leer", sourceEmpty: true },
+		],
+	};
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.reload();
+	const says = { Gesperrt: /Apps nicht frei/, Leer: /keine abspielbaren Songs/ };
+	for (const [name, text] of Object.entries(says))
+		await expect(page.locator(".tape-pick").filter({ hasText: name })).toContainText(text);
+	await page.getByRole("button", { name: "Kassette wechseln" }).click();
+	for (const [name, text] of Object.entries(says))
+		await expect(page.locator(".spine").filter({ hasText: name })).toContainText(text);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

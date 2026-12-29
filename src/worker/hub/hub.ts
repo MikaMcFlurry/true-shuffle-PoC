@@ -37,6 +37,7 @@ import {
 	toRanges,
 } from "../../core/deck";
 import { fromRow, type HistoryRow } from "../../core/history";
+import type { PlayOrigin } from "../../core/history-audit";
 import {
 	applyOverrides,
 	artistKeys,
@@ -125,6 +126,8 @@ import type {
 	TrackView,
 	Warning,
 } from "../../shared/api";
+import { disabledMessage, type Feature, type Switches } from "../../shared/compliance";
+import { PICK_ANOTHER, PLAYLIST_REFUSED, PLAYLISTS_EMPTY } from "../../shared/source-notes";
 import { type Keys, randomToken } from "../lib/crypto";
 import type { SqlDb } from "../lib/sql";
 import {
@@ -132,6 +135,7 @@ import {
 	publicCooldown,
 	RequestBudget,
 	type RequestDeadline,
+	SPOTIFY_CONFIG_MESSAGE,
 	SPOTIFY_COOLDOWN_SCOPES,
 	SpotifyClient,
 	type SpotifyCooldown,
@@ -227,6 +231,12 @@ interface PendingSkip {
  */
 export const MAX_STATIONS = 30;
 
+// playlists.readable: legacy 0 was an ownership guess, not a refusal.
+// Keep the existing integer column and remember actual item responses.
+const UNKNOWN = 0;
+const READABLE = 1;
+const DENIED = -1;
+
 /** How far back a play may arrive late in recently-played and still count. */
 const LATE_PLAY_WINDOW_MS = 24 * HOUR_MS;
 /** Single plays are kept this long (memory keeps the totals for good). */
@@ -318,9 +328,30 @@ const CONTINUE_AFTER_AT_START_MS = 2_000;
 const LIKES_REMAKE_GAP_MS = 24 * HOUR_MS;
 const LIKES_FRESH_MS = 10 * MINUTE_MS;
 
+/**
+ * The app's own login refused (invalid_client): how long nothing automatic
+ * renews it, growing per failure. An hour at most — Spotify lists only the
+ * last 50 plays, so a repaired app must come back by itself in time.
+ */
+const AUTH_CONFIG_WAITS_MS = [2 * MINUTE_MS, 10 * MINUTE_MS, 30 * MINUTE_MS, HOUR_MS] as const;
+interface AuthConfigWait {
+	failures: number;
+	until: number;
+}
+
+/** What Jetzt's keys send: a confirmed hold is said on Jetzt; a tap on the key tries once (1.4.2). */
+const PLAYER_COMMAND_HOLDS = [
+	"PUT /me/player/play",
+	"PUT /me/player/pause",
+	"POST /me/player/next",
+	"PUT /me/player/shuffle",
+	"PUT /me/player/repeat",
+] as const;
+
 /** Spotify refused a Likes write before doing anything: no need to ask what arrived. */
 const LIKES_WRITE_REFUSED: ReadonlySet<string> = new Set([
 	"auth",
+	"auth_config",
 	"rate",
 	"quota",
 	"forbidden",
@@ -339,6 +370,25 @@ interface LikesSyncProgress {
 	sent?: { from: number; to: number };
 	/** Times written again from the top after such a write, for these Likes. */
 	restarts?: number;
+	/**
+	 * Fingerprint of the confirmed first `offset` Likes (1.4.2): when the Likes
+	 * change only after them (a new like at the end), the playlist still holds
+	 * exactly that start and the write can go on from there.
+	 */
+	prefix?: string;
+	/** Spotify's snapshot after the last confirmed write (1.4.2): changed there = from the top. */
+	snapshot?: string;
+}
+
+/** FNV-1a over the first `n` uris: a cheap fingerprint, no content leaves the hub. */
+function likesPrefix(uris: readonly string[], n: number): string {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < n; i++) {
+		const u = uris[i]!;
+		for (let k = 0; k < u.length; k++) h = Math.imul(h ^ u.charCodeAt(k), 0x01000193);
+		h = Math.imul(h ^ 0x2c, 0x01000193);
+	}
+	return `${n}:${(h >>> 0).toString(16)}`;
 }
 
 /** After this many starts from the top for the same Likes, the sync stops and says so. */
@@ -372,6 +422,7 @@ const DISCOVERIES_DESCRIPTION =
 	"Neuentdeckungen, die dir in true-shuffle gefallen haben. Wird automatisch ergänzt.";
 
 export interface HubEnv {
+	compliance?: Switches;
 	endpoints: SpotifyEndpoints;
 	lastfmBase: string;
 	lastfmKey: string | null;
@@ -568,6 +619,8 @@ interface SeenPlay {
 	end: number;
 	contextUri: string | null;
 	track: PackedTrack;
+	/** The path that counted it, stored with the row. */
+	origin: Exclude<PlayOrigin, "recent">;
 	/**
 	 * Still on the player when counted, its rest unplayed (default: by its
 	 * duration). Only such a play may be listed minutes later — after a pause.
@@ -993,6 +1046,7 @@ export interface SavedSession {
 
 export class HubCore {
 	private readonly db: SqlDb;
+
 	private sourceCache = new Map<string, PackedTrack[]>();
 	private histCache: Map<TrackId, ImportedStats> | null = null;
 	private rawHistCache: Map<TrackId, ImportedStats> | null = null;
@@ -1054,6 +1108,8 @@ export class HubCore {
 	private lastLookAt = 0;
 	/** Reject observations that began before a transport command changed the player. */
 	private transportRevision = 0;
+	/** Stations whose playlist a „Neu mischen“ is writing right now. */
+	private readonly rebuilding = new Set<number>();
 
 	private now(): number {
 		return this.d.now();
@@ -1090,6 +1146,19 @@ export class HubCore {
 		} catch {
 			return null;
 		}
+	}
+
+	/** Read sparse flags together on a cold start. In particular a successful
+	 * refresh should not make a separate lookup for an absent app error. */
+	private primeKv(...keys: string[]): void {
+		const missing = keys.filter((k) => !this.cache.kv.has(k));
+		if (!missing.length) return;
+		const rows = this.db.all<{ k: string; v: string }>(
+			`SELECT k, v FROM kv WHERE k IN (${missing.map(() => "?").join(",")})`,
+			...missing,
+		);
+		for (const key of missing) this.cache.kv.set(key, null);
+		for (const { k, v } of rows) this.cache.kv.set(k, v);
 	}
 
 	private kvSet(k: string, v: unknown): void {
@@ -1143,6 +1212,8 @@ export class HubCore {
 	 */
 	private setSyncState(s: SyncState): void {
 		const cur = this.kvGet<SyncState>("sync");
+		// Only ever moves on: a look that began earlier must not undo it.
+		s.lastLikedAt = Math.max(s.lastLikedAt, cur?.lastLikedAt ?? 0);
 		const clocks: (keyof SyncState)[] = ["lastActivityAt", "lastRecentAt"];
 		const same =
 			cur &&
@@ -1165,22 +1236,76 @@ export class HubCore {
 			get: async () => {
 				const box = this.kvGet<string>("tokens");
 				if (!box) return null;
-				return JSON.parse(await this.d.keys.decrypt(box)) as SpotifyTokens;
+				const t = JSON.parse(await this.d.keys.decrypt(box)) as SpotifyTokens;
+				if (t.dated) return t;
+				// Written by a version that notes no sign-in day (1.4.2, also after a
+				// rollback): look once whether the listener signed in there.
+				this.adoptLaterSignIn();
+				return { ...t, dated: true };
 			},
 			set: async (t) => {
 				this.kvSet("tokens", await this.d.keys.encrypt(JSON.stringify(t)));
+				if (this.kvGet("auth_config") === null) return;
+				this.kvDel("auth_config");
+				// What only waited for the app's login goes on now.
+				this.db.run(
+					`UPDATE jobs SET run_after = MIN(run_after, ?), error = NULL WHERE error = ?`,
+					this.now(),
+					SPOTIFY_CONFIG_MESSAGE,
+				);
+			},
+			refreshHold: () => this.authConfigHold(),
+			refreshFailed: (kind) => {
+				if (kind === "auth") {
+					this.kvDel("tokens");
+					this.markAuthLost();
+					return;
+				}
+				// A listener trying in between neither shortens nor lengthens the wait.
+				if (this.authConfigHold() !== null) return;
+				const failures = (this.kvGet<AuthConfigWait>("auth_config")?.failures ?? 0) + 1;
+				const wait = AUTH_CONFIG_WAITS_MS[Math.min(failures, AUTH_CONFIG_WAITS_MS.length) - 1]!;
+				this.kvSet("auth_config", { failures, until: this.now() + wait });
 			},
 		};
+	}
+
+	private signInChecked = false;
+	/**
+	 * A sign-in the log knows and `authorized_at` does not: made while an older
+	 * version ran. Only a logged sign-in counts, never the time that passed.
+	 */
+	private adoptLaterSignIn(): void {
+		if (this.signInChecked) return;
+		this.signInChecked = true;
+		const at = this.db.first<{ at: number }>(
+			`SELECT at FROM events WHERE kind = 'connect' AND message LIKE 'Mit Spotify verbunden als %' ORDER BY id DESC LIMIT 1`,
+		)?.at;
+		if (at !== undefined && at > (this.kvGet<number>("authorized_at") ?? 0))
+			this.kvSet("authorized_at", at);
+	}
+
+	/**
+	 * Spotify refused the app's own login (invalid_client): until when nothing
+	 * automatic renews it again. Stored, so a restart does not ask afresh.
+	 */
+	private authConfigHold(): number | null {
+		const until = this.kvGet<AuthConfigWait>("auth_config")?.until ?? 0;
+		return until > this.now() ? until : null;
 	}
 
 	private client(
 		budget: RequestBudget,
 		singleTransport = false,
 		allowUnknownRetry = true,
+		unknownRetryOperation?: string,
+		/** False: that operation's 429 without a time is the caller's to wait out, no hold for others. */
+		holdUnknown = true,
 	): SpotifyClient {
 		return new SpotifyClient({
 			singleTransport,
 			allowUnknownRetry,
+			unknownRetryOperation,
 			endpoints: this.d.env.endpoints,
 			tokens: this.tokenStore(),
 			budget,
@@ -1191,6 +1316,12 @@ export class HubCore {
 				setCooldown: () => {},
 				getOperationSnapshot: (operation) => this.operationSnapshot(operation),
 				setOperationCooldown: async (cooldown) => {
+					if (
+						!holdUnknown &&
+						cooldown.until === null &&
+						cooldown.operation === unknownRetryOperation
+					)
+						return;
 					if (
 						cooldown.operation === "GET /artists/:id/albums" &&
 						validArtistAlbumsProbe(cooldown.probePath)
@@ -1290,10 +1421,6 @@ export class HubCore {
 
 	private async reconcileSharedCooldown(_scope?: SpotifyCooldownScope): Promise<void> {
 		this.activateOperationPolicy();
-	}
-
-	private providerCooldown(_scope?: SpotifyCooldownScope): SpotifyCooldown | null {
-		return null;
 	}
 
 	/** Explicit owner recheck for an unknown provider reset; known deadlines stay enforced. */
@@ -1468,6 +1595,7 @@ export class HubCore {
 	}
 
 	isConnected(): boolean {
+		this.primeKv("tokens", "auth_lost", "auth_config");
 		return this.kvGet<string>("tokens") !== null && this.kvGet("auth_lost") === null;
 	}
 
@@ -1500,8 +1628,9 @@ export class HubCore {
 		profile: { id: string; name: string; imageUrl: string | null },
 		tokens: SpotifyTokens,
 	): Promise<number> {
-		await this.tokenStore().set(tokens);
+		await this.tokenStore().set({ ...tokens, dated: true });
 		this.kvSet("profile", profile);
+		this.kvSet("authorized_at", this.now());
 		this.kvDel("auth_lost");
 		this.kvDel("suspended");
 		if (!this.kvGet("created_at")) {
@@ -1531,13 +1660,15 @@ export class HubCore {
 	// Jobs
 	// =======================================================================
 
+	/** An import that is already waiting keeps its wait: asking again must not cut it short. */
 	private enqueue(key: string, kind: string, state: unknown, priority = 5, delayMs = 0): void {
 		const now = this.now();
 		this.db.run(
 			`INSERT INTO jobs (key, kind, state, priority, run_after, attempts, error, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?)
 			 ON CONFLICT(key) DO UPDATE SET
-			   run_after = MIN(jobs.run_after, excluded.run_after),
+			   run_after = CASE WHEN jobs.kind = 'import' THEN jobs.run_after
+			                    ELSE MIN(jobs.run_after, excluded.run_after) END,
 			   priority = MIN(jobs.priority, excluded.priority),
 			   updated_at = excluded.updated_at`,
 			key,
@@ -1565,10 +1696,32 @@ export class HubCore {
 				this.now(),
 			);
 			if (!job) return;
+			// „Erneut abgleichen“ after an unknown wait: exactly one step may try the
+			// held write once (bounded); every other job never probes on its own.
+			const asked =
+				job.key === "likes-sync"
+					? this.kvGet<{ op: string; at: number }>("likes_sync_explicit")
+					: null;
+			// The listener's press counts for ten minutes; an older one never probes on its own.
+			const explicit = asked && this.now() - asked.at <= 10 * MINUTE_MS ? asked : null;
+			if (asked && !explicit) this.kvDel("likes_sync_explicit");
 			let result: StepResult;
 			try {
-				result = await this.step(job, client, budget);
+				result = await this.step(
+					job,
+					explicit ? this.client(budget, false, false, explicit.op) : client,
+					budget,
+				);
+				if (explicit) this.kvDel("likes_sync_explicit");
 			} catch (err) {
+				// Used up only by a try of that operation (or a finished step); a step
+				// cut short before it (budget, another failure) keeps the request.
+				if (
+					explicit &&
+					!(err instanceof SpotifyError && err.kind === "budget") &&
+					(!(err instanceof SpotifyError) || err.operation === explicit.op || !err.operation)
+				)
+					this.kvDel("likes_sync_explicit");
 				if (err instanceof SpotifyError && err.kind === "budget") {
 					return; // resume on the next invocation
 				}
@@ -1608,11 +1761,11 @@ export class HubCore {
 				);
 				return;
 			}
-			if (err.kind === "auth") {
-				this.markAuthLost();
+			if (err.kind === "auth" || err.kind === "auth_config") {
+				if (err.kind === "auth") this.markAuthLost();
 				this.db.run(
 					`UPDATE jobs SET run_after = ?, error = ? WHERE key = ?`,
-					this.now() + HOUR_MS,
+					this.authConfigHold() ?? this.now() + HOUR_MS,
 					msg,
 					job.key,
 				);
@@ -1623,6 +1776,8 @@ export class HubCore {
 		if (attempts >= 6) {
 			this.log("error", "job", `${job.key} aufgegeben: ${msg}`);
 			this.db.run(`DELETE FROM jobs WHERE key = ?`, job.key);
+			if (job.kind === "import")
+				this.dropStagedPages((JSON.parse(job.state) as ImportState).source);
 			return;
 		}
 		const delay = Math.min(6 * HOUR_MS, 30_000 * 2 ** attempts);
@@ -1765,7 +1920,11 @@ export class HubCore {
 					ours.has(p.id) ||
 					(p.owner?.id === profile?.id &&
 						(p.name.startsWith(DECK_NAME_PREFIX) || p.name.startsWith(LEGACY_DECK_NAME_PREFIX)));
-				const readable = p.owner?.id === profile?.id || p.collaborative === true;
+				const cur = known.get(p.id);
+				const readable =
+					p.owner?.id === profile?.id || p.collaborative === true
+						? READABLE
+						: (cur?.readable ?? UNKNOWN);
 				const next: Row = {
 					id: p.id,
 					name: p.name,
@@ -1774,11 +1933,10 @@ export class HubCore {
 					image_url: pickImage(p.images),
 					total: p.items?.total ?? null,
 					snapshot_id: p.snapshot_id ?? null,
-					readable: readable ? 1 : 0,
+					readable,
 					ours: isOurs ? 1 : 0,
 					sort: offset + i,
 				};
-				const cur = known.get(p.id);
 				// Every written row counts against the day's budget: unchanged ones stay.
 				if (cur && (Object.keys(next) as (keyof Row)[]).every((k) => cur[k] === next[k])) return;
 				this.db.run(
@@ -1810,10 +1968,20 @@ export class HubCore {
 				const used = this.usedSources();
 				const missed = this.kvGet<Record<string, number>>("sources_missed") ?? {};
 				const stillMissed: Record<string, number> = {};
-				for (const r of this.db.all<{ id: string; gone_at: number | null }>(
-					`SELECT id, gone_at FROM playlists`,
-				)) {
+				const denied: string[] = [];
+				// Read in completely, and Spotify gave not one playable song for it.
+				const empty: string[] = (this.kvGet<string[]>("sources_empty") ?? []).filter(
+					(k) => k === "liked",
+				);
+				for (const r of this.db.all<{
+					id: string;
+					gone_at: number | null;
+					readable: number;
+					imported_count: number | null;
+				}>(`SELECT id, gone_at, readable, imported_count FROM playlists`)) {
+					if (r.imported_count === 0) empty.push(`pl:${r.id}`);
 					if (seen.has(r.id)) {
+						if (r.readable === DENIED) denied.push(r.id);
 						if (r.gone_at !== null)
 							this.db.run(`UPDATE playlists SET gone_at = NULL WHERE id = ?`, r.id);
 						continue;
@@ -1828,6 +1996,10 @@ export class HubCore {
 					}
 				}
 				this.kvSet("sources_missed", stillMissed);
+				if (JSON.stringify(this.kvGet("sources_denied") ?? []) !== JSON.stringify(denied))
+					this.kvSet("sources_denied", denied);
+				if (JSON.stringify(this.kvGet("sources_empty") ?? []) !== JSON.stringify(empty))
+					this.kvSet("sources_empty", empty);
 				// Stations whose sources changed this way must be rewritten (when idle).
 				const goneNow = new Set(
 					this.db
@@ -1878,7 +2050,7 @@ export class HubCore {
 				imported_snapshot: string | null;
 				readable: number;
 			}>(`SELECT snapshot_id, imported_snapshot, readable FROM playlists WHERE id = ?`, id);
-			if (row?.readable && row.snapshot_id !== row.imported_snapshot) {
+			if (row && row.readable !== DENIED && row.snapshot_id !== row.imported_snapshot) {
 				this.enqueue(`import:${key}`, "import", { source: key, offset: 0 }, 2);
 			}
 		}
@@ -1898,27 +2070,166 @@ export class HubCore {
 		budget: RequestBudget,
 	): Promise<StepResult> {
 		const source = state.source;
-		let offset = state.offset ?? 0;
-		let skipped = state.skipped ?? 0;
-		let count = state.count ?? 0;
-		let snapshot = state.snapshot ?? null;
-		const startedAt = state.startedAt ?? this.now();
+		// The pages read so far wait beside the stock and replace it only as a
+		// whole: a refusal or an interruption on the way changes nothing. The
+		// progress is `part`; a job from before (a bare offset) begins again.
+		const part = state.part;
+		let offset = part?.offset ?? 0;
+		let skipped = part?.skipped ?? 0;
+		let count = part?.count ?? 0;
+		let snapshot = part?.snapshot ?? null;
+		const startedAt = part?.startedAt ?? this.now();
+		let total = part?.total ?? 0;
+		let pages = part?.pages ?? 0;
+		if (offset === 0) this.dropStagedPages(source);
+		// Pages read after the saved progress are read again: the list may have
+		// changed since, and a page it no longer has would stay among the others.
+		else
+			this.db.run(`DELETE FROM pages WHERE source = ? AND page >= ?`, stagedSource(source), pages);
+		/**
+		 * What was read is not one whole list: read it again from the top. The
+		 * stock stays as it is. Two rounds with the very same answer are the
+		 * answer (Spotify's total is simply off); a list that never holds still
+		 * is given up, a playlist until its next look (12 hours). Likes have no
+		 * version to wait for: with a stock to go on with they are not read
+		 * again at once, and never sooner than after those 12 hours.
+		 */
+		const again = (complete: boolean): StepResult => {
+			this.dropStagedPages(source);
+			const rounds = (part?.rounds ?? 0) + 1;
+			const stocked = source === "liked" && this.kvGet("liked_import") !== null;
+			if (rounds > (stocked ? (complete ? 1 : 0) : IMPORT_ROUNDS)) {
+				this.log(
+					"warn",
+					"import",
+					`${sourceLabel(source, this)}: Liste änderte sich beim Lesen; der bisherige Stand bleibt`,
+				);
+				if (source === "liked") {
+					const s = this.syncState();
+					s.lastLikedAt = this.now() - LIKED_EVERY_MS + 12 * HOUR_MS;
+					this.setSyncState(s);
+				}
+				return { done: true };
+			}
+			return {
+				done: false,
+				state: {
+					source,
+					offset: 0,
+					part: {
+						offset: 0,
+						skipped: 0,
+						count: 0,
+						snapshot: null,
+						startedAt: this.now(),
+						total: 0,
+						pages: 0,
+						rounds,
+						last: complete ? `${count + skipped}/${total}` : undefined,
+					},
+				},
+				delayMs: rounds > 1 ? (rounds - 1) * MINUTE_MS : 0,
+			};
+		};
+		// The job ends with the takeover, or neither happened: started again
+		// after it, a job would replace the whole stock with its last pages.
+		const takeOver = (): StepResult => {
+			this.db.transaction(() => {
+				this.finishImport(source, snapshot, count, skipped, startedAt);
+				this.db.run(`DELETE FROM jobs WHERE key = ?`, `import:${source}`);
+			});
+			return { done: true };
+		};
+		const progress = (looks?: number): ImportState => ({
+			source,
+			offset: 0,
+			part: {
+				offset,
+				skipped,
+				count,
+				snapshot,
+				startedAt,
+				total,
+				pages,
+				rounds: part?.rounds,
+				last: part?.last,
+				looks,
+			},
+		});
+		// Everything is read; what is left is the last look at the list. Only that
+		// is repeated when it fails, never the pages.
+		if (part?.looks !== undefined) {
+			if (!this.stagedComplete(source, pages, count)) return again(false);
+			// The library was looked through meanwhile and already says so.
+			const listed = source.startsWith("pl:")
+				? this.db.first<{ snapshot_id: string | null }>(
+						`SELECT snapshot_id FROM playlists WHERE id = ?`,
+						source.slice(3),
+					)
+				: null;
+			if (listed && listed.snapshot_id !== snapshot) return again(false);
+			// No answer is no sign of a change, and nothing to be kept waiting for.
+			const unchecked = (): StepResult => {
+				this.log(
+					"warn",
+					"import",
+					`${sourceLabel(source, this)}: ohne letzte Prüfung übernommen, Spotify antwortete nicht darauf`,
+				);
+				return takeOver();
+			};
+			// A 429 without a time counts for all imports that ask the same: one of
+			// them asks, the others wait for that answer.
+			const key = source === "liked" ? "import_look:liked" : "import_look:playlist";
+			const limited = this.kvGet<{ looks: number; until: number }>(key);
+			const shared = limited && limited.until > this.now() - HOUR_MS ? limited.looks : 0;
+			if (limited && limited.until > this.now()) {
+				if (shared < IMPORT_LOOKS)
+					return {
+						done: false,
+						state: progress(part.looks),
+						delayMs: limited.until - this.now(),
+					};
+				return unchecked();
+			}
+			try {
+				const moved = await this.listMoved(budget, source, snapshot);
+				if (limited) this.kvDel(key);
+				if (moved) return again(false);
+			} catch (err) {
+				if (!(err instanceof SpotifyError) || ["budget", "auth", "auth_config"].includes(err.kind))
+					throw err;
+				const unknown = ["rate", "quota"].includes(err.kind) && err.retryAfter === null;
+				const looks = Math.max(part.looks, unknown ? shared : 0) + 1;
+				const wait = Math.max(30_000 * 2 ** looks, err.retryAfterMs);
+				if (unknown)
+					this.kvSet(key, {
+						looks,
+						until: this.now() + (looks < IMPORT_LOOKS ? wait : HOUR_MS),
+					});
+				if (looks < IMPORT_LOOKS && wait <= IMPORT_LOOK_WAIT_MS)
+					return { done: false, state: progress(looks), delayMs: wait };
+				return unchecked();
+			}
+			return takeOver();
+		}
 		if (offset === 0 && source.startsWith("pl:")) {
-			const row = this.db.first<{ snapshot_id: string }>(
-				`SELECT snapshot_id FROM playlists WHERE id = ?`,
+			const row = this.db.first<{ snapshot_id: string; readable: number }>(
+				`SELECT snapshot_id, readable FROM playlists WHERE id = ?`,
 				source.slice(3),
 			);
+			if (row?.readable === DENIED) return { done: true };
 			snapshot = row?.snapshot_id ?? null;
 		}
 		while (budget.left > 4) {
 			let items: (SpTrack | null)[] = [];
 			let next: string | null = null;
-			let total = 0;
+			const before = total;
 			if (source === "liked") {
 				const page = await client.likedTracks(offset);
-				items = (page?.items ?? []).map((i) => i.track);
-				next = page?.next ?? null;
-				total = page?.total ?? 0;
+				if (!page) throw new SpotifyError("server", "Spotify hat keine Liste geliefert");
+				items = (page.items ?? []).map((i) => i.track);
+				next = page.next ?? null;
+				total = page.total ?? 0;
 			} else {
 				let page: Awaited<ReturnType<SpotifyClient["playlistItems"]>>;
 				try {
@@ -1926,23 +2237,29 @@ export class HubCore {
 				} catch (err) {
 					if (
 						err instanceof SpotifyError &&
-						(err.kind === "forbidden" || err.kind === "not_found")
+						err.operation === "GET /playlists/:id/items" &&
+						(err.status === 403 || err.status === 404)
 					) {
-						this.db.run(`UPDATE playlists SET readable = 0 WHERE id = ?`, source.slice(3));
-						this.log(
-							"warn",
-							"import",
-							`Playlist ${source.slice(3)} ist nicht lesbar (${err.kind})`,
-						);
-						this.finishImport(source, snapshot, count, skipped, 0, startedAt);
+						const id = source.slice(3);
+						this.db.run(`UPDATE playlists SET readable = ? WHERE id = ?`, DENIED, id);
+						const denied = this.kvGet<string[]>("sources_denied") ?? [];
+						if (!denied.includes(id)) this.kvSet("sources_denied", [...denied, id]);
+						// A refusal is not an empty playlist. Leave any previous import intact.
+						this.dropStagedPages(source);
+						this.log("warn", "import", PLAYLIST_REFUSED);
 						return { done: true };
 					}
 					throw err;
 				}
-				items = (page?.items ?? []).map((i) => (i.is_local ? null : i.item));
-				next = page?.next ?? null;
-				total = page?.total ?? 0;
+				if (!page) throw new SpotifyError("server", "Spotify hat keine Liste geliefert");
+				items = (page.items ?? []).map((i) => (i.is_local ? null : i.item));
+				next = page.next ?? null;
+				total = page.total ?? 0;
 			}
+			// Longer or shorter than a page ago: its pages no longer fit together.
+			if (offset > 0 && total !== before) return again(false);
+			// Nothing on it, yet more to come: a hole, not the end of the list.
+			if (next && items.length === 0) return again(false);
 			const packed: PackedTrack[] = [];
 			for (const t of items) {
 				const p = t ? packTrack(t) : null;
@@ -1950,25 +2267,86 @@ export class HubCore {
 				else skipped++;
 			}
 			count += packed.length;
-			const pageNo = Math.floor(offset / PAGE_SIZE);
 			this.db.run(
 				`INSERT INTO pages (source, page, data) VALUES (?, ?, ?)
 				 ON CONFLICT(source, page) DO UPDATE SET data = excluded.data`,
-				source,
-				pageNo,
+				stagedSource(source),
+				pages,
 				JSON.stringify(packed),
 			);
-			offset += items.length || PAGE_SIZE;
-			if (!next || items.length === 0) {
-				this.finishImport(source, snapshot, count, skipped, pageNo + 1, startedAt);
-				return { done: true };
+			pages++;
+			offset += items.length;
+			if (!next) {
+				const read = count + skipped;
+				if (!this.stagedComplete(source, pages, count)) return again(false);
+				if (read !== total && part?.last !== `${read}/${total}`) return again(true);
+				// Interrupted on the way: same length alone does not make it one list.
+				if ((part?.offset ?? 0) > 0) return { done: false, state: progress(0) };
+				return takeOver();
 			}
-			state.total = total;
 		}
-		return {
-			done: false,
-			state: { source, offset, skipped, count, snapshot, total: state.total, startedAt },
-		};
+		return { done: false, state: progress() };
+	}
+
+	/**
+	 * The waiting pages of this source go, and those no import will ever take
+	 * over: 1.4.2 (after a rollback) ends an import without knowing of them.
+	 */
+	private dropStagedPages(source: string): void {
+		this.db.run(
+			`DELETE FROM pages WHERE source >= 'stage:' AND source < 'stage;'
+			   AND (source = ? OR 'import:' || substr(source, 7) NOT IN (SELECT key FROM jobs))`,
+			stagedSource(source),
+		);
+	}
+
+	/**
+	 * Did the list change since its first page was read? One request: a playlist
+	 * has a version; a new Like stands on the first page of the Likes (and with
+	 * the length unchanged, there is no change without a new one). It may ask
+	 * although an earlier 429 named no time, and leaves no such hold behind: the
+	 * caller asks a few times only. A time Spotify names holds as always.
+	 */
+	private async listMoved(
+		budget: RequestBudget,
+		source: string,
+		snapshot: string | null,
+	): Promise<boolean> {
+		const client = this.client(
+			budget,
+			false,
+			false,
+			source === "liked" ? "GET /me/tracks" : "GET /playlists/:id",
+			false,
+		);
+		if (source === "liked") {
+			const row = this.db.first<{ data: string }>(
+				`SELECT data FROM pages WHERE source = ? AND page = 0`,
+				stagedSource(source),
+			);
+			const then = (JSON.parse(row?.data ?? "[]") as PackedTrack[]).map((t) => t[0]);
+			const now = ((await client.likedTracks(0))?.items ?? []).flatMap((i) => {
+				const t = packTrack(i.track);
+				return t ? [t[0]] : [];
+			});
+			return then.join() !== now.join();
+		}
+		const id = source.slice(3);
+		const live = (await client.playlist(id))?.snapshot_id;
+		if (!live || live === snapshot) return false;
+		// The next round is measured against this version.
+		this.db.run(`UPDATE playlists SET snapshot_id = ? WHERE id = ?`, live, id);
+		return true;
+	}
+
+	/** Every page read waits there, with every song counted. */
+	private stagedComplete(source: string, pages: number, count: number): boolean {
+		const row = this.db.first<{ pages: number; last: number | null; songs: number | null }>(
+			`SELECT COUNT(*) AS pages, MAX(page) AS last, SUM(json_array_length(data)) AS songs
+			 FROM pages WHERE source = ?`,
+			stagedSource(source),
+		);
+		return row?.pages === pages && row.last === pages - 1 && row.songs === count;
 	}
 
 	private finishImport(
@@ -1976,10 +2354,11 @@ export class HubCore {
 		snapshot: string | null,
 		count: number,
 		skipped: number,
-		pages: number,
 		startedAt?: number,
 	): void {
-		this.db.run(`DELETE FROM pages WHERE source = ? AND page >= ?`, source, pages);
+		// The complete new stock takes the place of the old one, in one step.
+		this.db.run(`DELETE FROM pages WHERE source = ?`, source);
+		this.db.run(`UPDATE pages SET source = ? WHERE source = ?`, source, stagedSource(source));
 		if (source === "liked") {
 			this.kvSet("liked_import", { at: this.now(), count });
 			const s = this.syncState();
@@ -1993,7 +2372,7 @@ export class HubCore {
 			this.likedCache = null;
 		} else {
 			this.db.run(
-				`UPDATE playlists SET imported_snapshot = ?, imported_count = ?, skipped_count = ?, imported_at = ? WHERE id = ?`,
+				`UPDATE playlists SET readable = 1, imported_snapshot = ?, imported_count = ?, skipped_count = ?, imported_at = ? WHERE id = ?`,
 				snapshot,
 				count,
 				skipped,
@@ -2001,6 +2380,10 @@ export class HubCore {
 				source.slice(3),
 			);
 		}
+		const empty = (this.kvGet<string[]>("sources_empty") ?? []).filter((k) => k !== source);
+		if (count === 0) empty.push(source);
+		if (JSON.stringify(this.kvGet("sources_empty") ?? []) !== JSON.stringify(empty))
+			this.kvSet("sources_empty", empty);
 		this.sourceCache.delete(source);
 		this.indexCache = null;
 		this.poolVersion++;
@@ -2008,6 +2391,13 @@ export class HubCore {
 		for (const st of this.stations()) {
 			if (this.sourcesOf(st).some((s) => sourceKey(s) === source)) {
 				this.db.run(`UPDATE stations SET deck_dirty = 1 WHERE id = ?`, st.id);
+				// One that had no song to play waits hours for its next look: not now.
+				if (!st.deck && count > 0)
+					this.db.run(
+						`UPDATE jobs SET run_after = MIN(run_after, ?) WHERE key = ?`,
+						this.now(),
+						`deck:${st.id}`,
+					);
 			}
 		}
 		this.log(
@@ -2035,14 +2425,14 @@ export class HubCore {
 		return out;
 	}
 
-	/** A source playlist that is no longer in the listener's Spotify. */
+	/** A playlist absent from the library or refused by Spotify. */
 	private sourceGone(key: string): boolean {
 		if (key === "liked" || key === LIKES_SOURCE) return false;
-		const row = this.db.first<{ gone_at: number | null }>(
-			`SELECT gone_at FROM playlists WHERE id = ?`,
+		const row = this.db.first<{ gone_at: number | null; readable: number }>(
+			`SELECT gone_at, readable FROM playlists WHERE id = ?`,
 			key.slice(3),
 		);
-		return !row || row.gone_at !== null;
+		return !row || row.gone_at !== null || row.readable === DENIED;
 	}
 
 	/** The sources a station can still draw from. */
@@ -2377,7 +2767,35 @@ export class HubCore {
 		return sources.every((s) => this.sourceImported(sourceKey(s)));
 	}
 
-	/** Every source of this station was deleted in Spotify: nothing will come. */
+	private hasDeniedSource(st: StationRow): boolean {
+		const denied = this.kvGet<string[]>("sources_denied");
+		return (
+			st.kind !== "all" &&
+			!!denied?.length &&
+			this.sourcesOf(st).some((s) => s.type === "playlist" && denied.includes(s.id))
+		);
+	}
+
+	/** Spotify answered for every playlist of this cassette, and none has a playable song. */
+	private onlyEmptySources(st: StationRow): boolean {
+		const empty = this.kvGet<string[]>("sources_empty");
+		if (st.kind === "all" || !empty?.length) return false;
+		const own = this.sourcesOf(st).filter(
+			(s) => s.type !== "playlist" || !this.kvGet<string[]>("sources_denied")?.includes(s.id),
+		);
+		return own.length > 0 && own.every((s) => empty.includes(sourceKey(s)));
+	}
+
+	private noSourceError(st: StationRow): HubError {
+		return this.hasDeniedSource(st)
+			? new HubError("not_readable", PLAYLIST_REFUSED)
+			: new HubError(
+					"gone",
+					`Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. ${PICK_ANOTHER}`,
+				);
+	}
+
+	/** No accessible source remains. */
 	private stationOrphaned(st: StationRow): boolean {
 		return this.sourcesOf(st).length > 0 && this.liveSources(st).length === 0;
 	}
@@ -2466,11 +2884,8 @@ export class HubCore {
 				id,
 			);
 			if (!row) continue;
-			if (!row.readable)
-				throw new HubError(
-					"not_readable",
-					`„${row.name}“ gehört dir nicht — Spotify gibt ihre Songs nicht heraus.`,
-				);
+			if (row.readable === DENIED)
+				throw new HubError("not_readable", `„${row.name}“: ${PLAYLIST_REFUSED}`);
 			this.createStation({ name: row.name, kind: "playlist", sources: [{ type: "playlist", id }] });
 		}
 		if (!this.stations().some((s) => s.kind === "all")) {
@@ -2526,6 +2941,7 @@ export class HubCore {
 		this.heardOnStation.delete(id);
 		this.db.run(`DELETE FROM bans WHERE station_id = ?`, id);
 		this.db.run(`DELETE FROM discoveries WHERE station_id = ? AND status != 'kept'`, id);
+		this.kvDel(`playlist_remade:${id}`);
 		for (const k of [`deck:${id}`, `extend:${id}`, `discover:${id}`, `rename:${id}`]) {
 			this.db.run(`DELETE FROM jobs WHERE key = ?`, k);
 		}
@@ -2557,6 +2973,90 @@ export class HubCore {
 	}
 
 	/**
+	 * The listener deleted the cassette's playlist in Spotify — make a new one.
+	 * The old id stays until the new one exists: a cassette without a playlist
+	 * cannot be resumed, and the saved place would be out of reach.
+	 */
+	private async replacePlaylist(client: SpotifyClient, st: StationRow): Promise<string> {
+		const id = await this.ensurePlaylist(client, { ...st, playlist_id: null });
+		st.playlist_id = id;
+		this.kvSet(`playlist_remade:${st.id}`, { id, at: this.now() });
+		this.rebindSession(st);
+		return id;
+	}
+
+	/**
+	 * Is this playlist the replacement made a moment ago? Then „not found“ says
+	 * nothing about it, and another new one would not help: it is used again.
+	 */
+	private justRemade(st: StationRow): boolean {
+		const made = this.kvGet<{ id: string; at: number }>(`playlist_remade:${st.id}`);
+		return made !== null && made.id === st.playlist_id && this.now() - made.at < HOUR_MS;
+	}
+
+	/** The saved place belongs to the cassette: it follows to the playlist Spotify has now. */
+	private rebindSession(st: StationRow): void {
+		const session = this.savedSession(st.id);
+		const uri = this.deckUri(st);
+		if (!session || !uri || session.contextUri === uri) return;
+		session.contextUri = uri;
+		this.saveSession(session);
+	}
+
+	/**
+	 * Write a whole order into the cassette's playlist, made again if it is gone
+	 * (404). A refused write (403) is no missing playlist: a new one would only
+	 * be refused as well, and stay behind empty in the listener's library.
+	 * `untouched`: Spotify refused before anything changed (or nothing was sent).
+	 */
+	private async writeOrder(
+		client: SpotifyClient,
+		st: StationRow,
+		ids: readonly TrackId[],
+		untouched: () => void = () => {},
+	): Promise<void> {
+		const uris = ids.map((id) => `spotify:track:${id}`);
+		if (!st.playlist_id) await this.ensurePlaylist(client, st);
+		try {
+			await client.replaceItems(st.playlist_id!, uris.slice(0, 100));
+		} catch (err) {
+			const kind = err instanceof SpotifyError ? err.kind : null;
+			if (kind !== "not_found" || this.justRemade(st)) {
+				if (kind !== null && kind !== "network" && kind !== "server") untouched();
+				throw err;
+			}
+			try {
+				await this.replacePlaylist(client, st);
+			} catch (gone) {
+				untouched();
+				throw gone;
+			}
+			await client.replaceItems(st.playlist_id!, uris.slice(0, 100));
+		}
+		for (let i = 100; i < uris.length; i += 100)
+			await client.addItems(st.playlist_id!, uris.slice(i, i + 100));
+	}
+
+	/** A new order still on its way into the playlist, not a noted way back to the saved one. */
+	private plannedIntent(stationId: number): DeckIntent | null {
+		const intent = this.kvGet<DeckIntent>(`deck_intent:${stationId}`);
+		return intent?.restore ? null : intent;
+	}
+
+	/** Spotify's playlist gets the order of the saved deck back; the place in it stays. */
+	private async restoreOrder(client: SpotifyClient, st: StationRow, deck: Deck): Promise<void> {
+		this.kvSet(`deck_intent:${st.id}`, restoreIntent(deck));
+		await this.writeOrder(
+			client,
+			st,
+			deck.items.map((it) => it.id),
+		);
+		this.rebindSession(st);
+		this.kvDel(`deck_intent:${st.id}`);
+		this.kvDel(`extend_intent:${st.id}`);
+	}
+
+	/**
 	 * Plan a deck from memory and write it into the station's playlist.
 	 *
 	 * `start`: true-shuffle starts it at the top, so it plans afresh.
@@ -2570,6 +3070,7 @@ export class HubCore {
 		st: StationRow,
 		mode?: "start",
 		avoid?: TrackId | null,
+		replaced?: (old: Replaced) => void,
 	): Promise<Deck>;
 	private async rebuildDeck(
 		client: SpotifyClient,
@@ -2581,17 +3082,20 @@ export class HubCore {
 		st: StationRow,
 		mode: "start" | "background" = "start",
 		avoid: TrackId | null = null,
+		/** Gets the deck and session this order took the place of; the caller settles them. */
+		replaced?: (old: Replaced) => void,
 	): Promise<Deck | null> {
-		if (this.stationOrphaned(st))
-			throw new HubError(
-				"gone",
-				"Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. Wähle unter „Quellen“ eine andere.",
-			);
+		if (this.stationOrphaned(st)) throw this.noSourceError(st);
 		if (!this.stationReady(st))
 			throw new HubError("not_ready", "Dieser Sender wird noch eingelesen.");
 		const pool = this.stationPool(st);
 		if (pool.length === 0)
-			throw new HubError("empty", "Dieser Sender hat keine abspielbaren Songs.");
+			throw new HubError(
+				"empty",
+				this.onlyEmptySources(st)
+					? `${PLAYLISTS_EMPTY} ${PICK_ANOTHER}`
+					: "Dieser Sender hat keine abspielbaren Songs.",
+			);
 		let rules = this.rulesOf(st);
 		const banned = this.bans(st.id);
 		const discoveries = this.discoveryEntries(st);
@@ -2705,43 +3209,40 @@ export class HubCore {
 		// Never half a playlist: the whole write must fit this invocation.
 		if (client.requestsLeft < Math.ceil(uris.length / 100) + 2)
 			throw new SpotifyError("budget", "Anfragebudget reicht nicht für die ganze Playlist");
-		const savedIntent = this.kvGet<{ layout: PlannedSlot[]; version: number; writtenAt: number }>(
-			`deck_intent:${st.id}`,
-		);
+		const intentKey = `deck_intent:${st.id}`;
+		const halfWritten = this.kvGet(intentKey) !== null;
+		const savedIntent = this.plannedIntent(st.id);
 		if (savedIntent) layout = savedIntent.layout;
 		const intent = savedIntent ?? {
 			layout,
 			version: (prev?.version ?? 0) + 1,
 			writtenAt: this.now(),
 		};
-		let playlistId = await this.ensurePlaylist(client, st);
-		this.kvSet(`deck_intent:${st.id}`, intent);
-		const draft = newDeck(intent.layout, intent.version, intent.writtenAt);
-		this.saveDeck(st.id, draft);
-		st.deck = JSON.stringify(draft);
-		if (mode === "start") {
-			const publishing = this.createSession(st, draft);
-			publishing.pending = { operationId: crypto.randomUUID(), kind: "publish" };
-			this.saveSession(publishing);
-		}
-		const intendedUris = intent.layout.map((slot) => `spotify:track:${slot.trackId}`);
-		try {
-			await client.replaceItems(playlistId, intendedUris.slice(0, 100));
-		} catch (err) {
-			if (err instanceof SpotifyError && (err.kind === "not_found" || err.kind === "forbidden")) {
-				// The listener deleted the playlist in Spotify — make a new one.
-				this.db.run(`UPDATE stations SET playlist_id = NULL WHERE id = ?`, st.id);
-				st.playlist_id = null;
-				playlistId = await this.ensurePlaylist(client, st);
-				await client.replaceItems(playlistId, intendedUris.slice(0, 100));
-			} else {
-				throw err;
+		const intended = intent.layout.map((slot) => slot.trackId);
+		// A saved place gives way only to an order Spotify has completely: until
+		// then deck and session stay, and what is noted is the way back to them.
+		const kept = mode === "start" && prev ? this.savedSession(st.id) : null;
+		if (kept && prev) {
+			// A refusal changed nothing, so nothing is to be put back — unless an
+			// earlier attempt had left the playlist half-written.
+			this.kvSet(intentKey, restoreIntent(prev));
+			await this.writeOrder(client, st, intended, () => {
+				if (!halfWritten) this.kvDel(intentKey);
+			});
+		} else {
+			await this.ensurePlaylist(client, st);
+			this.kvSet(intentKey, intent);
+			const draft = newDeck(intent.layout, intent.version, intent.writtenAt);
+			this.saveDeck(st.id, draft);
+			st.deck = JSON.stringify(draft);
+			if (mode === "start") {
+				const publishing = this.createSession(st, draft);
+				publishing.pending = { operationId: crypto.randomUUID(), kind: "publish" };
+				this.saveSession(publishing);
 			}
+			await this.writeOrder(client, st, intended);
 		}
-		for (let i = 100; i < intendedUris.length; i += 100) {
-			await client.addItems(playlistId, intendedUris.slice(i, i + 100));
-		}
-		if (prev) this.carryPasses(st.id, prev);
+		if (prev && !kept) this.carryPasses(st.id, prev);
 		const deck = newDeck(layout, intent.version, intent.writtenAt);
 		// Positions stay trustworthy only through a continuation of an order we
 		// trusted. A fresh plan nobody started is not ours until true-shuffle
@@ -2869,18 +3370,32 @@ export class HubCore {
 			];
 		}
 		// A new deck: a noted song with another reason in it keeps no lane.
-		this.reconcileLaneNotes(st.id, deck);
-		this.db.run(
-			`UPDATE stations SET deck = ?, deck_dirty = 0, fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
-			JSON.stringify(deck),
-			result.freshRemaining,
-			result.poolSize,
-			JSON.stringify({ counts: result.counts, overflow: result.overflow, at: this.now() }),
-			st.id,
-		);
-		st.deck = JSON.stringify(deck);
-		st.deck_dirty = 0;
-		this.kvDel(`deck_intent:${st.id}`);
+		if (!kept) this.reconcileLaneNotes(st.id, deck);
+		this.db.transaction(() => {
+			const old = kept ? { row: this.stationRow(st.id), session: this.savedSession(st.id) } : null;
+			this.db.run(
+				`UPDATE stations SET deck = ?, deck_dirty = 0, fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
+				JSON.stringify(deck),
+				result.freshRemaining,
+				result.poolSize,
+				JSON.stringify({ counts: result.counts, overflow: result.overflow, at: this.now() }),
+				st.id,
+			);
+			st.deck = JSON.stringify(deck);
+			st.deck_dirty = 0;
+			if (kept) {
+				// Now the new order stands: its session takes the place of the old one.
+				const session = this.createSession(st, deck);
+				this.kvDel(`extend_intent:${st.id}`);
+				// Its waiting skips go on with the same write: whatever becomes of
+				// the start, and of this instance, they are booked once.
+				const left = old?.row ? this.deckOf(old.row) : null;
+				const carried = left ? this.carryPasses(st.id, left) : [];
+				if (old?.row && old.session)
+					replaced?.({ row: old.row, session: old.session, by: session.sessionId, carried });
+			}
+			this.kvDel(intentKey);
+		});
 		return deck;
 	}
 
@@ -2895,8 +3410,19 @@ export class HubCore {
 		if (!this.stationReady(st)) {
 			// Waiting is only worth it while something is being read in; otherwise
 			// the next import or source change queues the deck again.
-			const importing = this.liveSources(st).some((s) => this.jobExists(`import:${sourceKey(s)}`));
-			return importing ? { done: false, state: { stationId }, delayMs: 30_000 } : { done: true };
+			// The import wakes a station without a deck; until its next step there is
+			// nothing to look for (ten minutes at most, should it end some other way).
+			const next = this.liveSources(st).flatMap((s) => {
+				const key = `import:${sourceKey(s)}`;
+				const job = this.db.first<{ run_after: number }>(
+					`SELECT run_after FROM jobs WHERE key = ?`,
+					key,
+				);
+				return job ? [job.run_after - this.now()] : [];
+			});
+			if (next.length === 0) return { done: true };
+			const delayMs = Math.min(10 * MINUTE_MS, Math.max(30_000, ...next));
+			return { done: false, state: { stationId }, delayMs };
 		}
 		// Never rewrite a playlist on an old picture of the player: someone may be
 		// listening to it right now. Look first; if Spotify cannot say, wait.
@@ -2958,6 +3484,9 @@ export class HubCore {
 		const st = this.stationRow(stationId);
 		const deck = st ? this.deckOf(st) : null;
 		if (!st || !deck || !st.playlist_id) return { done: true };
+		// „Neu mischen“ is writing this playlist: never two writers at once.
+		if (this.rebuilding.has(stationId))
+			return { done: false, state: { stationId }, delayMs: MINUTE_MS };
 		const session = this.savedSession(stationId);
 		const from = session?.currentIndex ?? position(deck) ?? 0;
 		if (deck.items.length - from - 1 >= EXTEND_BELOW) return { done: true };
@@ -3056,6 +3585,9 @@ export class HubCore {
 			this.saveSession(session);
 		}
 		this.kvDel(intentKey);
+		// The whole order was written: nothing half-written is left to put back.
+		if (this.kvGet(`deck_intent:${stationId}`) !== null && !this.plannedIntent(stationId))
+			this.kvDel(`deck_intent:${stationId}`);
 		return { done: true };
 	}
 
@@ -3089,8 +3621,9 @@ export class HubCore {
 			this.kvSet(endpoint === "/me/player" ? "player_failed_at" : "history_failed_at", metric.at);
 	}
 
-	/** Scheduling reads a confirmed hold for this operation only; it never creates one. */
-	private automaticReadAt(operation: string, at: number): number {
+	/** Scheduling reads a confirmed hold for this operation, or the app's refused login; it never creates one. */
+	private automaticReadAt(operation: string, planned: number): number {
+		const at = Math.max(planned, this.authConfigHold() ?? 0);
 		const hold = this.operationStates()[operation]?.cooldown;
 		return hold ? (hold.until === null ? Number.POSITIVE_INFINITY : Math.max(at, hold.until)) : at;
 	}
@@ -3121,6 +3654,7 @@ export class HubCore {
 		opts: { force?: boolean; observationOnly?: boolean; playerOnly?: boolean } = {},
 	): Promise<boolean> {
 		if (!this.isConnected()) return false;
+		if (opts.force !== true && this.authConfigHold() !== null) return false;
 		await this.reconcileSharedCooldown();
 		if (this.backoffUntil() > this.now()) return false;
 		const client = this.client(budget, false, opts.force === true);
@@ -3420,7 +3954,7 @@ export class HubCore {
 		// Housekeeping on a slow clock.
 		if (this.now() - s.lastPlaylistsAt > 12 * HOUR_MS)
 			this.enqueue("playlists", "playlists", {}, 4);
-		if (this.kvGet("onboarded") && this.now() - s.lastLikedAt > 3 * DAY_MS) {
+		if (this.kvGet("onboarded") && this.now() - s.lastLikedAt > LIKED_EVERY_MS) {
 			this.enqueue("import:liked", "import", { source: "liked", offset: 0 }, 6);
 		}
 		this.setSyncState(s);
@@ -3471,20 +4005,51 @@ export class HubCore {
 	 * A deck can be rewritten while some of its songs are still waiting for
 	 * their play to show up (the skip grace). Those waits outlive the deck.
 	 */
-	private carryPasses(stationId: number, deck: Deck): void {
-		const waiting = deck.items.filter((it) => it.state === "passed");
-		if (waiting.length === 0) return;
+	private carryPasses(stationId: number, deck: Deck): PendingSkip[] {
+		const waiting = deck.items
+			.filter((it) => it.state === "passed")
+			.map(
+				(it): PendingSkip => ({
+					id: it.id,
+					st: stationId,
+					at: it.at ?? this.now(),
+					since: it.from,
+					seen: it.seen === true,
+					...(it.unless ? { unless: it.unless } : {}),
+				}),
+			);
+		if (waiting.length > 0) {
+			const list = this.kvGet<PendingSkip[]>("pending_skips") ?? [];
+			this.kvSet("pending_skips", [...list, ...waiting].slice(-500));
+		}
+		return waiting;
+	}
+
+	/**
+	 * The deck they were carried from is back: its waiting skips are its own
+	 * again. One settled in the meantime is over there too, or it counted twice.
+	 */
+	private takeBackPasses(deck: Deck, carried: PendingSkip[]): Deck {
+		if (carried.length === 0) return deck;
+		const key = (e: PendingSkip) => `${e.st}/${e.id}/${e.at}`;
+		const mine = new Map(carried.map((e) => [key(e), e]));
 		const list = this.kvGet<PendingSkip[]>("pending_skips") ?? [];
-		for (const it of waiting)
-			list.push({
-				id: it.id,
-				st: stationId,
-				at: it.at ?? this.now(),
-				since: it.from,
-				seen: it.seen === true,
-				...(it.unless ? { unless: it.unless } : {}),
-			});
-		this.kvSet("pending_skips", list.slice(-500));
+		const open = new Set(list.map(key));
+		this.kvSet(
+			"pending_skips",
+			list.filter((e) => !mine.has(key(e))),
+		);
+		const settled = new Map(
+			carried.filter((e) => !open.has(key(e))).map((e) => [e.id, e.at] as const),
+		);
+		return {
+			...deck,
+			items: deck.items.map((it) =>
+				it.state === "passed" && settled.has(it.id)
+					? { ...it, state: "skipped" as const, booked: settled.get(it.id) }
+					: it,
+			),
+		};
 	}
 
 	/**
@@ -3698,8 +4263,8 @@ export class HubCore {
 				if (!err.scope) this.setBackoff(err.retryAfterMs, err.kind);
 				return;
 			}
-			if (err.kind === "auth") {
-				this.markAuthLost();
+			if (err.kind === "auth" || err.kind === "auth_config") {
+				if (err.kind === "auth") this.markAuthLost();
 				return;
 			}
 		}
@@ -4157,6 +4722,7 @@ export class HubCore {
 			end: rec.end,
 			contextUri: rec.contextUri,
 			track: rec.track,
+			origin: "private",
 		};
 	}
 
@@ -4294,6 +4860,7 @@ export class HubCore {
 				end: Math.max(at, e.at),
 				contextUri: e.contextUri,
 				track: e.track,
+				origin: "settled",
 				// Replaced or left: over, no later end for a pause to delay.
 				open: false,
 			});
@@ -4349,13 +4916,14 @@ export class HubCore {
 			? this.stations().find((x) => this.deckUri(x) === e.contextUri)
 			: undefined;
 		this.db.run(
-			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane) VALUES (?, ?, ?, ?, 0, ?, ?)`,
+			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
 			e.at,
 			e.id,
 			e.contextUri,
 			st?.id ?? null,
 			JSON.stringify(e.track),
 			st && e.contextUri === this.deckUri(st) ? this.laneFor(st.id, e.id, e.at) : null,
+			e.origin,
 		);
 		this.noteHeard(st?.id, e.id);
 		const seen = (this.kvGet<SeenEntry[]>("seen_plays") ?? []).filter(
@@ -4608,7 +5176,7 @@ export class HubCore {
 			const station = ctx ? deckByUri.get(ctx) : deckHolding(id, at);
 			const packed = packTrack(i.track);
 			this.db.run(
-				`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, ?, ?, ?, 'recent')`,
 				at,
 				id,
 				ctx,
@@ -5080,13 +5648,34 @@ export class HubCore {
 	 */
 	private noteContinueAfter(snap: PlayerSnapshot): void {
 		const c = this.kvGet<ContinueAfter>("continue_after");
-		if (!c || c.due) return;
+		if (!c) return;
 		const obs = snap.obs;
 		const st = this.stationRow(c.stationId);
 		const settle = (result: NonNullable<ContinueAfterView["result"]>): void => {
 			this.kvDel("continue_after");
 			this.kvSet("continue_after_result", result);
 		};
+		if (c.due) {
+			// Due, but not yet resumed: a newer look that contradicts the end
+			// (another song, or anything playing) is the listener's and wins.
+			// Only the same song still stopped at its end, or no answer at all,
+			// leaves the resume standing (1.4.1 review R132B-DUE).
+			const stillAtEnd =
+				obs?.trackId === c.trackId &&
+				!obs.isPlaying &&
+				obs.durationMs > 0 &&
+				obs.progressMs >= obs.durationMs;
+			// Only a successful look calls this: no player is the listener's stop too.
+			if (stillAtEnd) return;
+			settle({
+				ok: false,
+				at: this.now(),
+				message: obs?.isPlaying
+					? `${obs.trackId === c.trackId ? "Der Song läuft wieder" : "Jetzt läuft ein anderer Song"}; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.`
+					: "Die Wiedergabe steht; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+			});
+			return;
+		}
 		if (!st || this.savedSession(c.stationId)?.sessionId !== c.sessionId) {
 			settle({ ok: false, at: this.now(), message: "Die TrueShuffle-Stelle hat sich geändert." });
 			return;
@@ -5163,7 +5752,10 @@ export class HubCore {
 		const c = this.kvGet<ContinueAfter>("continue_after");
 		if (!c?.due) return;
 		this.kvDel("continue_after");
-		const result = await this.play(c.stationId, c.deviceId, { sessionId: c.sessionId });
+		const result = await this.play(c.stationId, c.deviceId, {
+			sessionId: c.sessionId,
+			afterSong: c.trackId,
+		});
 		this.kvSet("continue_after_result", {
 			ok: result.ok,
 			at: this.now(),
@@ -5278,16 +5870,41 @@ export class HubCore {
 		// waiting with its old offset would otherwise append from there onto a
 		// playlist that already holds more (PR39 re-review R132-LIKES-RETRY).
 		// A replacing first write makes it exactly the Likes whatever it holds.
-		this.kvDel("likes_sync_progress");
+		// Exception: the last write was refused outright (a 429, an auth or quota
+		// refusal), so what Spotify confirmed up to its offset is known and
+		// stays; the retry goes on from there instead of shrinking the playlist
+		// back to its first hundred (1.4.1 review R132B-LIKES-UNKNOWN-RETRY).
+		const progress = this.kvGet<LikesSyncProgress>("likes_sync_progress");
+		const refusedAt = progress && !progress.sent ? progress.offset : null;
+		if (refusedAt === null) this.kvDel("likes_sync_progress");
 		this.kvSet("likes_sync", { ...this.likesSync(), pending: true });
 		// Never sooner than a wait Spotify asked for (a 429): the retry waits too.
 		// Kept until it has passed: pressing again never shortens it (PR39 re-review F2).
 		const waitUntil = this.kvGet<number | null>("likes_sync_wait_until") ?? 0;
 		if (waitUntil <= this.now()) this.kvDel("likes_sync_wait_until");
 		const delay = Math.max(0, waitUntil - this.now());
+		// An unknown wait (a 429 without Retry-After) parked the job for good:
+		// this press is the one explicit attempt the background never makes.
+		const paused = this.kvGet<Record<string, string>>("spotify_unknown_jobs") ?? {};
+		const heldOp = paused["likes-sync"];
+		if (heldOp !== undefined) {
+			delete paused["likes-sync"];
+			this.kvSet("spotify_unknown_jobs", paused);
+			// Exactly that operation, once (see SpotifyClient.unknownRetryOperation).
+			this.kvSet("likes_sync_explicit", { op: heldOp, at: this.now() });
+		} else {
+			// A second press before the job ran keeps the first one's explicit
+			// attempt, renewed, also after its ten minutes (1.4.2 review).
+			const earlier = this.kvGet<{ op: string; at: number }>("likes_sync_explicit");
+			if (earlier) this.kvSet("likes_sync_explicit", { op: earlier.op, at: this.now() });
+		}
 		this.enqueue("likes-sync", "likes-sync", {}, 2, delay);
 		this.db.run(
-			`UPDATE jobs SET state = '{}', attempts = 0, run_after = MAX(run_after, ?) WHERE key = 'likes-sync'`,
+			// A known wait is in `delay`; an unknown one must not keep its parked run_after.
+			`UPDATE jobs SET state = ?, attempts = 0, run_after = ? WHERE key = 'likes-sync'`,
+			// The step decides from the kept progress (and its fingerprint) where to go on,
+			// after a look at the playlist itself (it may have been changed in Spotify).
+			JSON.stringify({ verify: true }),
 			this.now() + delay,
 		);
 		await this.scheduleSoon(0);
@@ -5305,7 +5922,7 @@ export class HubCore {
 	 */
 	private async stepLikesSync(
 		client: SpotifyClient,
-		state: { rev?: number; offset?: number; remade?: boolean },
+		state: { rev?: number; offset?: number; remade?: boolean; verify?: boolean },
 	): Promise<StepResult> {
 		const list = this.likesList();
 		const uris = list.items.map((x) => `spotify:track:${x.id}`);
@@ -5334,6 +5951,7 @@ export class HubCore {
 			// never sends an acknowledged append again (B9341-01).
 			const progress = this.kvGet<LikesSyncProgress>("likes_sync_progress");
 			let restarts = progress?.rev === rev && progress.pid === pid ? (progress.restarts ?? 0) : 0;
+			let snapshot = progress?.pid === pid ? progress.snapshot : undefined;
 			const keep = (sent: LikesSyncProgress["sent"]) =>
 				this.kvSet("likes_sync_progress", {
 					rev,
@@ -5341,12 +5959,27 @@ export class HubCore {
 					offset,
 					sent,
 					restarts,
+					prefix: likesPrefix(uris, offset),
+					snapshot,
 				} satisfies LikesSyncProgress);
 			try {
 				// A write whose answer never came: what arrived is unknown, and no
 				// count proves the content (the listener may have changed the playlist
 				// too). Start over from the top: replacing makes it exactly the Likes
 				// whatever it holds now (PR36 review, B9341-01).
+				// The Likes changed meanwhile, but only after what Spotify confirmed
+				// (and that last write was refused, not lost): go on from there.
+				if (
+					progress &&
+					progress.rev !== rev &&
+					progress.pid === pid &&
+					!progress.sent &&
+					progress.prefix !== undefined &&
+					progress.offset > 0 &&
+					progress.offset <= uris.length &&
+					likesPrefix(uris, progress.offset) === progress.prefix
+				)
+					offset = progress.offset;
 				if (progress?.rev === rev && progress.pid === pid) {
 					offset = progress.sent ? 0 : progress.offset;
 					// Never without end: a write that keeps going unanswered would
@@ -5359,6 +5992,52 @@ export class HubCore {
 						return { done: true };
 					}
 				}
+				// „Erneut abgleichen“ goes on from a kept place only if the playlist in
+				// Spotify still holds exactly that many (changed there: from the top;
+				// 1.4.2 re-review). One read, on the press only.
+				if (state.verify && offset > 0) {
+					const pl = await client.playlist(pid);
+					if (
+						pl?.items?.total !== offset ||
+						// Without a snapshot (a place kept before 1.4.2) nothing proves the
+						// content: from the top, as 1.4.1 did on the press.
+						snapshot === undefined ||
+						pl.snapshot_id !== snapshot
+					)
+						offset = 0;
+				}
+				// A replacing first write makes sense only if the appends after it can
+				// go out: while Spotify holds appends back (a known wait, or an unknown
+				// one this run may not try), replacing would shrink the playlist to its
+				// first hundred and leave it there (1.4.2 review, R132B-LIKES-UNKNOWN-RETRY
+				// with a Likes change meanwhile). Nothing is written then; it waits.
+				if (offset === 0 && uris.length > 100) {
+					const op = "POST /playlists/:id/items";
+					const hold = (await this.operationSnapshot(op)).cooldown;
+					// A known wait, or an unknown one this run may not try: nothing is written.
+					const blocking =
+						hold &&
+						((hold.until !== null && hold.until > this.now()) ||
+							(hold.until === null && client.unknownRetryFor !== op));
+					// „Erneut abgleichen“ on an unknown wait: first one append, which Spotify
+					// either refuses (nothing changed, the playlist keeps all it holds) or
+					// accepts (the wait is over); only then the replacing write. Replacing
+					// first could leave the playlist at a hundred (1.4.2 re-review).
+					if (hold && !blocking && hold.until === null)
+						await client.addItems(pid, uris.slice(100, 200));
+					if (blocking)
+						throw new SpotifyError(
+							hold.kind,
+							"Spotify hat diese Anfrage vorübergehend gesperrt",
+							429,
+							hold.until === null ? 0 : hold.until - this.now(),
+							hold.reason,
+							hold.retryAfter,
+							hold.scope,
+							hold.endpoint,
+							op,
+						);
+				}
 				// Already all there (cut short right after the last write): nothing to send.
 				for (
 					let n = 0;
@@ -5369,8 +6048,12 @@ export class HubCore {
 						offset === 0 ? Math.min(100, uris.length) : Math.min(offset + 100, uris.length);
 					keep({ from: offset, to });
 					try {
-						if (offset === 0) await client.replaceItems(pid, uris.slice(0, 100));
-						else await client.addItems(pid, uris.slice(offset, to));
+						const answer = (
+							offset === 0
+								? await client.replaceItems(pid, uris.slice(0, 100))
+								: await client.addItems(pid, uris.slice(offset, to))
+						) as { snapshot_id?: unknown } | null;
+						snapshot = typeof answer?.snapshot_id === "string" ? answer.snapshot_id : undefined;
 					} catch (err) {
 						// Refused outright: nothing was written. Otherwise (no answer, a
 						// server error) the next try asks Spotify what arrived.
@@ -5551,7 +6234,7 @@ export class HubCore {
 	play(
 		stationId: number,
 		deviceId?: string | null,
-		opts: { newQueue?: boolean; sessionId?: string } = {},
+		opts: { newQueue?: boolean; sessionId?: string; afterSong?: TrackId } = {},
 	): Promise<PlayResult> {
 		const task = this.commandTail.then(() => this.resumeSession(stationId, deviceId, opts));
 		this.commandTail = task.catch(() => undefined);
@@ -5725,6 +6408,8 @@ export class HubCore {
 		const st = this.stationRow(stationId);
 		if (!st || !this.stationReady(st))
 			throw new HubError("not_ready", "Diese Warteschlange wird noch vorbereitet.");
+		// An explicit native start supersedes a waiting automatic continuation (as nativeSession).
+		if (this.kvGet("continue_after") !== null) this.kvDel("continue_after");
 		const pool = this.stationPool(st);
 		const discoveries = this.discoveryEntries(st);
 		this.preloadMemory([...pool.map((it) => it.id), ...discoveries.map((it) => it.id)]);
@@ -5777,6 +6462,9 @@ export class HubCore {
 		const deck = st ? this.deckOf(st) : null;
 		if (!st || !deck?.items.length)
 			throw new HubError("not_ready", "Diese Warteschlange wird noch vorbereitet.");
+		// An explicit native start supersedes a waiting automatic continuation,
+		// exactly like a Spotify start does (1.4.2 review: never switch back).
+		if (this.kvGet("continue_after") !== null) this.kvDel("continue_after");
 		const session = this.savedSession(stationId) ?? this.createSession(st, deck);
 		if (advance && session.currentIndex + 1 < session.entryIds.length) {
 			session.currentIndex += 1;
@@ -5983,7 +6671,7 @@ export class HubCore {
 			if (id && track) {
 				if (sample.ignored)
 					this.db.run(
-						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta) VALUES (?,?,?,?,1,?)`,
+						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta,origin) VALUES (?,?,?,?,1,?,'native')`,
 						now,
 						id,
 						session.contextUri,
@@ -5999,6 +6687,7 @@ export class HubCore {
 						after: sample.start,
 						contextUri: session.contextUri,
 						track,
+						origin: "native",
 					});
 				sample.recorded = true;
 			}
@@ -6231,7 +6920,7 @@ export class HubCore {
 			status: session.status,
 			pending:
 				session.pending !== null ||
-				(session.controller !== "native" && !!this.kvGet(`deck_intent:${session.stationId}`)),
+				(session.controller !== "native" && !!this.plannedIntent(session.stationId)),
 			queue,
 		};
 	}
@@ -6387,10 +7076,59 @@ export class HubCore {
 		this.saveSession(session);
 	}
 
+	/**
+	 * The start of a new order is settled: it plays (or may play), so nothing
+	 * of the old one comes back.
+	 */
+	private leaveReplaced(old: Replaced): void {
+		const now = this.stationRow(old.row.id);
+		const deck = now ? this.deckOf(now) : null;
+		if (deck) this.reconcileLaneNotes(old.row.id, deck);
+	}
+
+	/**
+	 * Spotify clearly refused to start the new order: nothing of it was heard,
+	 * so deck and saved place are the old ones again. Its playlist still holds
+	 * the new order; the noted way back is taken by the next „fortsetzen“.
+	 */
+	private putBackReplaced(old: Replaced): void {
+		const id = old.row.id;
+		const st = this.stationRow(id);
+		const prev = this.deckOf(old.row);
+		// Something else took the place in the meantime: that stays.
+		if (!st || !prev || this.savedSession(id)?.sessionId !== old.by) {
+			this.leaveReplaced(old);
+			return;
+		}
+		this.db.transaction(() => {
+			const back = this.takeBackPasses(prev, old.carried);
+			this.db.run(
+				`UPDATE stations SET deck = ?, deck_dirty = MAX(deck_dirty, ?), fresh_remaining = ?, pool_size = ?, stats = ? WHERE id = ?`,
+				JSON.stringify(back),
+				old.row.deck_dirty,
+				old.row.fresh_remaining,
+				old.row.pool_size,
+				old.row.stats,
+				id,
+			);
+			this.saveSession({ ...old.session, pending: null });
+			this.rebindSession(st);
+			this.kvSet(`deck_intent:${id}`, restoreIntent(prev));
+			this.kvDel(`extend_intent:${id}`);
+			this.reconcileLaneNotes(id, prev);
+		});
+	}
+
 	private async resumeSession(
 		stationId: number,
 		deviceId?: string | null,
-		opts: { newQueue?: boolean; sessionId?: string; deadline?: RequestDeadline } = {},
+		opts: {
+			newQueue?: boolean;
+			sessionId?: string;
+			deadline?: RequestDeadline;
+			/** Automatic „Nach diesem Song fortsetzen“: only while this song still stands at its end. */
+			afterSong?: TrackId;
+		} = {},
 	): Promise<PlayResult> {
 		const st = this.stationRow(stationId);
 		if (!st) return fail("unknown", "Diese Warteschlange gibt es nicht.");
@@ -6402,17 +7140,56 @@ export class HubCore {
 		const budget = new RequestBudget(BUDGET_PER_INVOCATION, opts.deadline ?? null);
 		const client = this.client(budget);
 		let transportAttempted = false;
+		// The old order a „Neu mischen“ has just replaced, until its start is settled.
+		const swap: { old: Replaced | null } = { old: null };
 		try {
 			this.transportRevision += 1;
-			const intent = this.kvGet<{ layout: PlannedSlot[] }>(`deck_intent:${stationId}`);
+			// The automatic continuation re-checks before anything is sent or written
+			// (the deck playlist included): its own fresh look must still show the
+			// song stopped at its end. Anything else is the listener's or unknown,
+			// and nothing is started (1.4.1 review R132B-DUE).
+			const afterSongRefusal = (looked: boolean): string | null => {
+				if (!opts.afterSong) return null;
+				const now = this.kvGet<PlayerSnapshot>("player")?.obs ?? null;
+				const atEnd =
+					looked &&
+					now?.trackId === opts.afterSong &&
+					!now.isPlaying &&
+					now.durationMs > 0 &&
+					now.progressMs >= now.durationMs;
+				if (atEnd) return null;
+				return !looked
+					? "Spotify hat gerade nicht geantwortet; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter."
+					: now?.isPlaying
+						? `${now.trackId === opts.afterSong ? "Der Song läuft wieder" : "Jetzt läuft ein anderer Song"}; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.`
+						: "Die Wiedergabe steht nicht mehr am Ende des Songs; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.";
+			};
+			if (opts.afterSong) {
+				const looked = await this.sync(budget, {
+					force: true,
+					observationOnly: true,
+					playerOnly: true,
+				});
+				const refusal = afterSongRefusal(looked);
+				if (refusal) return fail("unknown", refusal);
+			}
+			// A noted way back is no plan of its own: „Neu mischen“ plans afresh.
+			const intent = this.plannedIntent(stationId);
+			const halfWritten = !intent && this.kvGet(`deck_intent:${stationId}`) !== null;
 			if (intent && st.playlist_id) {
-				const uris = intent.layout.map((slot) => `spotify:track:${slot.trackId}`);
-				await client.replaceItems(st.playlist_id, uris.slice(0, 100));
-				for (let i = 100; i < uris.length; i += 100)
-					await client.addItems(st.playlist_id, uris.slice(i, i + 100));
+				await this.writeOrder(
+					client,
+					st,
+					intent.layout.map((slot) => slot.trackId),
+				);
 				this.kvDel(`deck_intent:${stationId}`);
 				this.kvDel(`extend_intent:${stationId}`);
 			}
+			// The saved order stands, only Spotify's playlist does not (a new one
+			// broke off, or the playlist is missing): it gets that order back.
+			const saved = this.deckOf(st);
+			if (session && saved?.items.length && !opts.newQueue && (halfWritten || !st.playlist_id))
+				await this.restoreOrder(client, st, saved);
 			// Capture the checkpoint without running automatic playback repair
 			// ahead of this explicit start/device-selection command.
 			const observed = await this.sync(budget, {
@@ -6422,27 +7199,40 @@ export class HubCore {
 				// the actual unfinished occurrence and provider mode/device sample.
 				playerOnly: !!session && !opts.newQueue && !!st.deck && !!st.playlist_id && !intent,
 			});
+			// The last look before anything is started must still show the song
+			// stopped at its end; a song started in between wins (R132B-DUE).
+			const lateRefusal = afterSongRefusal(observed);
+			if (lateRefusal) return fail("unknown", lateRefusal);
 			const fresh = this.stationRow(stationId)!;
-			if (!session && this.stationOrphaned(fresh))
-				throw new HubError(
-					"gone",
-					"Die Playlist dieses Senders gibt es in deinem Spotify nicht mehr. Wähle unter Quellen eine andere.",
-				);
+			if (!session && this.stationOrphaned(fresh)) throw this.noSourceError(fresh);
 			let deck = this.deckOf(fresh);
+			let target: { id: string; name: string } | null = null;
+			if (opts.newQueue && !intent && session && deck) {
+				// Nowhere to play: said before anything is written for it.
+				target = await this.pickDevice(client, deviceId ?? null, { observed });
+				if (!target) return fail("no_device", NO_DEVICE_MESSAGE);
+			}
 			if (
 				(opts.newQueue && !intent) ||
 				(!session && fresh.deck_dirty === 1) ||
 				!deck ||
 				!fresh.playlist_id
 			) {
-				if (opts.newQueue)
-					this.db.run(`DELETE FROM playback_sessions WHERE station_id = ?`, stationId);
-				deck = await this.rebuildDeck(
-					client,
-					fresh,
-					"start",
-					opts.newQueue ? this.shownHeardSong() : null,
-				);
+				this.rebuilding.add(stationId);
+				try {
+					deck = await this.rebuildDeck(
+						client,
+						fresh,
+						"start",
+						opts.newQueue ? this.shownHeardSong() : null,
+						(old) => {
+							swap.old = old;
+						},
+					);
+				} finally {
+					// Until the new order's start is settled, nobody appends to it.
+					if (!swap.old) this.rebuilding.delete(stationId);
+				}
 				session = this.savedSession(stationId);
 			}
 			if (!deck?.items.length) return fail("empty", "Diese Warteschlange hat keine Songs.");
@@ -6459,7 +7249,7 @@ export class HubCore {
 				startedAt: this.now(),
 			};
 			this.saveSession(session);
-			let target = await this.pickDevice(client, deviceId ?? null, { observed });
+			target ??= await this.pickDevice(client, deviceId ?? null, { observed });
 			if (!target) {
 				const current = this.savedSession(stationId);
 				if (
@@ -6470,7 +7260,7 @@ export class HubCore {
 					current.status = "disconnected";
 					this.saveSession(current);
 				}
-				return fail("no_device", "Öffne Spotify auf einem Gerät und setze dann fort.");
+				return fail("no_device", NO_DEVICE_MESSAGE);
 			}
 			const snapshot = this.kvGet<PlayerSnapshot>("player");
 			if (
@@ -6494,6 +7284,45 @@ export class HubCore {
 				return { ok: true, deviceName: target.name, acceptedAt: this.now() };
 			}
 			const replacedSong = this.shownHeardSong();
+			// Automatic continuation: Spotify calls since the last look (modes, a
+			// device list, a rewritten playlist) take time in which the listener may
+			// start a song; one more look right before the start (1.4.2 re-review).
+			// Refused here, nothing was sent and the prepared start is released.
+			let lookedAt = 0;
+			const afterSongLastLook = async () => {
+				if (!opts.afterSong) return;
+				// The window starts before the look: waits inside it count too.
+				lookedAt = this.now();
+				const looked = await this.sync(budget, {
+					force: true,
+					observationOnly: true,
+					playerOnly: true,
+				});
+				const refusal = afterSongRefusal(looked);
+				if (refusal) throw new HubError("unknown", refusal);
+			};
+			// A 401 on the automatic start is not sent again after the login renewal
+			// (time in which C may have started): nothing was played, nothing starts.
+			const afterSongPlay = async (o: Parameters<SpotifyClient["play"]>[0]) => {
+				if (!opts.afterSong) return client.play(o);
+				try {
+					// Sent only within a few seconds of that look (a slow call before it
+					// would leave time for another song): later, nothing is sent.
+					return await client.play({ ...o, noAuthRetry: true, notAfter: lookedAt + 5_000 });
+				} catch (err) {
+					if (err instanceof SpotifyError && err.reason === "too_late")
+						throw new HubError(
+							"unknown",
+							"Spotify hat zu langsam geantwortet; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+						);
+					if (err instanceof SpotifyError && err.reason === "not_retried")
+						throw new HubError(
+							"unknown",
+							"Spotify hat die Anmeldung erneuert; true-shuffle startet nichts von selbst. Mit „TrueShuffle fortsetzen“ geht es an deiner Stelle weiter.",
+						);
+					throw err;
+				}
+			};
 			const start = async (device: { id: string; name: string }) => {
 				// Only a successful observation from this command can avoid mode writes.
 				// Unknown modes and a different target retain the ordered-start sequence.
@@ -6501,12 +7330,13 @@ export class HubCore {
 				if (!sameDevice || !snapshot?.obs || snapshot.obs.shuffle)
 					await client.setShuffle(false, device.id);
 				if (!sameDevice || snapshot?.repeat !== "off") await client.setRepeat("off", device.id);
+				await afterSongLastLook();
 				// Home Assistant: too little of its call left → nothing is sent.
 				budget.beforeStart();
 				session!.pending = { ...session!.pending!, phase: "submitted" };
 				this.saveSession(session!);
 				transportAttempted = true;
-				await client.play({
+				await afterSongPlay({
 					contextUri: session!.contextUri,
 					position: session!.currentIndex,
 					progressMs: session!.progressMs ?? 0,
@@ -6532,33 +7362,27 @@ export class HubCore {
 					!(
 						err instanceof SpotifyError &&
 						err.kind === "not_found" &&
-						err.operation === "PUT /me/player/play"
+						err.operation === "PUT /me/player/play" &&
+						!this.justRemade(fresh)
 					)
 				)
 					throw err;
-				this.db.run(`UPDATE stations SET playlist_id = NULL WHERE id = ?`, stationId);
-				fresh.playlist_id = null;
-				const playlistId = await this.ensurePlaylist(client, fresh);
-				session.contextUri = `spotify:playlist:${playlistId}`;
-				this.saveSession(session);
-				this.kvSet(`deck_intent:${stationId}`, {
-					layout: deck.items.map((it) => ({ trackId: it.id, kind: it.kind })),
-					version: deck.version,
-					writtenAt: deck.writtenAt,
-				});
-				const uris = deck.items.map((it) => `spotify:track:${it.id}`);
-				await client.replaceItems(playlistId, uris.slice(0, 100));
-				for (let i = 100; i < uris.length; i += 100)
-					await client.addItems(playlistId, uris.slice(i, i + 100));
-				this.kvDel(`deck_intent:${stationId}`);
+				// Until the new playlist exists the old id stays; then the place is
+				// bound to the new one, and only its order is still to be written.
+				await this.replacePlaylist(client, fresh);
+				session.contextUri = this.deckUri(fresh)!;
+				await this.restoreOrder(client, fresh, deck);
+				await afterSongLastLook();
 				budget.beforeStart();
-				await client.play({
+				await afterSongPlay({
 					contextUri: session.contextUri,
 					position: session.currentIndex,
 					progressMs: session.progressMs ?? 0,
 					deviceId: target.id,
 				});
 			}
+			if (swap.old) this.leaveReplaced(swap.old);
+			swap.old = null;
 			if (replacedSong && replacedSong !== deck.items[session.currentIndex]?.id)
 				this.noteShownPending(replacedSong);
 			session.pending = null;
@@ -6594,6 +7418,10 @@ export class HubCore {
 				current.pending = null;
 				this.saveSession(current);
 			}
+			if (swap.old) {
+				if (result.uncertain) this.leaveReplaced(swap.old);
+				else this.putBackReplaced(swap.old);
+			}
 			if (result.uncertain) {
 				this.kvSet("active_session_station", stationId);
 				this.transportRevision += 1;
@@ -6603,10 +7431,17 @@ export class HubCore {
 				await this.deferPlayerObservation();
 			}
 			return result;
+		} finally {
+			this.rebuilding.delete(stationId);
 		}
 	}
 
 	private playError(err: unknown, transportAttempted = false): PlayResult {
+		// A confirmed wait is said with it, never as „gleich noch einmal“ (1.4.2 re-review).
+		const waitSaid = (ms: number | null | undefined) =>
+			ms && ms > 0
+				? `Frühestens in ${Math.ceil(ms / 60_000)} Min. nimmt Spotify wieder an.`
+				: "Wann Spotify wieder annimmt, hat es nicht gesagt; ein Tipp versucht es einmal.";
 		if (
 			transportAttempted &&
 			!(err instanceof HubError) &&
@@ -6642,10 +7477,12 @@ export class HubCore {
 					);
 				case "rate":
 					this.setBackoff(err.retryAfterMs, "rate");
-					return fail("rate", "Spotify bremst gerade — gleich noch einmal versuchen.");
+					return fail("rate", `Spotify bremst gerade. ${waitSaid(err.retryAfterMs)}`);
 				case "quota":
 					if (!err.scope) this.setBackoff(err.retryAfterMs, "quota");
-					return fail("quota", "Spotify-Kontingent aufgebraucht — bitte später erneut.");
+					return fail("quota", `Spotify-Kontingent aufgebraucht. ${waitSaid(err.retryAfterMs)}`);
+				case "auth_config":
+					return fail("unknown", SPOTIFY_CONFIG_MESSAGE);
 				case "auth":
 					this.markAuthLost();
 					return fail("auth", "Spotify-Anmeldung abgelaufen — bitte neu verbinden.");
@@ -7885,7 +8722,15 @@ export class HubCore {
 		parts: number,
 		uploadId?: unknown,
 		start?: unknown,
+		confirmTotalsOnly = false,
 	): { stored: number; upload: string } {
+		// Even a later block can replace the active dataset. Recheck before any staging write.
+		if ((this.d.env.compliance?.profile_import_plays === false) !== (confirmTotalsOnly === true))
+			throw new HubError(
+				"confirm_totals_only",
+				"Bitte den Import neu prüfen und bestätigen. Ein Import nur mit Song-Summen ersetzt den bisherigen Import. Frühere Einzelwiedergaben zählen dann nicht mehr und die Genreschätzung entfällt.",
+				409,
+			);
 		if (
 			!Array.isArray(rows) ||
 			rows.length > 5000 ||
@@ -8814,6 +9659,7 @@ export class HubCore {
 	async state(opts: { live?: boolean; refresh?: boolean } = {}): Promise<AppState> {
 		await this.reconcileSharedCooldown();
 		await this.reconcileSharedCooldown("artist-albums");
+		this.primeKv("auth_lost", "auth_config", "authorized_at", "sources_denied", "sources_empty");
 		const profile = this.kvGet<{ id: string; name: string; imageUrl: string | null }>(
 			"profile",
 		) ?? {
@@ -8860,21 +9706,100 @@ export class HubCore {
 		const snap = this.kvGet<PlayerSnapshot>("player");
 		const stations = this.stations().map((st) => this.summary(st, snap));
 		const warnings: Warning[] = [];
-		if (this.kvGet("auth_lost"))
+		for (const st of stations) {
+			if (st.sourceDenied)
+				warnings.push({
+					code: `source_denied_${st.id}`,
+					message: `„${st.name}“: ${PLAYLIST_REFUSED} ${PICK_ANOTHER}`,
+				});
+			else if (st.sourceEmpty && !st.importing)
+				warnings.push({
+					code: `source_empty_${st.id}`,
+					message: `„${st.name}“: ${PLAYLISTS_EMPTY} ${PICK_ANOTHER}`,
+				});
+		}
+		const signInOld = () => {
+			const at = this.kvGet<number>("authorized_at");
+			return at !== null && this.now() - at >= 170 * DAY_MS;
+		};
+		// Before it is said: did a sign-in under an older version renew it?
+		if (signInOld()) this.adoptLaterSignIn();
+		if (this.kvGet("auth_lost") !== null)
 			warnings.push({
 				code: "auth",
 				message: "Spotify-Anmeldung abgelaufen — bitte neu verbinden.",
 			});
-		const backoff = this.kvGet<{ until: number; kind: string }>("backoff");
-		if (backoff && backoff.until > this.now()) {
+		else if (this.kvGet("auth_config"))
+			warnings.push({ code: "auth_config", message: SPOTIFY_CONFIG_MESSAGE });
+		else if (signInOld())
 			warnings.push({
-				code: backoff.kind,
+				code: "auth_expiring",
 				message:
-					backoff.kind === "quota"
-						? this.providerCooldown()?.until === null
-							? "Spotify-Kontingent aufgebraucht — die Warteschlange bleibt gespeichert; der Freigabezeitpunkt ist unbekannt."
-							: "Spotify-Kontingent aufgebraucht — die Warteschlange bleibt gespeichert; weitere Anfragen warten bis zur gemeldeten Freigabe."
-						: "Spotify bremst gerade — die Warteschlange bleibt gespeichert; true-shuffle wartet auf die Freigabe.",
+					"Deine Spotify-Anmeldung läuft bald ab. Verbinde dich erneut, damit deine Musik weiterlaufen kann.",
+			});
+		// A wait Spotify confirmed (a 429) on what Jetzt needs: said there, at the
+		// keys, with its time or plainly as unknown. Since the per-operation policy
+		// (v2) the old global "backoff" is never written, so this reads the holds
+		// themselves; jobs and Likes keep their own notices (1.4.2).
+		const states = this.operationStates();
+		const active = (ops: readonly string[]) =>
+			ops
+				.map((op) => states[op]?.cooldown)
+				.filter((c): c is SpotifyCooldown => !!c && (c.until === null || c.until > this.now()));
+		const when = (held: SpotifyCooldown[]): string => {
+			const known = held.filter((c) => c.until !== null);
+			if (known.length === 0) return "Wann Spotify wieder annimmt, hat es nicht gesagt.";
+			// Rounded up to the next minute, with the day when it is not today;
+			// Spotify's wait is a minimum, not a promise. A known time is said even
+			// when part of the same key has no time (1.4.2 re-review).
+			const until = Math.ceil(Math.max(...known.map((c) => c.until ?? 0)) / 60_000) * 60_000;
+			const partly =
+				known.length < held.length ? " Für einen Teil hat Spotify keine Zeit genannt." : "";
+			const zone = { timeZone: "Europe/Berlin" } as const;
+			const day = (t: number) =>
+				new Intl.DateTimeFormat("de-DE", { ...zone, dateStyle: "short" }).format(t);
+			const time = new Intl.DateTimeFormat("de-DE", {
+				...zone,
+				hour: "2-digit",
+				minute: "2-digit",
+			}).format(until);
+			return `Frühestens ab ${day(until) === day(this.now()) ? "" : `${day(until)}, `}${time} Uhr (deutsche Zeit) nimmt Spotify wieder an.${partly}`;
+		};
+		const commandHeld = active(PLAYER_COMMAND_HOLDS);
+		// Player and device list each with their own wait and their own check key
+		// (one summed-up line would hide a known time behind an unknown one).
+		for (const [ops, suffix, what] of [
+			[["GET /me/player"], "", "der Wiedergabestand"],
+			[["GET /me/player/devices"], "_devices", "die Geräteliste"],
+		] as const) {
+			const held = active(ops);
+			if (held.length === 0) continue;
+			const quota = held.some((c) => c.kind === "quota");
+			warnings.push({
+				// The app offers „Spotify-Freigabe prüfen“ for these codes, for the held function.
+				code: `${quota ? "quota" : "rate"}${suffix}`,
+				message: `${quota ? "Spotify-Kontingent aufgebraucht" : "Spotify bremst gerade"}: ${what} wird nicht aktualisiert. Deine Stelle bleibt gespeichert. ${when(held)}`,
+			});
+		}
+		if (commandHeld.length > 0) {
+			// Each key with its own wait: an unknown wait on one never hides a known
+			// time on another.
+			const keys = [
+				["Starten", ["PUT /me/player/play", "PUT /me/player/shuffle", "PUT /me/player/repeat"]],
+				["Pause", ["PUT /me/player/pause"]],
+				["Weiter", ["POST /me/player/next"]],
+			] as const;
+			const parts: string[] = [];
+			for (const [label, ops] of keys) {
+				const held = commandHeld.filter((c) =>
+					(ops as readonly string[]).includes(c.operation ?? ""),
+				);
+				if (held.length > 0) parts.push(`${label}: ${when(held)}`);
+			}
+			const quota = commandHeld.some((c) => c.kind === "quota");
+			warnings.push({
+				code: quota ? "quota_command" : "rate_command",
+				message: `${quota ? "Spotify-Kontingent aufgebraucht" : "Spotify bremst gerade"}: Spotify kann diese Tasten ablehnen. Deine Stelle bleibt gespeichert. ${parts.join(" ")}${commandHeld.some((c) => c.until === null) ? " Ein Tipp auf die Taste versucht es einmal." : ""}`,
 			});
 		}
 		if (this.inPrivateNow())
@@ -8927,7 +9852,7 @@ export class HubCore {
 				);
 			if (orphaned.length > 0)
 				parts.push(
-					`${names(orphaned)} ${orphaned.length === 1 ? "hat" : "haben"} damit keine Quelle mehr — wähle unter „Quellen“ eine neue`,
+					`${names(orphaned)} ${orphaned.length === 1 ? "hat" : "haben"} damit keine Playlist mehr — wähle unter „Playlists auf dieser Kassette“ eine neue`,
 				);
 			warnings.push({
 				code: "source_gone",
@@ -8963,7 +9888,14 @@ export class HubCore {
 				enabled: this.appliedSelection().enabled,
 				rules: this.appliedSelection().rules.length,
 			},
-			aiSource: this.d.env.anthropicKey ? "anthropic" : this.d.ai ? "workers-ai" : "off",
+			aiSource:
+				this.d.env.compliance?.ai === false
+					? "off"
+					: this.d.env.anthropicKey
+						? "anthropic"
+						: this.d.ai
+							? "workers-ai"
+							: "off",
 			serverTime: this.now(),
 		};
 	}
@@ -8981,7 +9913,8 @@ export class HubCore {
 					imageSource.id,
 				)?.image_url ?? null)
 			: null;
-		const importing = this.sourcesOf(st).some((s) => this.jobExists(`import:${sourceKey(s)}`));
+		const sources = this.sourcesOf(st);
+		const importing = sources.some((s) => this.jobExists(`import:${sourceKey(s)}`));
 		return {
 			id: st.id,
 			name: st.name,
@@ -8996,6 +9929,8 @@ export class HubCore {
 			playlistId: st.playlist_id,
 			ready: !!st.deck && !!st.playlist_id,
 			importing,
+			...(this.hasDeniedSource(st) ? { sourceDenied: true } : {}),
+			...(this.onlyEmptySources(st) ? { sourceEmpty: true } : {}),
 			lastPlayedAt: st.last_played_at,
 			playing: !!(uri && snap?.obs?.contextUri === uri && snap.obs.isPlaying),
 			imageUrl: image,
@@ -9217,8 +10152,8 @@ export class HubCore {
 				out.push({
 					key: j.key,
 					label: `${sourceLabel(s.source, this)} einlesen`,
-					done: s.count ?? 0,
-					total: s.total ?? null,
+					done: s.part?.count ?? 0,
+					total: s.part?.total ?? null,
 					error: j.error,
 				});
 			} else if (j.kind === "deck" && s.stationId !== undefined) {
@@ -9269,7 +10204,7 @@ export class HubCore {
 				ownerName: p.owner_name,
 				imageUrl: p.image_url,
 				total: p.total,
-				readable: p.readable === 1,
+				readable: p.readable === UNKNOWN ? "unknown" : p.readable === READABLE,
 				imported: p.imported_at !== null,
 				importedCount: p.imported_count,
 				skippedCount: p.skipped_count,
@@ -9330,6 +10265,11 @@ export class HubCore {
 		};
 	}
 
+	private requireFeature(feature: Feature) {
+		if (this.d.env.compliance?.[feature] === false)
+			throw new HubError("feature_off", disabledMessage(feature), 423);
+	}
+
 	/**
 	 * Prepares a genre estimate (see `requestGenres`): at most one attempt every
 	 * six hours, failed ones included, kept across restarts. Returns the stored
@@ -9337,6 +10277,8 @@ export class HubCore {
 	 * from the import and live plays, weighted by listening time.
 	 */
 	prepareGenres(): { answer: GenreAnswer; request: GenreRequest | null } {
+		this.requireFeature("profile_import_plays");
+		this.requireFeature("ai");
 		const now = this.now();
 		const estimate = this.kvGet<GenreEstimate>("genre_estimate");
 		const last = this.kvGet<{ at: number; id: string }>("genre_attempt");
@@ -9394,6 +10336,7 @@ export class HubCore {
 	 * names are kept.
 	 */
 	setImportedProfile(input: unknown): void {
+		this.requireFeature("profile_import_plays");
 		const bad = () => new HubError("bad_profile", "Ungültiges Hörprofil");
 		// A summary belongs to stored song totals: after a deletion it brings nothing back.
 		if (this.kvGet("history_import") === null)
@@ -9519,6 +10462,7 @@ export class HubCore {
 		kind: unknown;
 		data: unknown;
 	}): { stored: number; upload: string } {
+		this.requireFeature("profile_import_plays");
 		const bad = (why: string) => new HubError("bad_listens", `Ungültiger Hörverlauf: ${why}`);
 		const { part, parts, tracks, kind, data } = input;
 		const int = (v: unknown, max: number) =>
@@ -9743,6 +10687,7 @@ export class HubCore {
 		timeZone: string,
 		period: { from?: number | null; to?: number | null; previousFrom?: number | null } = {},
 	): ListeningProfile {
+		this.requireFeature("profile_import_plays");
 		let zone = "UTC";
 		try {
 			new Intl.DateTimeFormat("en-US", { timeZone });
@@ -9817,6 +10762,64 @@ export class HubCore {
 			Math.min(200, Math.max(1, limit)),
 		);
 		return this.historyEntries(rows);
+	}
+
+	/**
+	 * Every stored play, bare (time, song id, context, station, guest flag,
+	 * song length, write path), for the listener's own local reconciliation
+	 * with their Spotify download (scripts/history-audit.ts, 1.4.2). Read on an
+	 * explicit tap only, never by a poll; changes nothing. No names: of the
+	 * stored metadata only the length leaves, picked by SQLite, so the metadata
+	 * itself is never held here. The bare rows are: one answer, not a stream,
+	 * and the log is not pruned, so it grows with the years (some 100 bytes a play).
+	 */
+	historyExport(): {
+		schema: "ts-plays-export/3";
+		exportedAt: string;
+		/** [played_at, track_id, context_uri, station_id, ignored, duration_ms | null, origin | null] */
+		rows: [
+			number,
+			string,
+			string | null,
+			number | null,
+			number,
+			number | null,
+			PlayOrigin | null,
+		][];
+	} {
+		// The length (packed track slot 5) counts only in a packed track of this
+		// very song and as a positive whole number; anything else says null.
+		const rows = this.db.all<{
+			played_at: number;
+			track_id: string;
+			context_uri: string | null;
+			station_id: number | null;
+			ignored: number;
+			duration: number | null;
+			origin: PlayOrigin | null;
+		}>(
+			`SELECT played_at, track_id, context_uri, station_id, ignored, origin,
+				CASE WHEN json_valid(meta) THEN
+					CASE WHEN json_type(meta) = 'array' AND json_extract(meta, '$[0]') = track_id
+						AND json_type(meta, '$[5]') = 'integer'
+						AND json_extract(meta, '$[5]') BETWEEN 1 AND ${Number.MAX_SAFE_INTEGER}
+					THEN json_extract(meta, '$[5]') END
+				END AS duration
+			FROM plays ORDER BY played_at, track_id`,
+		);
+		return {
+			schema: "ts-plays-export/3",
+			exportedAt: new Date(this.now()).toISOString(),
+			rows: rows.map((r) => [
+				r.played_at,
+				r.track_id,
+				r.context_uri,
+				r.station_id,
+				r.ignored,
+				r.duration,
+				r.origin,
+			]),
+		};
 	}
 
 	/**
@@ -9948,6 +10951,7 @@ export class HubCore {
 	}
 
 	async alarm(): Promise<void> {
+		this.primeKv("suspended", "tokens", "auth_lost", "auth_config");
 		if (this.kvGet("suspended")) return;
 		if (!this.isConnected() && this.kvGet("tokens") === null) return;
 		const budget = new RequestBudget(BUDGET_PER_INVOCATION);
@@ -10196,16 +11200,72 @@ export class HubCore {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * An order on its way into a station's playlist. `restore`: not a new plan but
+ * the way back — the saved deck's own order, noted while a new one is written.
+ */
+interface DeckIntent {
+	layout: PlannedSlot[];
+	version: number;
+	writtenAt: number;
+	restore?: true;
+}
+
+function restoreIntent(deck: Deck): DeckIntent {
+	return {
+		layout: deck.items.map((it) => ({ trackId: it.id, kind: it.kind })),
+		version: deck.version,
+		writtenAt: deck.writtenAt,
+		restore: true,
+	};
+}
+
+/** What „Neu mischen“ took the place of, as it stood then. */
+interface Replaced {
+	row: StationRow;
+	session: SavedSession;
+	/** The session that took the place. */
+	by: string;
+	/** Its skips still waiting for their booking, handed on with the new order. */
+	carried: PendingSkip[];
+}
+
 interface ImportState {
 	source: string;
-	/** When this import read its first page. */
-	startedAt?: number;
+	/** Always 0 since 1.4.3: a version that reads only this begins again. */
 	offset?: number;
-	skipped?: number;
-	count?: number;
-	snapshot?: string | null;
-	total?: number;
+	part?: {
+		offset: number;
+		skipped: number;
+		count: number;
+		snapshot: string | null;
+		/** When this import read its first page. */
+		startedAt: number;
+		total: number;
+		/** Pages waiting so far; they are numbered in the order they were read. */
+		pages?: number;
+		/** How often the list was read again from the top, and what the last round gave (read/total). */
+		rounds?: number;
+		last?: string;
+		/** Set once every page is read: how many last looks at the list failed so far. */
+		looks?: number;
+	};
 }
+
+/** The Likes are read as a whole this often. */
+const LIKED_EVERY_MS = 3 * DAY_MS;
+
+/** A list that changes while it is read is read again this often. */
+const IMPORT_ROUNDS = 5;
+
+/** So many last looks before the takeover, and no longer wait between them than this. */
+const IMPORT_LOOKS = 4;
+const IMPORT_LOOK_WAIT_MS = 10 * MINUTE_MS;
+
+const NO_DEVICE_MESSAGE = "Öffne Spotify auf einem Gerät und setze dann fort.";
+
+/** Where a source's pages wait until its import is complete. */
+const stagedSource = (source: string): string => `stage:${source}`;
 
 /** Songs of earlier versions a player may still hold, as of `now`. */
 /** A deck's plan: its version, its songs in order, its former versions' songs (not what was heard of it). */

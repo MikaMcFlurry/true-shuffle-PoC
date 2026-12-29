@@ -18,6 +18,7 @@ import type {
 	StationKind,
 	StationSource,
 } from "../shared/api";
+import { switches } from "../shared/compliance";
 import {
 	type NativeCommand,
 	NativeController,
@@ -126,7 +127,11 @@ export class UserHub extends DurableObject<Env> {
 				if (err instanceof SpotifyError)
 					return {
 						ok: false,
-						error: { code: err.kind, message: err.message, status: err.status || 502 },
+						error: {
+							code: err.kind,
+							message: err.message,
+							status: err.kind === "auth_config" ? 502 : err.status || 502,
+						},
 					};
 				console.error("hub error", err);
 				if (isStorageLimit(err))
@@ -640,8 +645,11 @@ export class UserHub extends DurableObject<Env> {
 		parts: number,
 		upload?: unknown,
 		start?: unknown,
+		confirmTotalsOnly = false,
 	) {
-		return this.session(epoch, () => this.hub().importHistory(rows, part, parts, upload, start));
+		return this.session(epoch, () =>
+			this.hub().importHistory(rows, part, parts, upload, start, confirmTotalsOnly),
+		);
 	}
 	historySelection(epoch: number) {
 		return this.session(epoch, () => this.hub().selectionView());
@@ -669,6 +677,10 @@ export class UserHub extends DurableObject<Env> {
 	}
 	historySearch(epoch: number, since?: number) {
 		return this.session(epoch, () => this.hub().historySearch(since));
+	}
+	/** The listener's own plays as a file for the local Verlauf reconciliation (scripts/history-audit.ts). */
+	historyExport(epoch: number) {
+		return this.session(epoch, () => this.hub().historyExport());
 	}
 	/** Lookups of listening samples in the last minute (see historyPreview). */
 	private previewTimes: number[] = [];
@@ -804,6 +816,7 @@ export class UserHub extends DurableObject<Env> {
 	override async alarm(): Promise<void> {
 		await this.exclusive(async () => {
 			await this.hub().alarm();
+			if (!switches(this.env.COMPLIANCE).native_ma_bridge) return;
 			const transport = await this.ctx.storage.get<{ uid: string; cancelled?: boolean }>(
 				"native_transport",
 			);

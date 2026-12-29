@@ -589,6 +589,23 @@ dialog.sheet {
 	background: var(--sunk);
 }
 
+/* The link inside a line of text; on a cassette it is a key like its neighbours. */
+.spotify-link:not(.key) {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-self: start;
+	min-height: 44px;
+	min-width: 44px;
+	font-size: 0.875rem;
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+.spotify-link:not(.key) svg {
+	flex: none;
+}
+
 /* ========================================================= THE J-CARD */
 
 .jcard {
@@ -1074,6 +1091,11 @@ dialog.sheet {
 .tkey[aria-pressed="true"] svg {
 	color: var(--tape);
 	fill: currentColor;
+}
+
+/* Open strokes have no inside to fill. */
+.tkey[aria-pressed="true"] svg.lucide-chevrons-up {
+	fill: none;
 }
 
 .transport-note {

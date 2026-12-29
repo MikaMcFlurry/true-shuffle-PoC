@@ -71,6 +71,11 @@ export async function discoverStep(ctx: DiscoveryContext, state: DiscoveryState)
 	const s: DiscoveryState = { phase: 0, cursor: 0, added: 0, ...state };
 	for (let guard = 0; guard < 20; guard++) {
 		if (ctx.budget.left <= RESERVE) return { done: false, state: s };
+		// These jobs can resume in the middle of a phase after a configuration change.
+		if ((s.phase === 2 || s.phase === 3) && ctx.env.compliance?.external_discovery === false) {
+			s.phase = 4;
+			s.cursor = 0;
+		}
 		switch (s.phase) {
 			case 0: {
 				const seeds = ctx.seeds();
@@ -138,6 +143,7 @@ export async function discoverStep(ctx: DiscoveryContext, state: DiscoveryState)
 				break;
 			}
 			case 5: {
+				if (ctx.env.compliance?.ai === false) return { done: true };
 				if (!s.suggestions) {
 					s.suggestions = (await guarded(() => aiSuggestions(ctx), [])) ?? [];
 					s.cursor = 0;
@@ -165,7 +171,11 @@ async function guarded<T>(fn: () => Promise<T>, fallback?: T): Promise<T | undef
 	} catch (err) {
 		if (
 			err instanceof SpotifyError &&
-			(err.kind === "budget" || err.kind === "rate" || err.kind === "quota" || err.kind === "auth")
+			(err.kind === "budget" ||
+				err.kind === "rate" ||
+				err.kind === "quota" ||
+				err.kind === "auth" ||
+				err.kind === "auth_config")
 		) {
 			throw err;
 		}

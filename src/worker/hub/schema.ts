@@ -183,6 +183,21 @@ const MIGRATIONS: string[][] = [
 			PRIMARY KEY (playlist_id, page)
 		) WITHOUT ROWID`,
 	],
+	[
+		// Which path wrote the play ('recent' | 'private' | 'native' | 'settled',
+		// see core/history-audit PLAY_ORIGINS), stamped once when it is recorded;
+		// null for every play from before and stays so: unknown, never guessed.
+		`ALTER TABLE plays ADD COLUMN origin TEXT`,
+	],
+	[
+		// When the listener last allowed the app at Spotify (kv 'authorized_at',
+		// written at every sign-in since 1.4.3), for a sign-in from before: the
+		// time the event log noted for it. Not in the log any more: stays unknown.
+		`INSERT OR IGNORE INTO kv (k, v)
+			SELECT 'authorized_at', CAST(at AS TEXT) FROM events
+			WHERE kind = 'connect' AND message LIKE 'Mit Spotify verbunden als %'
+			ORDER BY id DESC LIMIT 1`,
+	],
 ];
 
 export function migrate(db: SqlDb): void {

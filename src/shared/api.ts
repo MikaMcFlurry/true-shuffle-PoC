@@ -40,6 +40,9 @@ export interface StationSummary {
 	playlistId: string | null;
 	ready: boolean;
 	importing: boolean;
+	sourceDenied?: boolean;
+	/** Spotify answered for its playlists, without one playable song. */
+	sourceEmpty?: boolean;
 	lastPlayedAt: number | null;
 	playing: boolean;
 	imageUrl: string | null;
@@ -212,6 +215,7 @@ export interface SessionView {
 }
 
 export interface AppState {
+	compliance?: import("./compliance").Switches;
 	session?: SessionView | null;
 	/** The Likes (P4; absent in older answers). */
 	likes?: LikesView;
@@ -257,7 +261,7 @@ export interface PlaylistView {
 	ownerName: string | null;
 	imageUrl: string | null;
 	total: number | null;
-	readable: boolean;
+	readable: boolean | "unknown";
 	imported: boolean;
 	importedCount: number | null;
 	skippedCount: number | null;

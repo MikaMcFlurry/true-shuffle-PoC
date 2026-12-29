@@ -1,6 +1,8 @@
 import {
 	ChartColumn,
 	ChevronRight,
+	ChevronsUp,
+	FileDown,
 	FileUp,
 	Headphones,
 	Heart,
@@ -44,12 +46,13 @@ import {
 } from "../../core/memory";
 import { DAY_MS, emptyMemory } from "../../core/types";
 import type { AppState, DeviceView, HistoryEntry } from "../../shared/api";
-import { api, type NativeDevice } from "../api";
+import { ApiError, api, type NativeDevice } from "../api";
+import { FeatureGate, RuleList } from "../components/compliance";
 import { buildLine, loadedLine, ReleaseNotes } from "../components/release-notes";
 import { factsOf, SongTags } from "../components/song-tags";
 import { SpotifyStatus } from "../components/spotify-availability";
 import { SpotifyFallback } from "../components/spotify-fallback";
-import { Cover, PageBar, Section } from "../components/ui";
+import { Cover, PageBar, Section, SpotifyLink } from "../components/ui";
 import { clock, DECK_PREFIX, day, num, SEP } from "../format";
 import { historyPreview, usePreview } from "../history-preview";
 import {
@@ -71,6 +74,7 @@ import { HistorySearch, type SearchSong, search } from "../history-search";
 import { showReleaseNotes } from "../release-notice";
 import { navigate } from "../router";
 import { getIllumination, type Illumination, setIllumination, store, useStore } from "../store";
+import { heartOff, MORE_OFTEN } from "../switch-text";
 
 // ------------------------------------------------------------------ shared
 
@@ -309,6 +313,19 @@ export function MenuScreen({ state }: { state: AppState }) {
 					<LinkRow href="/profil" icon={ChartColumn} title="Dein Hörprofil">
 						Wann und was du hörst, deine Top-Künstler und was true-shuffle über dich weiß.
 					</LinkRow>
+					<li>
+						{/* Own plays as a file on this device, for the local check against the Spotify download. */}
+						<a class="row mehr-row" href="/api/history/export" download="true-shuffle-plays.json">
+							<FileDown class="mehr-row__icon" size={22} aria-hidden="true" />
+							<span class="row__main">
+								<span class="row__title">Verlauf für den Abgleich herunterladen</span>
+								<span class="row__sub">
+									Deine mitgezählten Plays als Datei auf diesem Gerät, zum Vergleich mit deinem
+									Spotify-Download. Es wird nichts geändert und nichts verschickt.
+								</span>
+							</span>
+						</a>
+					</li>
 				</ul>
 			</Section>
 
@@ -345,6 +362,9 @@ export function MenuScreen({ state }: { state: AppState }) {
 					<LinkRow href="/info" icon={Info} title="Über true-shuffle">
 						Was es verspricht und was Spotify nicht zulässt.
 					</LinkRow>
+					<li>
+						<RuleList />
+					</li>
 				</ul>
 			</Section>
 
@@ -421,7 +441,7 @@ export function HistoryScreen() {
 	useHistoryRatings();
 	usePreview(historyPreview);
 	// Leaving the Verlauf stops a listening sample; it never plays on elsewhere.
-	useEffect(() => () => historyPreview.reset(), []);
+	useEffect(() => () => historyPreview.reset(), [ready?.compliance?.deezer_preview]);
 	// The song playing now, as the app last saw it, and whether a Home Assistant
 	// player plays it (never skipped from here: see docs/HISTORY_RATINGS.md).
 	const playing = ready?.nowPlaying?.isPlaying
@@ -540,7 +560,7 @@ export function HistoryScreen() {
 					</a>
 				}
 				noBack
-				sub="Jeder Song ab 30 Sekunden, auch außerhalb von true-shuffle. Mit „Favorit“ oder „Nie wieder“ bewertest du ihn direkt."
+				sub={`Jeder Song ab 30 Sekunden, auch außerhalb von true-shuffle. Mit „${heartOff() ? MORE_OFTEN : "Favorit"}“ oder „Nie wieder“ bewertest du ihn direkt.`}
 			/>
 			<p class="sr-only" role="status" aria-live="polite">
 				{lastSaid()}
@@ -549,6 +569,7 @@ export function HistoryScreen() {
 			<p class="sr-only hist-preview__said" aria-live="polite">
 				{historyPreview.said}
 			</p>
+			<FeatureGate feature="deezer_preview" />
 			<search class="hist-search">
 				<label class="sr-only" for="hist-search">
 					Im Verlauf suchen
@@ -705,6 +726,7 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 	const canUndo = s?.phase === "saved" && !!s.receipt && !s.receipt.undo && !s.receipt.superseded;
 	const lasting = s?.receipt?.skip === "skipped";
 	const line = ratingLine(value, s);
+	const neutral = heartOff();
 	const hint = playbackHint(value, s, playing);
 	const tap = (v: -1 | 0 | 1) => {
 		if (!working) rate(t, v);
@@ -748,8 +770,12 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 					aria-disabled={working}
 					onClick={() => tap(value === 1 ? 0 : 1)}
 				>
-					<Heart size={18} aria-hidden="true" />
-					Favorit
+					{neutral ? (
+						<ChevronsUp size={18} aria-hidden="true" />
+					) : (
+						<Heart size={18} aria-hidden="true" />
+					)}
+					{neutral ? MORE_OFTEN : "Favorit"}
 				</button>
 				<button
 					type="button"
@@ -832,7 +858,17 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 					</p>
 				) : null}
 			</fieldset>
-			<PreviewKey t={t} />
+			<FeatureGate
+				feature="deezer_preview"
+				fallback={
+					<div class="hist-preview">
+						<SpotifyLink id={t.id} about={`„${t.name}“ von ${t.artists}`} />
+						<SpotifyFallback t={t} />
+					</div>
+				}
+			>
+				<PreviewKey t={t} />
+			</FeatureGate>
 		</li>
 	);
 }
@@ -872,6 +908,7 @@ function PreviewKey({ t }: { t: HistoryEntry }) {
 					– „{t.name}“ von {t.artists}
 				</span>
 			</button>
+			<SpotifyLink id={t.id} about={`„${t.name}“ von ${t.artists}`} />
 			{v.message ? (
 				<p class={`hist-preview__state${v.phase === "error" ? " hist-preview__state--error" : ""}`}>
 					{v.message}
@@ -1002,6 +1039,7 @@ function GuestDevices({ state, visible }: { state: AppState; visible: DeviceView
 }
 
 export function DevicesScreen({ state }: { state: AppState }) {
+	const ha = state.compliance?.native_ma_bridge !== false;
 	const [devices, setDevices] = useState<DeviceView[] | null>(null);
 	const [err, setErr] = useState<string | null>(null);
 	const [native, setNative] = useState<{ configured: boolean; devices: NativeDevice[] } | null>(
@@ -1027,10 +1065,11 @@ export function DevicesScreen({ state }: { state: AppState }) {
 				.devices()
 				.then((list) => n === request.current && setDevices(list))
 				.catch((e: Error) => n === request.current && setErr(e.message)),
-			api
-				.nativeDevices()
-				.then((r) => n === request.current && setNative(r))
-				.catch((e: Error) => n === request.current && setNativeErr(e.message)),
+			ha &&
+				api
+					.nativeDevices()
+					.then((r) => n === request.current && setNative(r))
+					.catch((e: Error) => n === request.current && setNativeErr(e.message)),
 		]).finally(() => n === request.current && setLoading(false));
 	};
 	useEffect(() => {
@@ -1038,7 +1077,7 @@ export function DevicesScreen({ state }: { state: AppState }) {
 		return () => {
 			request.current++;
 		};
-	}, []);
+	}, [ha]);
 	const choose = (id: string | null, name?: string) => {
 		setChosen(id);
 		try {
@@ -1050,7 +1089,7 @@ export function DevicesScreen({ state }: { state: AppState }) {
 			/* private mode: kept for this page only */
 		}
 	};
-	const nativeList = native?.devices ?? [];
+	const nativeList = ha ? (native?.devices ?? []) : [];
 	const known =
 		!chosen ||
 		devices === null ||
@@ -1138,48 +1177,51 @@ export function DevicesScreen({ state }: { state: AppState }) {
 			<GuestDevices state={state} visible={devices ?? []} />
 
 			<Section title="Home Assistant" id="dev-home">
-				<p class="section__lead">
-					Lautsprecher, die Home Assistant oder Music Assistant steuert, auch wenn Spotify sie nicht
-					kennt. true-shuffle schickt ihnen deine Songs direkt. Music-Assistant-Lautsprecher mit
-					Spotify Connect stehen oben bei den Spotify-Geräten.
-				</p>
-				{nativeErr ? (
-					<p class="notice notice--error">Home Assistant nicht erreichbar: {nativeErr}</p>
-				) : native && !native.configured ? (
-					<p class="empty-state">
-						Für dein Konto ist keine Verbindung zu Home Assistant eingerichtet. Das richtet der
-						Betreiber von true-shuffle auf dem Server ein.
+				<FeatureGate feature="ha_resume" />
+				<FeatureGate feature="native_ma_bridge">
+					<p class="section__lead">
+						Lautsprecher, die Home Assistant oder Music Assistant steuert, auch wenn Spotify sie
+						nicht kennt. true-shuffle schickt ihnen deine Songs direkt. Music-Assistant-Lautsprecher
+						mit Spotify Connect stehen oben bei den Spotify-Geräten.
 					</p>
-				) : native && nativeList.length === 0 ? (
-					<p class="empty-state">Home Assistant meldet gerade keinen Lautsprecher.</p>
-				) : null}
-				{nativeList.length ? (
-					<ul class="list">
-						{nativeList.map((d) => (
-							<li key={d.id}>
-								<label class="row mehr-choice">
-									<input
-										type="radio"
-										name="dev"
-										checked={chosen === `native:${d.id}`}
-										onChange={() => choose(`native:${d.id}`, d.name)}
-									/>
-									<span class="row__main">
-										<span class="row__title">{d.name}</span>
-										<span class="row__sub">
-											{d.queue
-												? "Spielt deine Warteschlange der Reihe nach."
-												: "Spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
-											{d.seek
-												? "Setzt an der gespeicherten Stelle ein."
-												: "Beginnt den Song von vorn."}
+					{nativeErr ? (
+						<p class="notice notice--error">Home Assistant nicht erreichbar: {nativeErr}</p>
+					) : native && !native.configured ? (
+						<p class="empty-state">
+							Für dein Konto ist keine Verbindung zu Home Assistant eingerichtet. Das richtet der
+							Betreiber von true-shuffle auf dem Server ein.
+						</p>
+					) : native && nativeList.length === 0 ? (
+						<p class="empty-state">Home Assistant meldet gerade keinen Lautsprecher.</p>
+					) : null}
+					{nativeList.length ? (
+						<ul class="list">
+							{nativeList.map((d) => (
+								<li key={d.id}>
+									<label class="row mehr-choice">
+										<input
+											type="radio"
+											name="dev"
+											checked={chosen === `native:${d.id}`}
+											onChange={() => choose(`native:${d.id}`, d.name)}
+										/>
+										<span class="row__main">
+											<span class="row__title">{d.name}</span>
+											<span class="row__sub">
+												{d.queue
+													? "Spielt deine Warteschlange der Reihe nach."
+													: "Spielt nur einen Song und schaltet nicht selbst weiter."}{" "}
+												{d.seek
+													? "Setzt an der gespeicherten Stelle ein."
+													: "Beginnt den Song von vorn."}
+											</span>
 										</span>
-									</span>
-								</label>
-							</li>
-						))}
-					</ul>
-				) : null}
+									</label>
+								</li>
+							))}
+						</ul>
+					) : null}
+				</FeatureGate>
 			</Section>
 
 			<button type="button" class="key key--wide" disabled={loading} onClick={load}>
@@ -1273,9 +1315,16 @@ export function AboutScreen() {
 
 			<Section title="Woher Neues kommt" id="info-sources">
 				<p>
-					Weitere Songs deiner Künstler und ihre Neuerscheinungen, ähnliche Künstler (Last.fm,
-					Deezer), die Genre-Suche von Spotify und KI-Vorschläge. Jeder Vorschlag wird bei Spotify
-					geprüft, bevor er auf eine Kassette darf.
+					Weitere Songs deiner Künstler, ihre Neuerscheinungen und die Genre-Suche von Spotify.
+					<FeatureGate feature="external_discovery" fallback={null}>
+						{" "}
+						Last.fm und Deezer helfen, ähnliche Künstler zu finden.
+					</FeatureGate>
+					<FeatureGate feature="ai" fallback={null}>
+						{" "}
+						Auch eine KI kann Songs vorschlagen.
+					</FeatureGate>{" "}
+					Jeder Vorschlag wird bei Spotify geprüft, bevor er auf eine Kassette darf.
 				</p>
 			</Section>
 
@@ -1467,6 +1516,12 @@ function ProfileSaved({
 }
 
 export function ImportScreen({ state }: { state: AppState }) {
+	const profileEnabled = state.compliance?.profile_import_plays !== false;
+	const [confirmed, setConfirmed] = useState(false);
+	useEffect(
+		() => setConfirmed(false),
+		[profileEnabled, state.profile.id, state.history.importedAt],
+	);
 	const [phase, setPhase] = useState<"idle" | "reading" | "ready" | "upload" | "done">("idle");
 	const [effects, setEffects] = useState<Effects | null>(null);
 	const [rows, setRows] = useState<HistoryRow[]>([]);
@@ -1483,6 +1538,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 		if (!files || files.length === 0) return;
 		setErr(null);
 		setEffects(null);
+		setConfirmed(false);
 		setPhase("reading");
 		const agg = emptyAggregate();
 		// Every play of the files; finishListens below cuts the Hörprofil at the cutoff.
@@ -1540,7 +1596,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 
 	// The song list, then the plays, block by block; the server switches over only at the end.
 	const saveProfile = async (importId = importIdRef.current) => {
-		if (!listens || !importId) return;
+		if (!profileEnabled || !listens || !importId) return;
 		const pages = (xs: unknown[]) =>
 			Array.from({ length: Math.ceil(xs.length / LISTEN_PAGE) }, (_, i) =>
 				xs.slice(i * LISTEN_PAGE, (i + 1) * LISTEN_PAGE),
@@ -1571,6 +1627,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 	};
 
 	const upload = async () => {
+		if (!profileEnabled && !confirmed) return;
 		setPhase("upload");
 		setErr(null);
 		setSent(0);
@@ -1587,6 +1644,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 						parts,
 						id,
 						i === 0 ? start : undefined,
+						profileEnabled ? undefined : confirmed,
 					)
 				).upload;
 				setSent(Math.min(rows.length, (i + 1) * size));
@@ -1595,6 +1653,8 @@ export function ImportScreen({ state }: { state: AppState }) {
 		} catch (e) {
 			setErr((e as Error).message);
 			setPhase("ready");
+			// The operator switched a function since this page opened: show the way that is open now.
+			if (e instanceof ApiError && e.status === 409) void store.refresh(false);
 			return;
 		}
 		// Every play for the Hörprofil; the counts above stand without it, and a retry sends only it.
@@ -1613,6 +1673,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 				backTo="/mehr"
 			/>
 
+			<FeatureGate feature="profile_import_plays" />
 			{hist.importedTracks > 0 && phase !== "done" ? (
 				<p class="notice">
 					Gespeichert sind {songs(hist.importedTracks)} aus deinem Spotify-Verlauf
@@ -1635,7 +1696,11 @@ export function ImportScreen({ state }: { state: AppState }) {
 						Kassetten ohne gespeicherte Warteschlange planen ab sofort damit. Eine gespeicherte
 						Warteschlange behält ihre Reihenfolge, bis du sie neu mischst.
 					</p>
-					<ProfileSaved listens={listens} state={profileState} retry={() => void saveProfile()} />
+					<ProfileSaved
+						listens={profileEnabled ? listens : null}
+						state={profileState}
+						retry={() => void saveProfile()}
+					/>
 					<a class="key key--wide" href="/">
 						Zu Jetzt
 					</a>
@@ -1687,11 +1752,31 @@ export function ImportScreen({ state }: { state: AppState }) {
 						{effects && (phase === "ready" || phase === "upload") ? (
 							<>
 								<EffectList e={effects} done={false} />
-								{listens ? (
+								{profileEnabled && listens ? (
 									<p class="hint">
 										Hörprofil: {num(listens.plays)} Mal gehört, {date(listens.from)} bis{" "}
 										{date(listens.to)}
 									</p>
+								) : null}
+								{!profileEnabled && phase === "ready" ? (
+									<div class="notice notice--warn">
+										<p>
+											<Info aria-hidden="true" size={18} />{" "}
+											{hist.importedTracks > 0
+												? "Die neuen Song-Summen ersetzen den bisherigen Import. Frühere Einzelwiedergaben bleiben gespeichert, zählen aber auch nach dem Wiedereinschalten nicht mehr. Die bisherige Genreschätzung wird entfernt."
+												: "Übernommen werden nur Song-Summen, keine einzelnen Wiedergaben. Das Hörprofil bleibt ausgeschaltet."}
+										</p>
+										<label class="check">
+											<input
+												type="checkbox"
+												checked={confirmed}
+												onChange={(event) => setConfirmed(event.currentTarget.checked)}
+											/>
+											{hist.importedTracks > 0
+												? "Nur Song-Summen übernehmen und bisherigen Import ersetzen"
+												: "Nur Song-Summen übernehmen"}
+										</label>
+									</div>
 								) : null}
 								{phase === "upload" ? (
 									<div class="import-progress">
@@ -1704,6 +1789,7 @@ export function ImportScreen({ state }: { state: AppState }) {
 									<button
 										type="button"
 										class="key key--lit key--wide"
+										disabled={!profileEnabled && !confirmed}
 										onClick={() => void upload()}
 									>
 										Übernehmen

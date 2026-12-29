@@ -3,7 +3,7 @@ import type { AppState, PlaylistView } from "../../shared/api";
 import { api } from "../api";
 import { Cassette } from "../components/cassette";
 import { Cover, PageBar } from "../components/ui";
-import { num } from "../format";
+import { num, playlistHint } from "../format";
 import { navigate } from "../router";
 import { store } from "../store";
 
@@ -150,13 +150,7 @@ export function Scan({ state }: { state: AppState }) {
 									<Cover src={p.imageUrl} />
 									<span class="row__main">
 										<span class="row__title">{p.name}</span>
-										<span class="row__sub">
-											{p.readable
-												? p.total !== null
-													? `${num(p.total)} Songs`
-													: "Playlist"
-												: `von ${p.ownerName ?? "jemand anderem"} — Spotify gibt die Songs nicht heraus`}
-										</span>
+										<span class="row__sub">{playlistHint(p)}</span>
 									</span>
 								</label>
 							</li>

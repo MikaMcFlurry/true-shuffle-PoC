@@ -39,6 +39,16 @@ export const SPOTIFY_SCOPES = [
 	"user-modify-playback-state",
 ];
 
+// Opt-in only. Playback uses /me/player, discovery uses local history and
+// the playlists we create and write are private.
+export const SPOTIFY_SCOPES_MINIMAL = SPOTIFY_SCOPES.filter(
+	(scope) =>
+		!["playlist-modify-public", "user-top-read", "user-read-currently-playing"].includes(scope),
+);
+
+export const SPOTIFY_CONFIG_MESSAGE =
+	"true-shuffle kann sich gerade nicht bei Spotify ausweisen. Deine Anmeldung bleibt gespeichert.";
+
 export interface SpotifyEndpoints {
 	accountsBase: string;
 	apiBase: string;
@@ -56,15 +66,21 @@ export interface SpotifyTokens {
 	/** Epoch ms. */
 	expiresAt: number;
 	scope: string;
+	/** Written since 1.4.3, which notes the day of the sign-in; older versions drop it. */
+	dated?: true;
 }
 
 export interface TokenStore {
 	get(): Promise<SpotifyTokens | null>;
 	set(tokens: SpotifyTokens): Promise<void>;
+	refreshFailed?(kind: "auth" | "auth_config"): void;
+	/** Until when nothing automatic asks the token endpoint again (a refused app login). */
+	refreshHold?(): number | null;
 }
 
 export type SpotifyErrorKind =
 	| "auth" // refresh token revoked or expired — the listener must sign in again
+	| "auth_config" // the app could not authenticate, keep the listener’s grant
 	| "premium" // the player refused because the account is not Premium
 	| "no_device" // nothing to play on
 	| "restricted" // the device does not accept remote commands
@@ -112,6 +128,8 @@ export interface RequestDeadline {
 /** Counts external requests made during one Worker/DO invocation. */
 export class RequestBudget {
 	used = 0;
+	/** A refused login renewal counts for the whole invocation, whichever client met it. */
+	refreshError?: SpotifyError;
 	constructor(
 		readonly limit: number,
 		readonly deadline: RequestDeadline | null = null,
@@ -225,6 +243,12 @@ export interface ClientOptions {
 	requestTimeoutMs?: number;
 	singleTransport?: boolean;
 	allowUnknownRetry?: boolean;
+	/**
+	 * With allowUnknownRetry false: the one operation an explicit listener
+	 * request may try once despite an unknown hold (1.4.2, Likes retry). Every
+	 * other held operation stays blocked; a second failure blocks it again.
+	 */
+	unknownRetryOperation?: string;
 	/** Deterministic timeout injection for the transport harness. */
 	timeoutSignal?: (timeoutMs: number) => AbortSignal;
 }
@@ -239,6 +263,11 @@ export class SpotifyClient {
 	private refreshes = 0;
 
 	constructor(private readonly o: ClientOptions) {}
+
+	/** The single operation this client may try once despite an unknown hold, if any. */
+	get unknownRetryFor(): string | undefined {
+		return this.o.allowUnknownRetry === false ? this.o.unknownRetryOperation : undefined;
+	}
 
 	/** Requests this invocation may still make. */
 	get requestsLeft(): number {
@@ -293,7 +322,8 @@ export class SpotifyClient {
 			c?.operation === operation &&
 			((c.until !== null && c.until > this.o.now()) ||
 				(c.until === null &&
-					(this.failedOperations.has(operation) || this.o.allowUnknownRetry === false)))
+					(this.failedOperations.has(operation) ||
+						(this.o.allowUnknownRetry === false && this.o.unknownRetryOperation !== operation))))
 		) {
 			await this.metric(endpoint, category, 429, "blocked", c.reason, c.retryAfter, method);
 			throw new SpotifyError(
@@ -409,13 +439,15 @@ export class SpotifyClient {
 		redirectUri: string,
 		state: string,
 		challenge: string,
+		minimalScopes?: string,
 	): string {
 		const u = new URL(`${e.accountsBase}/authorize`);
 		u.searchParams.set("client_id", e.clientId);
 		u.searchParams.set("response_type", "code");
 		u.searchParams.set("redirect_uri", redirectUri);
 		u.searchParams.set("state", state);
-		u.searchParams.set("scope", SPOTIFY_SCOPES.join(" "));
+		const scopes = minimalScopes === "true" ? SPOTIFY_SCOPES_MINIMAL : SPOTIFY_SCOPES;
+		u.searchParams.set("scope", scopes.join(" "));
 		u.searchParams.set("code_challenge_method", "S256");
 		u.searchParams.set("code_challenge", challenge);
 		return u.toString();
@@ -507,9 +539,21 @@ export class SpotifyClient {
 	}
 
 	private async token(force = false): Promise<string> {
+		if (this.o.budget.refreshError) throw this.o.budget.refreshError;
 		let t = this.cached ?? (await this.o.tokens.get());
 		if (!t) throw new SpotifyError("auth", "Nicht mit Spotify verbunden");
 		if (force || t.expiresAt - this.o.now() < 120_000) {
+			// Nobody asked: the app's own login was refused a moment ago. Only what
+			// a listener does (or the end of the wait) tries the renewal again.
+			const hold = this.o.allowUnknownRetry === false ? this.o.tokens.refreshHold?.() : null;
+			if (hold && hold > this.o.now())
+				throw new SpotifyError(
+					"auth_config",
+					SPOTIFY_CONFIG_MESSAGE,
+					0,
+					hold - this.o.now(),
+					"held",
+				);
 			t = await this.refresh(t);
 		}
 		this.cached = t;
@@ -551,6 +595,32 @@ export class SpotifyClient {
 				"POST /api/token",
 			);
 		}
+		if (res.status === 400 || res.status === 401) {
+			// Only the OAuth error code on the refresh exchange can revoke the
+			// stored grant. An empty, malformed or unfamiliar response cannot.
+			const body = (await res.json().catch(() => null)) as SpErrorBody | null;
+			const lost = body?.error === "invalid_grant";
+			const kind = lost ? "auth" : "auth_config";
+			this.cached = null;
+			const refused = new SpotifyError(
+				kind,
+				lost ? "Spotify-Anmeldung abgelaufen — bitte neu verbinden" : SPOTIFY_CONFIG_MESSAGE,
+				res.status,
+			);
+			this.o.budget.refreshError = refused;
+			this.o.tokens.refreshFailed?.(kind);
+			await this.metric(
+				"/api/token",
+				"refresh",
+				res.status,
+				"auth",
+				undefined,
+				null,
+				"POST",
+				startedAt,
+			);
+			throw refused;
+		}
 		if (!res.ok) {
 			const e = await this.failure(res, "/api/token", "POST");
 			await this.metric(
@@ -563,14 +633,6 @@ export class SpotifyClient {
 				"POST",
 				startedAt,
 			);
-			// invalid_grant / invalid_client: the grant is gone for good.
-			if (res.status === 400 || res.status === 401) {
-				throw new SpotifyError(
-					"auth",
-					"Spotify-Anmeldung abgelaufen — bitte neu verbinden",
-					res.status,
-				);
-			}
 			throw e;
 		}
 		await this.confirmedMetric(
@@ -591,6 +653,7 @@ export class SpotifyClient {
 			refreshToken: r.refresh_token ?? t.refreshToken,
 			expiresAt: this.o.now() + r.expires_in * 1000,
 			scope: r.scope ?? t.scope,
+			...(t.dated ? { dated: t.dated } : {}),
 		};
 		await this.o.tokens.set(next);
 		return next;
@@ -603,7 +666,7 @@ export class SpotifyClient {
 	async request<T>(
 		inputMethod: string,
 		path: string,
-		opts: { query?: Query; body?: unknown } = {},
+		opts: { query?: Query; body?: unknown; noAuthRetry?: boolean; notAfter?: number } = {},
 	): Promise<T | null> {
 		const method = inputMethod.toUpperCase();
 		const url = new URL(path.startsWith("http") ? path : `${this.o.endpoints.apiBase}${path}`);
@@ -621,6 +684,18 @@ export class SpotifyClient {
 			await this.guard(endpoint, category, method);
 			const token = await this.token(forced);
 			const fence = await this.guard(endpoint, category, method);
+			if (opts.notAfter !== undefined && this.o.now() > opts.notAfter)
+				throw new SpotifyError(
+					"network",
+					"Zu spät für diesen Befehl; nichts wurde gesendet",
+					0,
+					0,
+					"too_late",
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
 			this.o.budget.take();
 			const startedAt = this.o.now();
 			let res: Response;
@@ -644,6 +719,32 @@ export class SpotifyClient {
 					0,
 					0,
 					undefined,
+					null,
+					undefined,
+					endpoint,
+					`${method} ${endpoint}`,
+				);
+			}
+			if (opts.noAuthRetry && res.status === 401) {
+				// Not sent again on its own (an automatic start must look first): the
+				// login is renewed for the next request, and the caller decides.
+				await this.metric(
+					endpoint,
+					category,
+					res.status,
+					"auth",
+					undefined,
+					null,
+					method,
+					startedAt,
+				);
+				await this.token(true);
+				throw new SpotifyError(
+					"auth",
+					"Spotify hat die Anmeldung erneuert; nichts wurde gesendet",
+					401,
+					0,
+					"not_retried",
 					null,
 					undefined,
 					endpoint,
@@ -758,14 +859,6 @@ export class SpotifyClient {
 		});
 	}
 
-	topArtists(
-		range: "short_term" | "medium_term" | "long_term" = "medium_term",
-	): Promise<SpPaging<SpArtist> | null> {
-		return this.request<SpPaging<SpArtist>>("GET", "/me/top/artists", {
-			query: { limit: 50, time_range: range },
-		});
-	}
-
 	// ---------------------------------------------------------------------
 	// Playlists we own (the station decks)
 	// ---------------------------------------------------------------------
@@ -837,8 +930,14 @@ export class SpotifyClient {
 		position?: number;
 		progressMs?: number;
 		deviceId?: string | null;
+		/** A 401 is not sent again on its own (automatic continuation, 1.4.2). */
+		noAuthRetry?: boolean;
+		/** Not sent at all after this time (automatic continuation, 1.4.2). */
+		notAfter?: number;
 	}): Promise<unknown> {
 		return this.request("PUT", "/me/player/play", {
+			noAuthRetry: opts.noAuthRetry,
+			notAfter: opts.notAfter,
 			query: { device_id: opts.deviceId ?? undefined },
 			body: {
 				context_uri: opts.contextUri,

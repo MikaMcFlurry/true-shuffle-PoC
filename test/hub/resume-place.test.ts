@@ -159,6 +159,7 @@ describe("one play is counted once", () => {
 				end: number;
 				contextUri: string | null;
 				track: unknown;
+				origin: "private";
 			}): unknown;
 		};
 		expect(
@@ -169,6 +170,7 @@ describe("one play is counted once", () => {
 				end: at,
 				contextUri: h.hub.savedSession(id)!.contextUri,
 				track,
+				origin: "private",
 			}),
 		).not.toBeNull();
 		expect(count()).toBe(1);
@@ -397,6 +399,7 @@ describe("a new play of the same song counts again (RESUME-03)", () => {
 			end: number;
 			contextUri: string | null;
 			track: unknown;
+			origin: "private";
 		}): unknown;
 	};
 
@@ -421,6 +424,7 @@ describe("a new play of the same song counts again (RESUME-03)", () => {
 				end: at,
 				contextUri: ctx,
 				track,
+				origin: "private",
 			}),
 		).not.toBeNull();
 		const count = () =>

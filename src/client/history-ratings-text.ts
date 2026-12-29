@@ -5,10 +5,18 @@
  */
 
 import { type Phase, busy as ratingBusy, ratingName, type SongRating } from "./history-ratings";
+import { heartOff } from "./switch-text";
 
 /** What a song's rating line says, by what happened last. */
 export function ratingLine(value: -1 | 0 | 1, s: SongRating | null): string {
-	const now = value === 1 ? "Favorit." : value === -1 ? "Kommt nie wieder." : "";
+	const now =
+		value === 1
+			? heartOff()
+				? "Wird öfter gespielt."
+				: "Favorit."
+			: value === -1
+				? "Kommt nie wieder."
+				: "";
 	const r = s?.receipt;
 	const phase: Phase = s?.phase ?? "idle";
 	switch (phase) {

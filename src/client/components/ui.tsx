@@ -3,7 +3,7 @@
  * the station colour. None of them holds state.
  */
 
-import { ArrowLeft, Music2 } from "lucide-preact";
+import { ArrowLeft, ExternalLink, Music2 } from "lucide-preact";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { PRESETS } from "../../core/mix";
@@ -58,6 +58,30 @@ export function Cover(props: { src: string | null | undefined; class?: string; e
 			decoding="async"
 			onError={() => setFailed(src)}
 		/>
+	);
+}
+
+export function SpotifyLink({
+	id,
+	type = "track",
+	about,
+}: {
+	id: string;
+	type?: "playlist" | "track";
+	/** Named for screen readers where several such links stand in one list. */
+	about?: string;
+}) {
+	if (!/^[a-zA-Z0-9]+$/.test(id)) return null;
+	return (
+		<a
+			class={type === "playlist" ? "key spotify-link" : "spotify-link"}
+			href={`https://open.spotify.com/${type}/${id}`}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			<ExternalLink size={type === "playlist" ? 18 : 16} aria-hidden="true" /> Auf Spotify öffnen
+			{about ? <span class="sr-only"> – {about}</span> : null}
+		</a>
 	);
 }
 

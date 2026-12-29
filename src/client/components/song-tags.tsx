@@ -4,6 +4,7 @@
  */
 
 import type { SlotKind } from "../../core/types";
+import { heartOff } from "../switch-text";
 import { type SongFactsView, songTags } from "./song-tags-text";
 
 export { factsOf, type SongFactsView, songTags } from "./song-tags-text";
@@ -27,11 +28,12 @@ export function SongTags(props: {
 		props.history ?? false,
 	);
 	if (!tags.length) return null;
+	const neutral = heartOff();
 	return (
 		<ul class={`tags${props.class ? ` ${props.class}` : ""}`} aria-label="Über diesen Song">
 			{tags.map((t) => (
 				<li key={t.text} class={`tag tag--${t.tone}`}>
-					{t.text}
+					{neutral && t.tone === "fav" ? "Öfter" : t.text}
 				</li>
 			))}
 		</ul>
