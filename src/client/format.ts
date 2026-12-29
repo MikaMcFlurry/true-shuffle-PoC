@@ -47,6 +47,17 @@ export function clock(at: number): string {
 	return tf.format(at);
 }
 
+const tsf = new Intl.DateTimeFormat("de-DE", {
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
+});
+
+/** The time with seconds: two plays in one minute told apart (1.4.4). */
+export function clockSeconds(at: number): string {
+	return tsf.format(at);
+}
+
 export function day(at: number): string {
 	const d = new Date(at);
 	const today = new Date();

@@ -45,7 +45,7 @@ import {
 	skipsWeigh,
 } from "../../core/memory";
 import { DAY_MS, emptyMemory } from "../../core/types";
-import type { AppState, DeviceView, HistoryEntry } from "../../shared/api";
+import type { AppState, DeviceView, HistoryCursor, HistoryEntry } from "../../shared/api";
 import { ApiError, api, type NativeDevice } from "../api";
 import { FeatureGate, RuleList } from "../components/compliance";
 import { buildLine, loadedLine, ReleaseNotes } from "../components/release-notes";
@@ -53,7 +53,8 @@ import { factsOf, SongTags } from "../components/song-tags";
 import { SpotifyStatus } from "../components/spotify-availability";
 import { SpotifyFallback } from "../components/spotify-fallback";
 import { Cover, PageBar, Section, SpotifyLink } from "../components/ui";
-import { clock, DECK_PREFIX, day, num, SEP } from "../format";
+import { clock, clockSeconds, DECK_PREFIX, day, num, SEP } from "../format";
+import { appendPage, playKey, readPage, sameCursor, sameMinute } from "../history-pages";
 import { historyPreview, usePreview } from "../history-preview";
 import {
 	lastSaid,
@@ -447,8 +448,25 @@ export function HistoryScreen() {
 	const playing = ready?.nowPlaying?.isPlaying
 		? { id: ready.nowPlaying.id, native: ready.session?.controller?.kind === "home-assistant" }
 		: null;
-	const [items, setItems] = useState<HistoryEntry[] | null>(null);
-	const [more, setMore] = useState(true);
+	const [list, setList] = useState<{ account: string | null; items: HistoryEntry[] } | null>(null);
+	// Only the list of the account shown now (1.4.4): right after a switch,
+	// before the reload, nothing of the account before.
+	const items = list && list.account === account ? list.items : null;
+	const setItems = (f: (prev: HistoryEntry[] | null) => HistoryEntry[] | null) =>
+		setList((l) => {
+			const next = f(l && l.account === account ? l.items : null);
+			return next ? { account, items: next } : null;
+		});
+	// Where the next page starts; null when nothing older is stored (1.4.4).
+	const [next, setNext] = useState<HistoryCursor | null>(null);
+	const more = next !== null;
+	// 1.4.4: which list a page answers. A reload starts a new one: a page asked
+	// for the list before (still on its way) is not added to it. One page is
+	// asked for at a time, synchronously guarded (a second tap before the
+	// button shows „Lädt …“ asks nothing).
+	const listRef = useRef(0);
+	const loadingRef = useRef(false);
+	const nextRef = useRef<HistoryCursor | null>(null);
 	// S1: the search. Typed text is searched here, 200 ms after the last key.
 	const [query, setQuery] = useState("");
 	const [asked, setAsked] = useState("");
@@ -492,6 +510,8 @@ export function HistoryScreen() {
 		};
 	}, [asked, whose]);
 	const [loading, setLoading] = useState(false);
+	// What „Ältere laden“ did, for a screen reader (the key keeps its focus while it loads).
+	const [said, setSaid] = useState("");
 	const [err, setErr] = useState<string | null>(null);
 	// A list answers only the page that asked, for the account it asked for:
 	// one arriving after leaving the page, or after signing out and in (even
@@ -507,41 +527,70 @@ export function HistoryScreen() {
 	useEffect(() => {
 		// What this app had rated when the list was asked for (see takeListed).
 		const read = startListRead();
-		setItems(null);
+		const list = ++listRef.current;
+		loadingRef.current = false;
+		nextRef.current = null;
+		setItems(() => null);
+		setNext(null);
 		setErr(null);
 		setLoading(false);
+		setSaid("");
 		api
-			.history()
+			.historyPage()
 			.then((x) => {
-				if (!alive.current || !takeListed(x, read, true)) return;
-				setItems(x);
-				setMore(x.length >= PAGE);
+				const page = readPage(x, PAGE);
+				if (list !== listRef.current) return;
+				if (!alive.current || !takeListed(page.entries, read, true)) return;
+				setItems(() => appendPage([], page.entries));
+				nextRef.current = page.next;
+				setNext(page.next);
 			})
 			.catch((e: Error) => {
-				if (current(read.gen)) setErr(e.message);
+				if (list === listRef.current && current(read.gen)) setErr(e.message);
 			});
 	}, [account]);
 	const loadMore = () => {
-		const last = items?.[items.length - 1];
-		if (!last || loading) return;
+		const from = nextRef.current;
+		if (!from || loadingRef.current) return;
 		const read = startListRead();
 		const gen = read.gen;
+		const list = listRef.current;
+		loadingRef.current = true;
 		setLoading(true);
+		setSaid("Lädt ältere Einträge …");
 		setErr(null);
+		const mine = () => list === listRef.current && sameCursor(from, nextRef.current);
 		api
-			.history(last.playedAt)
+			.historyPage(from)
 			.then((x) => {
-				if (!alive.current || !takeListed(x, read, false)) return;
-				setItems((prev) => [...(prev ?? []), ...x]);
-				setMore(x.length >= PAGE);
+				const page = readPage(x, PAGE);
+				if (!mine() || !alive.current || !takeListed(page.entries, read, false)) return;
+				setItems((prev) => appendPage(prev ?? [], page.entries));
+				nextRef.current = page.next;
+				setNext(page.next);
+				setSaid(
+					page.entries.length === 0
+						? page.next
+							? "Keine anzeigbaren Einträge auf dieser Seite. Älteres ist gespeichert."
+							: "Keine weiteren anzeigbaren Einträge."
+						: page.next
+							? "Ältere Einträge geladen."
+							: "Ältere Einträge geladen. Älteres ist nicht gespeichert.",
+				);
 			})
 			.catch((e: Error) => {
-				if (current(gen)) setErr(e.message);
+				if (mine() && current(gen)) {
+					setErr(e.message);
+					setSaid("");
+				}
 			})
 			.finally(() => {
+				if (list !== listRef.current) return;
+				loadingRef.current = false;
 				if (current(gen)) setLoading(false);
 			});
 	};
+	const twins = sameMinute(items ?? []);
 	const groups: [string, HistoryEntry[]][] = [];
 	for (const it of items ?? []) {
 		const d = day(it.playedAt);
@@ -564,6 +613,11 @@ export function HistoryScreen() {
 			/>
 			<p class="sr-only" role="status" aria-live="polite">
 				{lastSaid()}
+			</p>
+			{/* What „Ältere laden“ did, apart from the ratings' status line; mounted
+			    through a search, so nothing is said again. */}
+			<p class="sr-only hist-more__said" aria-live="polite">
+				{said}
 			</p>
 			{/* The sample's own announcements, apart from the ratings' status line. */}
 			<p class="sr-only hist-preview__said" aria-live="polite">
@@ -597,7 +651,7 @@ export function HistoryScreen() {
 			{asked.trim() ? null : (
 				<>
 					{!items && !err ? <div class="skeleton" style={{ height: "300px" }} /> : null}
-					{items && items.length === 0 ? (
+					{items && items.length === 0 && !more ? (
 						<p class="empty-state">
 							Noch nichts gehört. Sobald du etwas in Spotify hörst, steht es hier, egal ob über
 							true-shuffle oder nicht.
@@ -605,12 +659,17 @@ export function HistoryScreen() {
 					) : null}
 					{groups.map(([d, list], gi) => (
 						<Section key={d} title={d} id={`verlauf-${gi}`}>
-							<ol class="list hist">
+							<ol
+								class={
+									list.some((t) => twins.has(playKey(t))) ? "list hist hist--seconds" : "list hist"
+								}
+							>
 								{list.map((t) => (
 									<RatedHistoryRow
-										key={`${t.id}-${t.playedAt}`}
+										key={playKey(t)}
 										t={t}
 										playing={playing?.id === t.id ? playing : null}
+										seconds={twins.has(playKey(t))}
 									/>
 								))}
 							</ol>
@@ -621,8 +680,20 @@ export function HistoryScreen() {
 							Verlauf nicht geladen: {err}
 						</p>
 					) : null}
-					{items && items.length > 0 && more ? (
-						<button type="button" class="key key--wide" disabled={loading} onClick={loadMore}>
+					{items && items.length === 0 && more ? (
+						<p class="empty-state">
+							Die neuesten Einträge lassen sich nicht anzeigen, weil ihre Songdaten fehlen. Ältere
+							sind gespeichert.
+						</p>
+					) : null}
+					{items && more ? (
+						<button
+							type="button"
+							class="key key--wide"
+							aria-disabled={loading}
+							aria-busy={loading}
+							onClick={loadMore}
+						>
 							{loading ? "Lädt …" : "Ältere laden"}
 						</button>
 					) : null}
@@ -651,6 +722,17 @@ const BERLIN = new Intl.DateTimeFormat("de-DE", {
 	year: "numeric",
 	hour: "2-digit",
 	minute: "2-digit",
+});
+// 1.4.4: in the opened list of plays, two of one minute are told apart.
+const BERLIN_SECONDS = new Intl.DateTimeFormat("de-DE", {
+	timeZone: "Europe/Berlin",
+	weekday: "short",
+	day: "numeric",
+	month: "short",
+	year: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
 });
 
 function SearchResults({
@@ -693,7 +775,7 @@ function SearchResults({
 							<ul class="hist-hit__times">
 								{h.plays.map((at) => (
 									<li key={at}>
-										<time dateTime={new Date(at).toISOString()}>{BERLIN.format(at)}</time>
+										<time dateTime={new Date(at).toISOString()}>{BERLIN_SECONDS.format(at)}</time>
 									</li>
 								))}
 							</ul>
@@ -710,7 +792,16 @@ function SearchResults({
  * on the deck) and "Nie wieder" say whether they are set and set or clear it;
  * one change at a time per song, in every row of that song.
  */
-function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: boolean } | null }) {
+function RatedHistoryRow({
+	t,
+	playing,
+	seconds = false,
+}: {
+	t: HistoryEntry;
+	playing: { native: boolean } | null;
+	/** Another play of this song in the same minute: the time with seconds (1.4.4). */
+	seconds?: boolean;
+}) {
 	const { value, s } = ratingShown(t);
 	const working = ratingBusy(s);
 	const fav = useRef<HTMLButtonElement>(null);
@@ -734,7 +825,7 @@ function RatedHistoryRow({ t, playing }: { t: HistoryEntry; playing: { native: b
 	return (
 		<li ref={row} class="hist-row hist-row--rated" aria-busy={working}>
 			<time class="hist-row__time" dateTime={new Date(t.playedAt).toISOString()}>
-				{clock(t.playedAt)}
+				{seconds ? clockSeconds(t.playedAt) : clock(t.playedAt)}
 			</time>
 			<Cover src={t.imageUrl} />
 			<span class="hist-row__main">

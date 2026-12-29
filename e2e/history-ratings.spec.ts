@@ -840,7 +840,7 @@ test.describe("ratings right in the Verlauf", () => {
 			await gate;
 			await route.fallback();
 		};
-		await page.route("**/api/history?limit=60", hold);
+		await page.route("**/api/history?limit=60&v=2", hold);
 		await nav.getByRole("link", { name: "Verlauf" }).click();
 		await expect(page.locator(".skeleton")).toBeVisible();
 		await expect(rows(page)).toHaveCount(0);
@@ -849,7 +849,7 @@ test.describe("ratings right in the Verlauf", () => {
 		await expect(never(row)).toHaveAttribute("aria-pressed", "true");
 		await expect(fav(row)).toHaveAttribute("aria-pressed", "false");
 		await expect(line(row)).not.toHaveText(/Gespeichert: Favorit/);
-		await page.unroute("**/api/history?limit=60", hold);
+		await page.unroute("**/api/history?limit=60&v=2", hold);
 		// Acting on it stores on the rating shown.
 		await fav(row).click();
 		await expect(line(row)).toHaveText(/^Gespeichert: Favorit\./);

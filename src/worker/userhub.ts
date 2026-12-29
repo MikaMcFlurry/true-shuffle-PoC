@@ -675,6 +675,9 @@ export class UserHub extends DurableObject<Env> {
 	history(epoch: number, limit: number, before?: number) {
 		return this.session(epoch, () => this.hub().history(limit, before));
 	}
+	historyPage(epoch: number, limit: number, cursor?: { at: number; id: string }) {
+		return this.session(epoch, () => this.hub().historyPage(limit, cursor));
+	}
 	historySearch(epoch: number, since?: number) {
 		return this.session(epoch, () => this.hub().historySearch(since));
 	}

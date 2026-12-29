@@ -705,6 +705,18 @@ export interface LikesView {
 	sync: LikesSyncState;
 }
 
+/** Where the next Verlauf page starts: the last stored play of this one (1.4.4). */
+export interface HistoryCursor {
+	at: number;
+	id: string;
+}
+
+/** One Verlauf page (GET /api/history?v=2): `next` is null when nothing older is stored. */
+export interface HistoryPage {
+	entries: HistoryEntry[];
+	next: HistoryCursor | null;
+}
+
 /** S1: the Verlauf grouped by song for the search (GET /api/history/search). */
 export interface HistorySearchAnswer {
 	/** The newest play included: ask again with `since` = this for only what came after. */

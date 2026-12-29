@@ -26,16 +26,15 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-12-28",
+	date: "2026-12-29",
 	changes: Object.freeze([
-		"Auch Playlists anderer können Kassetten werden. Gibt Spotify keine Songs daraus frei, sagt true-shuffle das klar.",
-		"Lehnt Spotify „Neu mischen“ ab oder fehlt ein Gerät, bleiben deine Warteschlange und deine gespeicherte Stelle erhalten.",
-		"Ein Anmeldefehler der App trennt dich nicht von Spotify. Kennt sie den Tag deiner Anmeldung, erinnert sie dich vor deren Ablauf.",
-		"Songs und Kassetten öffnest du direkt in Spotify; „Mehr“ zeigt unter „App“, welche Funktionen freigegeben sind.",
+		"Beim Nachladen im Verlauf erscheint kein Eintrag mehr doppelt, auch bei schnellem Doppeltipp oder verspäteter Antwort.",
+		"Steht ein Song mehrmals in derselben Minute im Verlauf, zeigt die Liste diese Einträge mit Sekunden.",
+		"„Ältere laden“ bleibt, solange Älteres gespeichert ist; zeitgleiche Einträge an einer Seitengrenze fehlen nicht mehr.",
 	]),
 
 	known:
-		"Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten erfolgreichen Abgleich kürzer sein oder Songs doppelt enthalten.",
+		"Schon gespeicherte doppelte Einträge bleiben im Verlauf stehen. Doppelt gespeicherte Hördurchgänge entstehen weiter wie bisher, etwa bei Gast-Songs aus der App, sehr langen Songs, langen Pausen oder Einträgen, die Spotify erneut meldet. Ein Eintrag kann auch zweimal zählen, zwei kurze Durchgänge desselben Songs können als ein Eintrag erscheinen, und selten wird ein Gast-Song dir zugerechnet oder einer deiner Songs als Gast markiert. Zwei Einträge in derselben Sekunde sehen auch mit Sekunden gleich aus. Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten erfolgreichen Abgleich kürzer sein oder Songs doppelt enthalten.",
 });
 
 /** "1.2.3" as numbers; anything else (a pre-release, a word) is no version here. */

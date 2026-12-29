@@ -214,6 +214,18 @@
 		border-bottom: 1px solid var(--rule);
 	}
 
+	/* A day with seconds shown: every row of it the same time column, so covers and titles stay in line. */
+	.hist--seconds > .hist-row {
+		grid-template-columns: minmax(4.6em, max-content) 48px minmax(0, 1fr) auto;
+	}
+
+	@media (max-width: 359px) {
+		.hist-row {
+			gap: 8px;
+			padding: 8px 10px;
+		}
+	}
+
 	.hist > .hist-row:last-child {
 		border-bottom: 0;
 	}

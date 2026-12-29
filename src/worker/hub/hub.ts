@@ -96,7 +96,9 @@ import type {
 	AppState,
 	ContinueAfterView,
 	DeviceView,
+	HistoryCursor,
 	HistoryEntry,
+	HistoryPage,
 	HistoryRateAnswer,
 	HistoryRatingLookup,
 	HistoryRatingReceipt,
@@ -10762,6 +10764,37 @@ export class HubCore {
 			Math.min(200, Math.max(1, limit)),
 		);
 		return this.historyEntries(rows);
+	}
+
+	/**
+	 * One page of the Verlauf, newest first, after `cursor` (1.4.4). The
+	 * cursor is the play's whole key (time and song), so two songs stamped in
+	 * the same millisecond are neither skipped nor shown twice at a page
+	 * boundary, and the order is the same on every read. `next` comes from the
+	 * stored rows, not from the shown ones: a play whose song cannot be named
+	 * (no stored metadata, not in the catalog) is left out of `entries` but
+	 * never makes the Verlauf look ended. One extra row read tells whether
+	 * there is more.
+	 */
+	historyPage(limit = 60, cursor?: HistoryCursor): HistoryPage {
+		const n = Math.min(200, Math.max(1, Math.floor(Number.isFinite(limit) ? limit : 60)));
+		const rows = cursor
+			? this.db.all<PlayRow>(
+					`SELECT played_at, track_id, meta, station_id, ignored, lane FROM plays WHERE (played_at, track_id) < (?, ?) ORDER BY played_at DESC, track_id DESC LIMIT ?`,
+					cursor.at,
+					cursor.id,
+					n + 1,
+				)
+			: this.db.all<PlayRow>(
+					`SELECT played_at, track_id, meta, station_id, ignored, lane FROM plays ORDER BY played_at DESC, track_id DESC LIMIT ?`,
+					n + 1,
+				);
+		const page = rows.slice(0, n);
+		const last = page[page.length - 1];
+		return {
+			entries: this.historyEntries(page),
+			next: rows.length > n && last ? { at: last.played_at, id: last.track_id } : null,
+		};
 	}
 
 	/**

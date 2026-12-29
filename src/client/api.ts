@@ -5,7 +5,9 @@ import type {
 	ContinueAfterView,
 	DeviceView,
 	GenreAnswer,
+	HistoryCursor,
 	HistoryEntry,
+	HistoryPage,
 	HistoryRateAnswer,
 	HistoryRatingLookup,
 	HistoryRatingReceipt,
@@ -338,6 +340,12 @@ export const api = {
 		call<HistorySearchAnswer>("GET", `/api/history/search${since ? `?since=${since}` : ""}`),
 	history: (before?: number) =>
 		call<HistoryEntry[]>("GET", `/api/history?limit=60${before ? `&before=${before}` : ""}`),
+	/** 1.4.4: one Verlauf page after `cursor` (an older server answers with the bare list). */
+	historyPage: (cursor?: HistoryCursor | null) =>
+		call<HistoryPage | HistoryEntry[]>(
+			"GET",
+			`/api/history?limit=60&v=2${cursor ? `&before=${cursor.at}&beforeId=${encodeURIComponent(cursor.id)}` : ""}`,
+		),
 	/**
 	 * A listening sample for one Verlauf row (docs/HISTORY_PREVIEW.md). A POST
 	 * only so no other site can trigger it; it changes nothing, so it is not

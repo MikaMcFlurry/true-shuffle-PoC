@@ -819,6 +819,27 @@ app.get("/api/history/export", async (c) => {
 });
 
 app.get("/api/history", (c) => {
+	// 1.4.4: a page with its own cursor and end signal; without v=2 the old
+	// bare list, for an app still open from before the update.
+	if (c.req.query("v") === "2") {
+		// A cursor is both parts or none: a whole number of milliseconds and a song id.
+		const rawAt = c.req.query("before");
+		const id = c.req.query("beforeId");
+		let cursor: { at: number; id: string } | undefined;
+		if (rawAt !== undefined || id !== undefined) {
+			const at = rawAt !== undefined && /^\d{1,16}$/.test(rawAt) ? Number(rawAt) : Number.NaN;
+			if (!Number.isSafeInteger(at) || !id || id.length > 200)
+				return c.json(
+					{ error: { code: "bad_cursor", message: "Ungültige Stelle im Verlauf." } },
+					400,
+				);
+			cursor = { at, id };
+		}
+		return unwrap(
+			c,
+			c.var.hub.historyPage(c.var.epoch, Number(c.req.query("limit") ?? 60), cursor),
+		);
+	}
 	const before = c.req.query("before");
 	return unwrap(
 		c,
