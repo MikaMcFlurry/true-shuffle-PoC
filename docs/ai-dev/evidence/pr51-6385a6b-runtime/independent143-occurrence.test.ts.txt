@@ -1,0 +1,14 @@
+import { expect,it } from 'vitest';
+import { onboarded } from './harness';
+import type { Deck } from '../../src/core/deck';
+it('rollback preserves separate passed occurrences of one track',async()=>{
+ const h=await onboarded({tracks:12,playlists:[12]});const st=h.stationIds[0]!;
+ const id=[...h.fake.tracks.keys()][0]!;const at=h.clock.t;
+ const a={id,st,at:at-120000,seen:true},b={id,st,at:at-60000,seen:true};
+ const deck:Deck={version:1,items:[{id,kind:'fresh',state:'passed',at:a.at,seen:true},{id,kind:'fresh',state:'passed',at:b.at,seen:true}],writtenAt:at-180000,lastIndex:1,lastObservedAt:at};
+ h.sql.run("INSERT INTO kv(k,v) VALUES('pending_skips',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",JSON.stringify([b]));
+ const result=(h.hub as unknown as {takeBackPasses(d:Deck,c:typeof a[]):Deck}).takeBackPasses(deck,[a,b]);
+ console.log(JSON.stringify({states:result.items.map(i=>({state:i.state,at:i.at,booked:i.booked})),a,b}));
+ expect(result.items[0]!.state).toBe('skipped');
+ expect(result.items[1]!.state).toBe('passed');
+});

@@ -1,0 +1,138 @@
+{
+  "schema_version": "pr-integrated-review-1",
+  "observed_at": "2026-12-29T05:41:04.657347+00:00",
+  "pr": 51,
+  "source": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+  "baseline": "2fc0e38243d0ccf7a96cdb7de750ed52d2e896bb",
+  "target_branch": "codex/implement-cloudflare-restart",
+  "target_sha": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "actual_pr_base": "release/1.3.0",
+  "deployed_source_annotation": "3d07f635238b818d071f587249fc54aa2e2d734f",
+  "docs_only_delta": [
+    "AGENTS.md",
+    "docs/releases/1.4.3.md"
+  ],
+  "related_prs": [
+    {
+      "pr": 50,
+      "relation": "ancestor; included in PR51; do not independently redeploy intermediate1.4.2"
+    },
+    {
+      "pr": 51,
+      "relation": "combined1.4.3a/b/c plus inherited1.4.2"
+    },
+    {
+      "pr": 49,
+      "relation": "review documentation only; no application changes"
+    }
+  ],
+  "author_completion_comment": false,
+  "verdict": "NOT_READY",
+  "independence": "FRESH",
+  "reviewer_merged": false,
+  "reviewer_deployed": false,
+  "reviewer_rolled_back": false,
+  "deployment": {
+    "id": "97c69f4f-20d4-4244-8619-459c95c54994",
+    "version": "dd909445-8236-4752-a80c-ce59dbbe9ab5",
+    "percentage": 100,
+    "externally_deployed": true
+  },
+  "checks": {
+    "setup": "PASS",
+    "typecheck": "PASS",
+    "lint": "PASS306 files",
+    "build": "PASS",
+    "wrangler_dry_run": "PASS no upload",
+    "full_check": "PASS exit0:1547PASS/3known L2-L7FAIL accepted by existing known-failure policy",
+    "initial_unit_invocation": "INVALIDATED: same1547pass/3known plus temporary reviewer probe discovered then removed before import; reviewer orchestration interference, not app defect. Preserved as unit-worker.log. Clean check.log supersedes it.",
+    "full_browser": "1 failed; 5 did not run; 163 passed (13.5m)",
+    "hub_scoped_review": "FRESH READY:78targeted+191regressionPASS; artificial nested-sync occurrence candidate rejected as unreachable through UserHub serialization",
+    "auth_controls_scoped_review": "FRESH READY:29targeted+2independentprobePASS; separate incoming-heart read recovery addendum NOT_READY",
+    "history_ui_scoped_review": "68targetedPASS;30k synthetic exact rows, privacy/order/guest checks; real Worker schema3 export and stale401, real+presentation-only UI cases",
+    "cto04_supplement": "6/6 real local Worker/FakeSpotify checks PASS with explicit zero-rating precondition; original full-run fixture failed and serial cases remain not-run",
+    "assertions": "Existing core functional assertions retained. Foreign-playlist access expectation changed deliberately;2robustness timeout limits20s→60s, unchanged assertion bodies.",
+    "public_readback": "Health/build2001.4.3/3d07f635238b;anon state/export401;CSRF403;invalidHA401/GET405;23/24assets byteequal, source map differs only in paths with equal sourcesContent/mappings",
+    "runtime_configuration": "CF runtime/bindingmetadata equal to1.4.2; namespaces/v1 preserved; COMPLIANCE and SPOTIFY_MINIMAL_SCOPES absent. Secret values not read."
+  },
+  "open_findings": [
+    {
+      "id": "R143-LIKES-READ-UNKNOWN",
+      "severity": "P2",
+      "blocking": true,
+      "title": "Incoming Spotify-heart import remains parked after an unknown GET cooldown; observed recovery requires reshuffle",
+      "inherited": true,
+      "evidence": "docs/ai-dev/evidence/pr51-6385a6b-runtime/likes-read-recovery.md"
+    },
+    {
+      "id": "R143-CTO04-FIXTURE",
+      "severity": "P2",
+      "blocking": true,
+      "title": "CTO04 assumes an unbanned seeded history row without establishing that precondition",
+      "affected": [
+        "e2e/cto-history-import.spec.ts:138",
+        "e2e/cto-history-import.spec.ts:246"
+      ],
+      "captured_actual": "The root full-run screenshot has Nie wieder already pressed and Kommt nie wieder before the CTO04 click; .hist-rate__hint absent. Original assertion times out on absent element.",
+      "expected": "CTO04 begins with a known unbanned rating, then verifies save−1, no playback movement, no player API calls, and undo to0.",
+      "cause_evidence": "playbackHint returns empty at value−1 (src/client/history-ratings-text.ts:84), unchanged vs2fc0e38. Hint span conditional remains unchanged. Seed chooses unique history song without rating filter/reset (line138), so precondition not guaranteed.",
+      "reproduction": "Seed a history row, set thumb−1, play same song, open Verlauf: Nie wieder pressed and no .hist-rate__hint. This is valid production state but fails the original test precondition.",
+      "repair_direction": "Make CTO04 fixture deterministically unbanned and assert that initial rating, restoring it at cleanup, or use a dedicated fresh listener. Retain all existing save/no-transport/same-song/undo assertions; do not bypass with .first or delete the hint assertion.",
+      "required_evidence": "Complete original browser suite green including serial follow-ons; retain failed root invocation.",
+      "evidence": "docs/ai-dev/evidence/pr51-6385a6b-runtime/cto04-addendum.json"
+    }
+  ],
+  "not_run": [
+    "Physical iPhone/Safari/PWA and real Spotify latency/quota/exact-end/snapshot behavior",
+    "Private Home Assistant/MA",
+    "Authenticated owner production journeys",
+    "Actual populated production restore",
+    "Exact deployed Worker bundle byte equivalence (metadata and public assets checked separately)"
+  ],
+  "rollback": "No new live outage established. Incoming-heart issue reproduces on1.4.2 as well, so no verified safer populated rollback. Reviewer performed none.",
+  "evidence_dir": "docs/ai-dev/evidence/pr51-6385a6b-runtime",
+  "github_checks": [
+    {
+      "name": "gate",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/actions/runs/52455313331/job/162275891974"
+    },
+    {
+      "name": "Workers Builds: true-shuffle",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/runs/162271121149"
+    },
+    {
+      "name": "visual",
+      "status": "completed",
+      "conclusion": "skipped",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/actions/runs/52455313331/job/162271093609"
+    },
+    {
+      "name": "browser",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/actions/runs/52455313331/job/162271091529"
+    },
+    {
+      "name": "checks",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/actions/runs/52455313331/job/162271091502"
+    },
+    {
+      "name": "changes",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+      "url": "https://github.com/MikaMcFlurry/true-shuffle-PoC/actions/runs/52455313331/job/162270975891"
+    }
+  ]
+}

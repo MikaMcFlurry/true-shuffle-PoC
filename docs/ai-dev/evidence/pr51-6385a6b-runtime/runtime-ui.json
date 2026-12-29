@@ -1,0 +1,95 @@
+{
+  "checks": [
+    {
+      "name": "anon refused",
+      "ok": true
+    },
+    {
+      "name": "own export shape",
+      "ok": true,
+      "rows": 0
+    },
+    {
+      "name": "no-store attachment",
+      "ok": true
+    },
+    {
+      "name": "runtime-390-day-home no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-390-day-menu no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-390-night-home no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-390-night-menu no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-1440-day-home no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-1440-day-menu no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-1440-night-home no overflow",
+      "ok": true
+    },
+    {
+      "name": "runtime-1440-night-menu no overflow",
+      "ok": true
+    },
+    {
+      "name": "stale session refused",
+      "ok": true,
+      "status": 401
+    },
+    {
+      "name": "foreign selector ignored",
+      "ok": true,
+      "rowsB": 0,
+      "rowsA": 0
+    }
+  ],
+  "screens": [
+    {
+      "name": "runtime-390-day-home",
+      "overflow": false
+    },
+    {
+      "name": "runtime-390-day-menu",
+      "overflow": false
+    },
+    {
+      "name": "runtime-390-night-home",
+      "overflow": false
+    },
+    {
+      "name": "runtime-390-night-menu",
+      "overflow": false
+    },
+    {
+      "name": "runtime-1440-day-home",
+      "overflow": false
+    },
+    {
+      "name": "runtime-1440-day-menu",
+      "overflow": false
+    },
+    {
+      "name": "runtime-1440-night-home",
+      "overflow": false
+    },
+    {
+      "name": "runtime-1440-night-menu",
+      "overflow": false
+    }
+  ],
+  "errors": []
+}

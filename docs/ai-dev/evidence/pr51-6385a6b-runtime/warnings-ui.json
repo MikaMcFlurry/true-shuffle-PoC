@@ -1,0 +1,57 @@
+{
+  "note": "Presentation-only mock of /api/state warnings; no provider behavior claim",
+  "checks": [
+    {
+      "width": 390,
+      "theme": "day",
+      "overflow": false,
+      "authFocusHref": "/auth/login"
+    },
+    {
+      "width": 390,
+      "theme": "night",
+      "overflow": false,
+      "authFocusHref": "/auth/login"
+    },
+    {
+      "width": 1440,
+      "theme": "day",
+      "overflow": false,
+      "authFocusHref": "/auth/login"
+    },
+    {
+      "width": 1440,
+      "theme": "night",
+      "overflow": false,
+      "authFocusHref": "/auth/login"
+    },
+    {
+      "width": 390,
+      "theme": "day",
+      "menuSwitchesOpen": true,
+      "keyboardToggle": true,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "theme": "night",
+      "menuSwitchesOpen": true,
+      "keyboardToggle": true,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "day",
+      "menuSwitchesOpen": true,
+      "keyboardToggle": true,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "night",
+      "menuSwitchesOpen": true,
+      "keyboardToggle": true,
+      "overflow": false
+    }
+  ]
+}

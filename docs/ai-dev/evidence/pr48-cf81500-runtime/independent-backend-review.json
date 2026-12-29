@@ -1,0 +1,62 @@
+{
+  "subject": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "baseline": "75a917e546946821672f84a88db2e712ca098932",
+  "reviewed_at": "2026-12-04T14:20:22.557181+00:00",
+  "independence": "FRESH",
+  "verdict": "BLOCKED",
+  "scope": "HA Worker endpoint/auth/account/serialization, request deadline and provider cooldown policy; strict inherited due and Likes repros",
+  "implementation_edits": false,
+  "production_writes": false,
+  "checks": [
+    {
+      "command": "npx vitest run test/worker/ha-resume.test.ts test/hub/do-reads-budget.test.ts",
+      "status": "PASS",
+      "tests": 33,
+      "log": "independent-ha-and-do.log"
+    },
+    {
+      "command": "npx vitest run test/hub/review141-boundaries.test.ts",
+      "status": "FAIL",
+      "passed": 2,
+      "failed": 2,
+      "log": "independent-strict-boundaries.log",
+      "test_sha256": "3311ff9ebbc488010f35a48f173b245d3c91841a0fc0d47ea7c7abc95abadf7f",
+      "temporary_test_removed": true
+    }
+  ],
+  "new_scoped_findings": [],
+  "open_findings": [
+    {
+      "id": "R132B-DUE",
+      "severity": "P1",
+      "blocking": true,
+      "surface": "src/worker/hub/hub.ts:5081",
+      "actual": "After B paused exactly at end made continue_after due and fresh sync observed C playing, next alarm sent PUT /me/player/play and changed current song to TS first song.",
+      "expected": "New contradictory observed song cancels/revalidates due intent before automatic start.",
+      "evidence": "independent-strict-boundaries.log"
+    },
+    {
+      "id": "R132B-LIKES-UNKNOWN-RETRY",
+      "severity": "P2",
+      "blocking": true,
+      "surface": "src/worker/hub/hub.ts:5275",
+      "actual": "One POST items429 without Retry-After after900 of1700 confirmed; provider then accepts. Retry/alarms/restart issue3PUT replacements withoutPOST probe, leave100/1700,pendingtrue,run_afterMAX_SAFE_INTEGER.",
+      "expected": "Bounded explicit operation-specific unknown reset probe with exact eventual order or honest refusal; keep confirmed holds.",
+      "evidence": "independent-strict-boundaries.log"
+    }
+  ],
+  "positive_boundaries": "Confirmed PUT and POST120s endpoint holds PASS; exact ordered Likes eventually restored after expiry.",
+  "limits": [
+    "Physical iPhone NOT_RUN",
+    "Real Spotify writes/latency/quota NOT_RUN",
+    "Private HA NOT_RUN",
+    "Populated production restore NOT_RUN",
+    "Parent comprehensive checks and live public readback are separate evidence, not reproduced by this child"
+  ],
+  "source_hashes": {
+    "src/worker/hub/hub.ts": "6ef2fbf4176c9cee79906edac57416ee4fbd0d85d718da03af8eba197d9c51fd",
+    "src/worker/integrations/ha-resume.ts": "74e85bc3243fe21ec2f8ffbf855b476d475ea8e29f0bf51433a63b257851806a",
+    "src/worker/spotify/client.ts": "d0f2d2c9029af0c662a39c6f493334add3a75faa15b6a2c4b1ef08cbfeb3028e",
+    "src/worker/userhub.ts": "154aded82e1f6164660fb64225a5c499237e78a1a8b114484f3b31b7e86f1431"
+  }
+}

@@ -84,7 +84,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current PR52 8bc5d17 bounded review BLOCKED; external live1.4.4 version2295485a deployment867b9849 100%, no reviewer rollout; see PR52_CHECKPOINT.json. Current external1.4.3review head6385a6b is NOT_READY; see PR51_INDEPENDENT_REVIEW.json. Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "current_state",
         "architecture_runtime",
@@ -164,7 +164,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current PR52 8bc5d17 bounded review BLOCKED; external live1.4.4 version2295485a deployment867b9849 100%, no reviewer rollout; see PR52_CHECKPOINT.json. Current external1.4.3review head6385a6b is NOT_READY; see PR51_INDEPENDENT_REVIEW.json. Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "quality_risks",
         "execution_plan"
@@ -185,7 +185,7 @@
         "D-04",
         "D-05"
       ],
-      "freshness_trigger": "Material source, deployment, owner intent or verification change; refresh binding before new claims.",
+      "freshness_trigger": "Current PR52 8bc5d17 bounded review BLOCKED; external live1.4.4 version2295485a deployment867b9849 100%, no reviewer rollout; see PR52_CHECKPOINT.json. Current external1.4.3review head6385a6b is NOT_READY; see PR51_INDEPENDENT_REVIEW.json. Current external1.4.2 review head2fc0e38 is BLOCKED pending full checks and completion; see PR50_INDEPENDENT_REVIEW.json. Current release review source cf81500 is BLOCKED; see docs/ai-dev/evidence/PR48_INTEGRATED_REVIEW.json. Original packet analysis baseline retained. Material source, deployment, owner intent or verification change; refresh binding before new claims.",
       "roles": [
         "verification_ledger"
       ]

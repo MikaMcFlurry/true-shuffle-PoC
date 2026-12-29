@@ -1,0 +1,45 @@
+{
+  "subject": "8bc5d17d24a38d48f2df42b767d857f93cca1810",
+  "pr": 52,
+  "base_pr": 51,
+  "dependencies": [
+    50,
+    51,
+    52
+  ],
+  "target_sha": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "verdict": "BLOCKED_NO_COMPLETION_INHERITED_FINDINGS",
+  "scope": "Fresh bounded read-only review of 22-file delta over PR51; no application changes. This is not full combined release acceptance.",
+  "checks": {
+    "npm_ci": "PASS",
+    "typecheck": "PASS",
+    "lint": "PASS 312 files",
+    "unit_worker": "1614 PASS; 3 declared known failures; check exit0",
+    "build": "PASS",
+    "worker_dry_run": "PASS no upload",
+    "browser_history": "17 PASS; real Worker/FakeSpotify plus synthetic page fixtures; original assertions retained",
+    "full_browser_current": "NOT_RUN; inherited full-suite fixture blocker remains open",
+    "public_browser": "390/1440 light/dark; login, keyboard skip focus, no overflow PASS",
+    "assets": "13/14 exact; remaining source map sourcesContent/mappings/names/file equal, source paths differ"
+  },
+  "deployment": {
+    "external": true,
+    "source": "13f73f48f6880b570e8dce00eedf4574db7bb6f7",
+    "version": "2295485a-225d-4abe-a2e4-b4037d31887e",
+    "id": "867b9849-3a49-42a9-ab55-487d5f88376c",
+    "traffic": 100,
+    "runtime_bindings": "unchanged from dd909445; v1 preserved; secret values not read"
+  },
+  "open": [
+    "Author full combined completion comment absent",
+    "PR51 findings R143-LIKES-READ-UNKNOWN and R143-CTO04-FIXTURE remain unchanged by this delta; see PR51 comment8175794773",
+    "Workers Builds failure; GitHub gate/checks/browser success, visual skipped"
+  ],
+  "not_run": [
+    "physical iPhone",
+    "live signed-in Spotify",
+    "private HA",
+    "populated restore"
+  ],
+  "generated_at": "2026-12-29T20:30:29.872065+00:00"
+}

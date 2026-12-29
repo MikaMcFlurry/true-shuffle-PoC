@@ -1,0 +1,304 @@
+[WebServer] (node:13642) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:13710) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:13747) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:13842) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+
+Running 169 tests using 1 worker
+
+(node:14082) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓    1 e2e/app.spec.ts:320:2 › a listener's day › shows signed-out users as online after a normal authentication response (1.5s)
+  ✓    2 e2e/app.spec.ts:332:2 › a listener's day › signs in with Spotify and saves playlists as stations (4.2s)
+  ✓    3 e2e/app.spec.ts:353:2 › a listener's day › starts a station in Spotify, in true-shuffle's order (5.3s)
+  ✓    4 e2e/app.spec.ts:376:2 › a listener's day › counts song time locally without additional API requests (3.1s)
+  ✓    5 e2e/app.spec.ts:394:2 › a listener's day › skips and bans a song from the transport keys (5.9s)
+  ✓    6 e2e/app.spec.ts:412:2 › a listener's day › shows the station with its round, mix and next songs (7.6s)
+  ✓    7 e2e/app.spec.ts:450:2 › a listener's day › the favourite share keeps every step, also past 60 % and when a save fails (12.1s)
+  ✓    8 e2e/app.spec.ts:521:2 › a listener's day › guest mode keeps someone else's music out of the memory (4.3s)
+  ✓    9 e2e/app.spec.ts:535:2 › a listener's day › a device can count as guest for good, and back (4.1s)
+  ✓   10 e2e/app.spec.ts:551:2 › a listener's day › a personal key likes the playing song from Siri or a widget (3.9s)
+  ✓   11 e2e/app.spec.ts:609:2 › a listener's day › an imported history becomes a Hörprofil for any period, with hours, months and top artists (6.0s)
+  ✓   12 e2e/app.spec.ts:666:2 › a listener's day › an export from after the first sign-in says there is nothing new to take (2.9s)
+  ✓   13 e2e/app.spec.ts:698:2 › a listener's day › a Hörprofil that could not be saved says so and is sent again alone (4.9s)
+[WebServer] ✘ [ERROR] kj::getCaughtExceptionAsKj() = rust/cxx/kj-rs-io/ffi.rs:164: disconnected: write(): Broken pipe (os error 32)
+[WebServer] 
+[WebServer]   stack: /workspace/review-143-source/node_modules/@cloudflare/workerd-linux-64/bin/workerd@57472b3 /workspace/review-143-source/node_modules/@cloudflare/workerd-linux-64/bin/workerd@574aea7 /workspace/review-143-source/node_modules/@cloudflare/workerd-linux-64/bin/workerd@574b1f4 /workspace/review-143-source/node_modules/@cloudflare/workerd-linux-64/bin/workerd@310b960 /workspace/review-143-source/node_modules/@cloudflare/workerd-linux-64/bin/workerd@226b757
+[WebServer] 
+[WebServer] 
+  ✓   14 e2e/app.spec.ts:745:2 › a listener's day › the imported history can be looked through, narrowed, switched off and deleted (13.0s)
+  ✓   15 e2e/app.spec.ts:952:2 › a listener's day › the selection page acts only on what it shows, keeps newer edits and refuses a replaced import (12.9s)
+  ✓   16 e2e/app.spec.ts:1183:2 › a listener's day › the selection page never lets an older answer bring back a deleted import or claim a success (17.8s)
+  ✓   17 e2e/app.spec.ts:1484:2 › a listener's day › a takeover answered after a reload read the state before it still shows what is in force (5.7s)
+  ✓   18 e2e/app.spec.ts:1518:2 › a listener's day › switching off answered after a reload read the state before it shows the import off (5.3s)
+  ✓   19 e2e/app.spec.ts:1548:2 › a listener's day › a deletion answered after a reload read the state before it leaves nothing of the import (4.4s)
+  ✓   20 e2e/app.spec.ts:1590:2 › a listener's day › an import replaced meanwhile keeps an older takeover's answer, refusal or loss from claiming anything (15.4s)
+  ✓   21 e2e/app.spec.ts:1642:2 › a listener's day › an older reload failure never replaces a newer failure or answer, and a new import works (14.3s)
+  ✓   22 e2e/app.spec.ts:1705:3 › a listener's day › a takeover refused or lost after a reload of the same stored state says so, and can be sent again (11.4s)
+  ✓   23 e2e/app.spec.ts:1705:3 › a listener's day › a switch refused or lost after a reload of the same stored state says so, and can be sent again (9.5s)
+  ✓   24 e2e/app.spec.ts:1705:3 › a listener's day › a delete refused or lost after a reload of the same stored state says so, and can be sent again (8.7s)
+  ✓   25 e2e/app.spec.ts:1781:2 › a listener's day › every page reads well on a phone (19.1s)
+  ✓   26 e2e/app.spec.ts:1923:2 › a listener's day › every cassette name stays on its label, whatever script or font draws it (5.7s)
+  ✓   27 e2e/app.spec.ts:1971:2 › a listener's day › a station held paused plays on from its page, never starts over (1.8s)
+  ✓   28 e2e/app.spec.ts:1999:2 › a listener's day › says clearly when Spotify refuses: no Premium, no device (2.1s)
+  ✓   29 e2e/app.spec.ts:2022:2 › a listener's day › signs out and keeps the memory (2.0s)
+  ✓   30 e2e/app.spec.ts:2043:2 › calm player › shows current music and ordered queue beside the library (2.0s)
+  ✓   31 e2e/app.spec.ts:2054:2 › calm player › keeps saved song, progress and queue across reload and another browser (6.7s)
+  ✓   32 e2e/app.spec.ts:2092:2 › calm player › handles offline state, light and dark mobile, keyboard and deliberate new queue (2.4s)
+  ✓   33 e2e/app.spec.ts:2212:2 › confirmed Spotify operations and shared usage › shows app-wide observations without exposing identities or inventing remaining capacity (2.6s)
+  ✓   34 e2e/app.spec.ts:2270:2 › confirmed Spotify operations and shared usage › holds only confirmed operations and never revives a legacy inferred global gate (1.9s)
+  ✓   35 e2e/app.spec.ts:2344:2 › confirmed Spotify operations and shared usage › shows tracking failure with a retry and does not turn it into a Spotify block (2.2s)
+  ✓   36 e2e/app.spec.ts:2374:2 › confirmed Spotify operations and shared usage › requires authentication and request protection for the availability trial (119ms)
+  ✓   37 e2e/capture.spec.ts:14:1 › captures the real Worker player and saved occurrence in both themes (3.9s)
+  ✓   38 e2e/client-playback.spec.ts:154:1 › projects one known successor locally and uses the authoritative occurrence for pause (1.5s)
+  ✓   39 e2e/client-playback.spec.ts:183:1 › pause freezes immediately through a slow response, then reconciles a fresh observation (1.5s)
+  ✓   40 e2e/client-playback.spec.ts:209:1 › a poll started before pause cannot win; one fresh serialized follow-up confirms it (1.3s)
+  ✓   41 e2e/client-playback.spec.ts:242:1 › resume acceptance stays pending through old observations and exposes bounded retry (1.6s)
+  ✓   42 e2e/client-playback.spec.ts:270:1 › a rejected pause restores observed playback and provides an explicit retry (1.2s)
+  ✓   43 e2e/client-playback.spec.ts:291:1 › device refresh preserves an absent explicit device and the Spotify sentinel routing (2.8s)
+  ✓   44 e2e/client-playback.spec.ts:324:1 › a refused „Neu mischen“ is shuffled again on retry, not resumed at the old place (2.6s)
+  ✓   45 e2e/client-playback.spec.ts:351:1 › projection expires without advancing further and seeks, offline and private observations correct it (2.9s)
+  ✓   46 e2e/client-playback.spec.ts:379:1 › identity change discards a pending command and its late response (2.3s)
+  ✓   47 e2e/client-playback.spec.ts:397:1 › accepted next keeps the saved occurrence until the actual successor is observed (2.0s)
+  ✓   48 e2e/client-playback.spec.ts:420:1 › an absent saved native selection keeps its native route (1.4s)
+  ✓   49 e2e/client-playback.spec.ts:449:1 › a lost transport response remains uncertain and never claims pause (1.6s)
+  ✓   50 e2e/client-playback.spec.ts:459:1 › opens and returns with a coalesced fresh read while regular polling stays cached (1.9s)
+  ✓   51 e2e/client-playback.spec.ts:483:1 › an ambiguous pause error stays frozen until a fresh paused observation confirms it (2.1s)
+  ✓   52 e2e/client-playback.spec.ts:515:1 › a reloaded paused session waits for confirmation when its cached Spotify observation still plays (1.8s)
+  ✓   53 e2e/client-playback.spec.ts:540:1 › a confirmed native pause stays authoritative over cached matching Spotify playback (1.8s)
+  ✓   54 e2e/client-playback.spec.ts:560:1 › an unconfirmed pause with a vanished device allows deliberate saved-song recovery elsewhere (2.6s)
+  ✓   55 e2e/client-playback.spec.ts:625:1 › accepted playback confirms on the station page after navigating before the device observation (2.1s)
+  ✓   56 e2e/client-playback.spec.ts:672:1 › bounded command confirmation reads stay silent while the app is hidden (1.8s)
+  ✓   57 e2e/client-playback.spec.ts:688:1 › very long unbroken song metadata wraps without page overflow on desktop and phone (3.0s)
+  ✓   58 e2e/client-playback.spec.ts:727:1 › a retest asks once and sends the answer (1.6s)
+  ✓   59 e2e/client-playback.spec.ts:756:1 › a song from the cassette asks nothing (1.4s)
+  ✓   60 e2e/cto-history-import.spec.ts:110:2 › CTO acceptance, real Worker › seed: plays heard in the stand-in fill the Verlauf; one song twice (25.1s)
+  ✓   61 e2e/cto-history-import.spec.ts:143:2 › CTO acceptance, real Worker › HTTP boundary: a payload without an occurrence only rates; the current one skips once; an old one never; a bad one is refused (7.3s)
+  ✘   62 e2e/cto-history-import.spec.ts:234:2 › CTO acceptance, real Worker › CTO-04 Nie wieder from the Verlauf on the song playing rates only: playback stays (22.6s)
+  -   63 e2e/cto-history-import.spec.ts:265:2 › CTO acceptance, real Worker › CTO-05 taking back from the song's other row, once; a reload never revives an old undo
+  -   64 e2e/cto-history-import.spec.ts:300:2 › CTO acceptance, real Worker › CTO-05 delayed answer, another tab and Siri's route: the newer rating is never overwritten
+  -   65 e2e/cto-history-import.spec.ts:353:2 › CTO acceptance, real Worker › CTO-06 a rule's effect is shown only when counted for the draft shown, through held and reordered previews
+  -   66 e2e/cto-history-import.spec.ts:402:2 › CTO acceptance, real Worker › CTO-06 switching the import off, reloading and on again keeps its data and rules
+  -   67 e2e/cto-history-import.spec.ts:441:2 › CTO acceptance, real Worker › restore: the ratings this story changed are put back as the seed found them
+(node:20859) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   68 e2e/ha-resume.spec.ts:44:1 › HA setzt die letzte Kassette fort, nicht die Spotify-Wiedergabe danach (5.2s)
+classify Nie mehr Satellit – Live ready
+classify Wasserfarben (Paper Planes) – Live ready
+classify Nie mehr Nordsee ready
+classify Paper Planes & Fernweh – Live ready
+classify Kaleidoskop & Rücklicht – Live ready
+classify Sternschnuppe & Wasserfarben – Live ready
+twice classify ready
+  ✓   69 e2e/history-preview.spec.ts:166:2 › listening samples in the Verlauf › setup: plays heard in the stand-in fill the Verlauf; a song twice (9.9s)
+  ✓   70 e2e/history-preview.spec.ts:258:2 › listening samples in the Verlauf › A: without a tap, nothing — viewing, more rows, rating and undo send no sample request and load no audio (7.5s)
+  ✓   71 e2e/history-preview.spec.ts:295:2 › listening samples in the Verlauf › B: a tap plays, stop, natural end, again; A→B→A; two rows of one song; a refused play() asks for a tap (55.1s)
+  ✓   72 e2e/history-preview.spec.ts:397:2 › listening samples in the Verlauf › C: no sample, ambiguous, Deezer refusing, offline, broken media — said honestly, never Spotify (18.6s)
+  ✓   73 e2e/history-preview.spec.ts:460:2 › listening samples in the Verlauf › D: leaving, background, signing out while loading or playing — silent, nothing comes back; another session starts clean (48.5s)
+  ✓   74 e2e/history-preview.spec.ts:557:2 › listening samples in the Verlauf › D2 (review P2-01): a start still on its way when the tab hides or the same key is tapped never plays later (5.3s)
+  ✓   75 e2e/history-preview.spec.ts:632:2 › listening samples in the Verlauf › F: named key, keyboard focus after the rating keys, ≥44 px, small screens and large text (2.7s)
+  ✓   76 e2e/history-preview.spec.ts:678:2 › listening samples in the Verlauf › G: only signed-in, only a Verlauf row, no URL proxy; the page may load media only from Deezer's sample host (1.3s)
+outside-seed finish 1798522569940 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":911,"recent":69}
+outside-seed finish 1798522580082 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":916,"recent":70}
+guest-seed finish 1798522590250 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":924,"recent":71}
+guest-seed look 1798522590280 [[false,1798522531524]]
+guest-seed look 1798522596311 [[true,1798522590252],[false,1798522531524]]
+seed rows on page 1 [1,7,8,9,10,11,12,13,14,15,16]
+  ✓   77 e2e/history-ratings.spec.ts:177:2 › ratings right in the Verlauf › plays heard in the stand-in fill the Verlauf: a station, outside, as a guest, more than a page (58.7s)
+  ✓   78 e2e/history-ratings.spec.ts:276:2 › ratings right in the Verlauf › always there: by default, whatever the old switch stored, on another device; viewing writes nothing (6.4s)
+  ✓   79 e2e/history-ratings.spec.ts:331:2 › ratings right in the Verlauf › a browser that keeps nothing (storage blocked) still rates: keys, save, undo and a conflict — no playback, no audio (2.8s)
+  ✓   80 e2e/history-ratings.spec.ts:383:2 › ratings right in the Verlauf › every row rates: older pages, outside, guest, every occurrence alike; ratings stay over a reload (3.7s)
+  ✓   81 e2e/history-ratings.spec.ts:450:2 › ratings right in the Verlauf › slow, double, refused, lost: one write at a time, never a false 'stored', never twice (21.0s)
+  ✓   82 e2e/history-ratings.spec.ts:642:2 › ratings right in the Verlauf › a lost answer whose receipt was pushed out since stays unclear: never 'not stored', never a second write (3.8s)
+  ✓   83 e2e/history-ratings.spec.ts:699:2 › ratings right in the Verlauf › taking back brings the rating before; a rating changed elsewhere since is a conflict (3.0s)
+  ✓   84 e2e/history-ratings.spec.ts:738:2 › ratings right in the Verlauf › Nie wieder on the song playing rates only: said first, never skips, also without Premium (9.1s)
+  ✓   85 e2e/history-ratings.spec.ts:798:2 › ratings right in the Verlauf › R-HUI-02: rated with the old sheet meanwhile (same app, a deck's page), the Verlauf shows that rating (2.6s)
+  ✓   86 e2e/history-ratings.spec.ts:859:2 › ratings right in the Verlauf › R-HUI-03: a lost answer to taking back is unclear (said so, also aloud), never 'nicht zurückgenommen'; looking again finds it (2.0s)
+R-HUI-04 rating held across sign-out {"before":0,"stored":0}
+  ✓   87 e2e/history-ratings.spec.ts:892:2 › ratings right in the Verlauf › R-HUI-04: answers on their way when signing out (Verlauf closed) count for nothing after signing in again (4.8s)
+  ✓   88 e2e/history-ratings.spec.ts:945:2 › ratings right in the Verlauf › phone, desktop and 200 % zoom: labelled keys of about 44 px, nothing laid over them, keyboard order (3.8s)
+  ✓   89 e2e/history-search.spec.ts:61:3 › phone › S1 search by title or artist, any case and accents, then Favorit with undo (phone) (3.1s)
+  ✓   90 e2e/history-search.spec.ts:61:3 › desktop › S1 search by title or artist, any case and accents, then Favorit with undo (desktop) (3.0s)
+  ✓   91 e2e/history-zero-follow.spec.ts:217:1 › HISTORY-ZERO-FOLLOW S sheet open: the confirmed −1 (rated 0) on the first page, then the separately asked older page +1 without rated: sheet and every Song B row stay −1 (2.7s)
+  ✓   92 e2e/history-zero-follow.spec.ts:255:1 › HISTORY-ZERO-FOLLOW V sheet closed, real clicks: rated 0 on the first page, the older page +1 without rated: both Song B rows −1, and the sheet opened afterwards −1 (2.0s)
+  ✓   93 e2e/history-zero-follow.spec.ts:277:1 › HISTORY-ZERO-FOLLOW O a thumb +1 given here first: the older page confirms −1 (rated 0) after it, the oldest page +1 without rated: both Song B rows −1, the sheet −1 (2.6s)
+  ✓   94 e2e/home-answers.spec.ts:223:1 › CTO-01 Favorit then Nie wieder, answered in reverse: the newer choice stays, sent in order (2.2s)
+  ✓   95 e2e/home-answers.spec.ts:244:1 › CTO-01 Ja then Nein on a retest, answered in reverse: the newer answer stays (2.2s)
+  ✓   96 e2e/home-answers.spec.ts:257:1 › CTO-01/02 Favorit stored, the newer Nie wieder refused: the stored Favorit shows, the refusal is said (2.5s)
+  ✓   97 e2e/home-answers.spec.ts:283:1 › CTO-01/02 Favorit stored, the newer Nie wieder refused, no fresh read meanwhile: the stored Favorit still shows (2.3s)
+  ✓   98 e2e/home-answers.spec.ts:305:1 › CTO-02 a double tap, a 503 and an explicit retry: one write each, no false success (4.3s)
+  ✓   99 e2e/home-answers.spec.ts:337:1 › CTO-03 A, B, then A again: a late answer for the first A changes neither B nor the new A (2.1s)
+  ✓  100 e2e/home-answers.spec.ts:360:1 › CTO-04 a failed skip is said apart from the stored rating, and retried only on that occurrence (1.4s)
+  ✓  101 e2e/home-answers.spec.ts:392:1 › CTO-04 a late answer with a failed skip for A never offers to skip B (2.0s)
+  ✓  102 e2e/home-answers.spec.ts:404:2 › Jetzt: auth_expiring offers reconnection only for the listener's grant (805ms)
+  ✓  103 e2e/home-answers.spec.ts:404:2 › Jetzt: auth offers reconnection only for the listener's grant (816ms)
+  ✓  104 e2e/home-answers.spec.ts:404:2 › Jetzt: auth_config offers reconnection only for the listener's grant (734ms)
+  ✓  105 e2e/home-answers.spec.ts:424:1 › Jetzt without the heart: the rating is named by what it does, everywhere on the page (1.4s)
+  ✓  106 e2e/home-answers.spec.ts:451:1 › Jetzt with Home Assistant switched off says which device to choose instead (1.0s)
+  ✓  107 e2e/home-answers.spec.ts:469:1 › Jetzt: a tape whose playlist Spotify refuses or has nothing to play says so on the shelf and in the sheet (1.2s)
+  ✓  108 e2e/import-cutoff.spec.ts:149:2 › Import cutoff at the first sign-in › plays before the cutoff count as before; at, after, the same day and never-live songs stay out (2.0s)
+  ✓  109 e2e/import-cutoff.spec.ts:228:2 › Import cutoff at the first sign-in › files from after the cutoff only are explained, never uploaded, and keep the import in force (1.9s)
+  ✓  110 e2e/import-cutoff.spec.ts:270:2 › Import cutoff at the first sign-in › a file that cannot be read or an upload that fails keeps the import in force (1.9s)
+  ✓  111 e2e/import-cutoff.spec.ts:326:2 › Import cutoff at the first sign-in › a file from the cutoff moment on, the first play exactly at it, is explained as later only (1.3s)
+  ✓  112 e2e/import-cutoff.spec.ts:348:2 › Import cutoff at the first sign-in › a play exactly at the cutoff stays out of the Hörprofil as it stays out of the weighting (1.5s)
+  ✓  113 e2e/mixtape.spec.ts:69:2 › mixtape on a touch phone › paused state reads at a glance; the swap takes three taps and sends nothing (3.9s)
+  ✓  114 e2e/mixtape.spec.ts:123:2 › mixtape on a touch phone › every control on Jetzt and in the cases is a real touch target (1.5s)
+  ✓  115 e2e/mixtape.spec.ts:150:2 › mixtape from the cassette page › another tape is inserted on Jetzt first, never started from its page (1.8s)
+  ✓  116 e2e/mixtape.spec.ts:170:2 › mixtape on a small phone › the state and the key that acts on it stay above the tab bar (1.4s)
+  ✓  117 e2e/mixtape.spec.ts:192:2 › mixtape by keyboard › open, close, pick and start without a pointer (4.1s)
+  ✓  118 e2e/mixtape.spec.ts:246:2 › Regel-Schalter und Spotify › Hinweise, neutrale Taste und Quellen auf 390 px (9.5s)
+  ✓  119 e2e/rate-sheet-list-freshness.repro.spec.ts:106:1 › RATE-SHEET-FRESHNESS browser: Verlauf list (+1, write 5) answered after an older snapshot (−1): Verlauf and the open sheet both show +1 (1.6s)
+  ✓  120 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored 0 → chosen -1, first request refused: the retry sends -1 again and nothing else (1.9s)
+  ✓  121 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored 0 → chosen -1, first request lost: the retry sends -1 again and nothing else (2.1s)
+  ✓  122 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored 1 → chosen 0, first request refused: the retry sends 0 again and nothing else (2.6s)
+  ✓  123 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored 1 → chosen 0, first request lost: the retry sends 0 again and nothing else (2.0s)
+  ✓  124 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored -1 → chosen 0, first request refused: the retry sends 0 again and nothing else (1.9s)
+  ✓  125 e2e/rate-sheet-retry-values.spec.ts:255:3 › RATE-SHEET-RETRY stored -1 → chosen 0, first request lost: the retry sends 0 again and nothing else (1.8s)
+  ✓  126 e2e/rate-sheet-shared-revision.spec.ts:216:1 › RATE-SHEET-SHARED-REVISION a snapshot at write 4 (−1) answers before the Verlauf list at write 5 (+1): sheet and Verlauf both +1 (1.7s)
+  ✓  127 e2e/rate-sheet-shared-revision.spec.ts:233:1 › RATE-SHEET-SHARED-REVISION the Verlauf list at write 5 (+1) first, then a newer snapshot at write 6 (0): sheet and Verlauf both 0 (1.7s)
+  ✓  128 e2e/rate-sheet-shared-revision.spec.ts:250:1 › RATE-SHEET-SHARED-REVISION an older snapshot (write 4, −1) after the Verlauf list at write 5 (+1) changes nothing (1.6s)
+  ✓  129 e2e/rate-sheet.spec.ts:208:2 › RATE-SHEET a 503 failure keeps the sheet, the song and the choice, says so, and retries on request (1.6s)
+  ✓  130 e2e/rate-sheet.spec.ts:208:2 › RATE-SHEET a offline failure keeps the sheet, the song and the choice, says so, and retries on request (1.5s)
+  ✓  131 e2e/rate-sheet.spec.ts:239:1 › RATE-SHEET pending: a double tap writes once; the sheet stays until the rating is stored (1.4s)
+  ✓  132 e2e/rate-sheet.spec.ts:256:1 › RATE-SHEET a late answer after the sheet moved on to another song neither closes nor changes the newer sheet (1.7s)
+  ✓  133 e2e/rate-sheet.spec.ts:277:1 › RATE-SHEET a late answer for the account before a switch changes nothing for the new account (1.5s)
+  ✓  134 e2e/rate-sheet.spec.ts:297:1 › RATE-SHEET a stored rating whose skip failed is said apart from a storage failure (1.1s)
+  ✓  135 e2e/rate-sheet.spec.ts:314:2 › RATE-SHEET cancelled while on its way, the same song reopened: the late stored answer neither closes nor fills the new sheet (1.7s)
+  ✓  136 e2e/rate-sheet.spec.ts:314:2 › RATE-SHEET cancelled while on its way, the same song reopened: the late 503 answer neither closes nor fills the new sheet (1.6s)
+  ✓  137 e2e/rate-sheet.spec.ts:341:1 › RATE-SHEET signed out and back in as the same account: a late answer from before neither closes nor fills the new sheet (1.6s)
+  ✓  138 e2e/rate-sheet.spec.ts:367:1 › RATE-SHEET stored, but the answer is lost on its way back: not said as failed, not as stored; the retry confirms it (1.1s)
+  ✓  139 e2e/rate-sheet.spec.ts:387:1 › RATE-SHEET another account opens the same song while the previous account's rating is on its way: usable at once, its own pending kept (1.7s)
+  ✓  140 e2e/recovery.spec.ts:22:1 › deliberately recovers an unconfirmed Spotify resume without changing its occurrence (6.5s)
+  ✓  141 e2e/release-notes.spec.ts:202:2 › phone › RELEASE a first release: only after the first snapshot, focus on Verstanden, kept only once closed, not again for the same release (2.9s)
+  ✓  142 e2e/release-notes.spec.ts:250:2 › phone › RELEASE a newer release or an unreadable value asks again; a later acknowledgement does not (3.4s)
+  ✓  143 e2e/release-notes.spec.ts:286:2 › phone › RELEASE storage that fails: the notice closes, the app goes on, this page does not ask again; the next page load may (2.2s)
+  ✓  144 e2e/release-notes.spec.ts:329:2 › phone › RELEASE a change of account does not bring the notice back, on the page or after a reload (2.9s)
+  ✓  145 e2e/release-notes.spec.ts:353:2 › phone › RELEASE never over the real rating sheet: a delayed answer goes through untouched, then the notice, with no further request (3.6s)
+  ✓  146 e2e/release-notes.spec.ts:391:2 › phone › RELEASE not while a field is in use: the device choice keeps its focus until let go (1.7s)
+  ✓  147 e2e/release-notes.spec.ts:411:2 › phone › RELEASE two tabs: one acknowledges, the other closes by itself and writes nothing; a third never asks (2.6s)
+  ✓  148 e2e/release-notes.spec.ts:453:2 › desktop › RELEASE Escape closes and acknowledges; a small dialog in the middle (742ms)
+  ✓  149 e2e/release-notes.spec.ts:469:2 › desktop › RELEASE Mehr → Über keeps version, notes, the known limit and Was ist neu?; the loaded page and the built Worker name one release (2.0s)
+  ✓  150 e2e/release-notes.spec.ts:601:3 › phone, a write on its way › RELEASE COR1 the rating sheet closed by Abbrechen before its answer: no notice until the answer has gone through, then once (3.6s)
+  ✓  151 e2e/release-notes.spec.ts:601:3 › phone, a write on its way › RELEASE COR1 the rating sheet closed by Escape before its answer: no notice until the answer has gone through, then once (3.4s)
+  ✓  152 e2e/release-notes.spec.ts:645:2 › phone, a write on its way › RELEASE COR1 a thumb sent straight from Home: no notice while it is on its way; said as always, then the notice (2.6s)
+  ✓  153 e2e/release-notes.spec.ts:669:2 › phone, a write on its way › RELEASE COR1 a second answer that waited for the first: held back throughout, a refusal included, then once (3.7s)
+  ✓  154 e2e/release-notes.spec.ts:705:2 › phone, a write on its way › RELEASE COR1 a rename on its way (no busy mark on the page): no notice until its answer has gone through (2.6s)
+  ✓  155 e2e/release-notes.spec.ts:732:2 › phone, a write on its way › RELEASE COR1 control: an answer that has gone through does not open the notice over a field in use (1.8s)
+  ✓  156 e2e/selection-layout.spec.ts:151:2 › date ranges and rule help on phones › filled date ranges fit at 320, 375 and 390 px, with normal and larger text: no overlap, nothing outside, no sideways scroll (6.0s)
+  ✓  157 e2e/selection-layout.spec.ts:191:2 › date ranges and rule help on phones › the rule explanations open on request, by keyboard too; the rules and their state stay, nothing is saved (1.4s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+  ✓  158 e2e/spotify-observed-playback.spec.ts:162:1 › A, external B, C, back to true-shuffle: shown as observed, saved place kept, no extra writes (1.4s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+  ✓  159 e2e/spotify-observed-playback.spec.ts:215:1 › B queued in the station's own context: unconfirmed, external next journals nothing (1.2s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+  ✓  160 e2e/spotify-observed-playback.spec.ts:251:1 › a stale B click after C: refused, nothing skipped, a new look shows C; double tap sends once (1.3s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+  ✓  161 e2e/spotify-observed-playback.spec.ts:274:1 › an unclear answer to next is said and never sent again (978ms)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen hoch: Song 6 — Artist 0"}
+{"level":"info","kind":"thumb","message":"Daumen zurückgesetzt: Song 6 — Artist 0"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  162 e2e/spotify-observed-playback.spec.ts:293:1 › Favorit and Nie wieder on B: stored song-wide, B skipped once; toggled off; no library write (1.2s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  163 e2e/spotify-observed-playback.spec.ts:321:1 › a late Nie wieder on B after C: stored for B, said as no longer applicable, C untouched (1.1s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"warn","kind":"sync","message":"Abgleich fehlgeschlagen: Spotify-Fehler 503"}
+  ✓  164 e2e/spotify-observed-playback.spec.ts:357:1 › paused, no device, an episode, a failed look: never A as current, A as the saved place (1.2s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  165 e2e/spotify-observed-playback.spec.ts:433:1 › COR1: an accepted next Spotify has not shown yet: the same tab, a reload and a second tab (Weiter, Nie wieder) send no second next; C operable (2.2s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+  ✓  166 e2e/spotify-observed-playback.spec.ts:490:1 › COR1: an unclear next, then later looks still show the same play: Weiter stays closed, also after a reload (1.3s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  167 e2e/spotify-observed-playback.spec.ts:522:1 › COR1: Nie wieder whose answer is lost after Spotify accepted, saved again, then Weiter: one next only (1.1s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen hoch: Song 7 — Artist 1"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  168 e2e/spotify-observed-playback.spec.ts:557:1 › COR1: B's held Nie wieder released after C was confirmed as Favorit: C's message, rating and play stay; B's result named for B (1.3s)
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 1“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"import","message":"„Playlist 2“: 6 Songs übernommen, 0 übersprungen"}
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 6 — Artist 0"}
+  ✓  169 e2e/spotify-observed-playback.spec.ts:608:1 › COR2: accepted next on B, then no player, D2 and back to B on D: Weiter stays closed for D, also after a reload and in a second tab; D2 once; C operable (2.5s)
+
+
+  1) e2e/cto-history-import.spec.ts:234:2 › CTO acceptance, real Worker › CTO-04 Nie wieder from the Verlauf on the song playing rates only: playback stays 
+
+    Error: expect(locator).not.toHaveText(expected) failed
+
+    Locator: locator('.hist-row').filter({ has: locator('.hist-row__title').filter({ hasText: /^Kaleidoskop & Rücklicht – Live$/ }) }).first().locator('.hist-rate__hint')
+    Expected pattern: not /überspringt/
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "not toHaveText" locator('.hist-row').filter({ has: locator('.hist-row__title').filter({ hasText: /^Kaleidoskop & Rücklicht – Live$/ }) }).first().locator('.hist-rate__hint') with timeout 15000ms
+      - waiting for locator('.hist-row').filter({ has: locator('.hist-row__title').filter({ hasText: /^Kaleidoskop & Rücklicht – Live$/ }) }).first().locator('.hist-rate__hint')
+
+
+      244 | 		await page.goto("/verlauf");
+      245 | 		const row = rowsOf(page, song.name).first();
+    > 246 | 		await expect(row.locator(".hist-rate__hint")).not.toHaveText(/überspringt/);
+          | 		                                                  ^
+      247 | 		await never(row).click();
+      248 | 		await expect(line(row)).toHaveText(/^Gespeichert: Nie wieder\./);
+      249 | 		await expect(line(row)).not.toHaveText(/übersprungen|Überspringen/);
+        at /workspace/review-143-source/e2e/cto-history-import.spec.ts:246:53
+
+    Error Context: e2e/.artifacts/results/cto-history-import-CTO-acc-fdf72-g-rates-only-playback-stays/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    e2e/.artifacts/results/cto-history-import-CTO-acc-fdf72-g-rates-only-playback-stays/trace.zip
+    Usage:
+
+        npx playwright show-trace e2e/.artifacts/results/cto-history-import-CTO-acc-fdf72-g-rates-only-playback-stays/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/cto-history-import.spec.ts:234:2 › CTO acceptance, real Worker › CTO-04 Nie wieder from the Verlauf on the song playing rates only: playback stays 
+  5 did not run
+  163 passed (13.5m)

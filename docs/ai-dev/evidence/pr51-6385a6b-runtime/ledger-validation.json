@@ -1,0 +1,26 @@
+{
+  "valid": true,
+  "errors": [],
+  "summary": {
+    "claim": "BLOCKED",
+    "delivery_target": "PRODUCTION_LIVE",
+    "subject_revision": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+    "change_profiles": [
+      "USER_FACING",
+      "PERSISTENT_STATE_CHANGE",
+      "AUTHORIZATION_OR_SENSITIVE_DATA",
+      "PERFORMANCE_CRITICAL"
+    ],
+    "independent_review_verdict": "NOT_READY",
+    "gate_count": 32,
+    "required_gate_count": 32,
+    "status_counts": {
+      "FAIL": 6,
+      "NOT_RUN": 4,
+      "PASS": 22
+    },
+    "protected_requirement_count": 11,
+    "open_finding_count": 2,
+    "external_blocker_count": 4
+  }
+}

@@ -1,0 +1,22 @@
+vite v8.3.1 building client environment for production...
+transforming...
+✓ 1932 modules transformed.
+rendering chunks...
+computing gzip size...
+../review-evidence-142/dist/build.json                                                       0.04 kB │ gzip:  0.06 kB
+../review-evidence-142/dist/index.html                                                       0.91 kB │ gzip:  0.45 kB
+../review-evidence-142/dist/assets/jetbrains-mono-cyrillic-ext-wght-normal-EocZY2iu.woff2    2.02 kB
+../review-evidence-142/dist/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2      7.50 kB
+../review-evidence-142/dist/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2           9.00 kB
+../review-evidence-142/dist/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2       12.10 kB
+../review-evidence-142/dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2      15.19 kB
+../review-evidence-142/dist/assets/permanent-marker-latin-400-normal-BF23djCy.woff2         29.56 kB
+../review-evidence-142/dist/assets/archivo-vietnamese-standard-normal-rJmnGBSt.woff2        34.46 kB
+../review-evidence-142/dist/assets/permanent-marker-latin-400-normal-BnZj5c41.woff          36.11 kB
+../review-evidence-142/dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2          40.40 kB
+../review-evidence-142/dist/assets/archivo-latin-ext-standard-normal-7khWdh9v.woff2         86.24 kB
+../review-evidence-142/dist/assets/archivo-latin-standard-normal-DY7AcnAa.woff2             90.10 kB
+../review-evidence-142/dist/assets/index-BpEQDmtK.css                                       73.12 kB │ gzip: 15.25 kB
+../review-evidence-142/dist/assets/index-DoayrJ3z.js                                       255.59 kB │ gzip: 79.93 kB │ map: 892.32 kB
+
+✓ built in 2.60s

@@ -1,0 +1,20 @@
+{
+  "subject": "6385a6bb764d133ca389fa2ebe14c2bc8ff08428",
+  "families": {
+    "matched": 1,
+    "duplicate_of_one_spotify_play": 1,
+    "ambiguous": 0,
+    "app_only": 0,
+    "app_counts_spotify_skip": 0,
+    "guest_row": 1,
+    "outside_spotify_coverage": 0
+  },
+  "orderInvariant": true,
+  "summaryPrivacy": true,
+  "bulk": {
+    "n": 30000,
+    "matched": 30000,
+    "elapsedMs": 1664.1715829999998
+  },
+  "note": "Synthetic pure-module diagnostics, no live Spotify behavior claim"
+}

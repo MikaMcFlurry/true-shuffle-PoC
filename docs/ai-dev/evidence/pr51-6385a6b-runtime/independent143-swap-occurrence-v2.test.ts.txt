@@ -1,0 +1,22 @@
+import {expect,it} from 'vitest';import { RequestBudget } from '../../src/worker/spotify/client';import {onboarded} from './harness';
+it('a rejected reshuffle retains the pending skip of a later identical occurrence',async()=>{
+ const h=await onboarded({tracks:24,playlists:[24],durationMs:200000});const id=h.stationIds[0]!;
+ expect(await h.hub.play(id)).toMatchObject({ok:true});
+ await h.hub.playerAction('pause');
+ const st=h.sql.first<{deck:string;playlist_id:string}>('SELECT deck,playlist_id FROM stations WHERE id=?',id)!;
+ const d=JSON.parse(st.deck);const x=d.items[3].id;const now=h.clock.t;
+ d.items[0]={...d.items[0],id:x,state:'passed',at:now-20*60000+1000,from:now-20*60000-4000,seen:true};
+ d.items[1]={...d.items[1],id:x,state:'passed',at:now-1000,from:now-6000,seen:true};
+ d.lastIndex=2;d.lastTrackId=d.items[2].id;d.lastPlaying=false;d.lastObservedAt=now;d.heldAt=2;
+ h.sql.run('UPDATE stations SET deck=? WHERE id=?',JSON.stringify(d),id);
+ h.fake.playlists.get(st.playlist_id)!.items[0]=x;h.fake.playlists.get(st.playlist_id)!.items[1]=x;h.fake.user().player.index=2;
+ const s=JSON.parse(h.sql.first<{data:string}>('SELECT data FROM playback_sessions WHERE station_id=?',id)!.data);s.currentIndex=2;s.progressMs=0;h.sql.run('UPDATE playback_sessions SET data=? WHERE station_id=?',JSON.stringify(s),id);h.hub.forgetStorageCaches();
+ const handle=h.fake.handle.bind(h.fake);let during=-1;
+ const skips=()=>h.sql.first<{early_skips:number}>('SELECT early_skips FROM memory WHERE id=?',x)?.early_skips??0;
+ h.fake.handle=async req=>{if(req.method!=='PUT'||!req.url.includes('/me/player/play'))return handle(req);h.fake.handle=handle;h.clock.t+=2*60000;await h.hub.sync(new RequestBudget(20),{force:true,observationOnly:true});during=skips();return Response.json({error:{status:403,message:'no'}},{status:403});};
+ expect(await h.hub.play(id,null,{newQueue:true})).toMatchObject({ok:false});
+ const back=JSON.parse(h.sql.first<{deck:string}>('SELECT deck FROM stations WHERE id=?',id)!.deck);
+ console.log(JSON.stringify({during,states:back.items.slice(0,2).map((i:any)=>({id:i.id,state:i.state,at:i.at,booked:i.booked}))}));
+ expect(during).toBe(1);expect(back.items[0].state).toBe('skipped');expect(back.items[1].state).toBe('passed');
+ await h.listen(21*60000);expect(skips()).toBe(2);
+});

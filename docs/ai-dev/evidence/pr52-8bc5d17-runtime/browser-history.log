@@ -1,0 +1,42 @@
+[WebServer] (node:29186) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:29202) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:29215) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:29244) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] ▲ [WARNING] Proxy environment variables detected. We'll use your proxy for fetch requests.
+[WebServer] 
+[WebServer] 
+
+Running 17 tests using 1 worker
+
+(node:29320) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/history-dedupe.spec.ts:94:3 › 320 › 1.4.4 Verlauf: no play twice, repeats in one minute told apart (320) (8.4s)
+  ✓   2 e2e/history-dedupe.spec.ts:94:3 › 375 › 1.4.4 Verlauf: no play twice, repeats in one minute told apart (375) (7.9s)
+  ✓   3 e2e/history-dedupe.spec.ts:94:3 › desktop › 1.4.4 Verlauf: no play twice, repeats in one minute told apart (desktop) (7.0s)
+  ✓   4 e2e/history-dedupe.spec.ts:146:2 › keyboard and a short page › 1.4.4 Verlauf: a short page with more stored keeps „Ältere laden“; Enter loads it once (2.6s)
+  ✓   5 e2e/history-dedupe.spec.ts:177:2 › keyboard and a short page › 1.4.4 Verlauf: a first page with nothing to show but more stored is not „Noch nichts gehört“ (2.7s)
+outside-seed finish 1798576065173 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":98,"recent":69}
+outside-seed finish 1798576075646 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":102,"recent":70}
+guest-seed finish 1798576083046 {"listener":"e2e-ratings","current":"T000000000000000000000","context":null,"playing":true,"shuffle":false,"progressMs":0,"index":0,"calls":106,"recent":71}
+guest-seed look 1798576083101 [[false,1798576006448]]
+guest-seed look 1798576089234 [[true,1798576083049],[false,1798576006448]]
+seed rows on page 1 [1,7,8,9,10,11,12,13,14,15,16]
+  ✓   6 e2e/history-ratings.spec.ts:177:2 › ratings right in the Verlauf › plays heard in the stand-in fill the Verlauf: a station, outside, as a guest, more than a page (58.3s)
+  ✓   7 e2e/history-ratings.spec.ts:276:2 › ratings right in the Verlauf › always there: by default, whatever the old switch stored, on another device; viewing writes nothing (16.3s)
+  ✓   8 e2e/history-ratings.spec.ts:331:2 › ratings right in the Verlauf › a browser that keeps nothing (storage blocked) still rates: keys, save, undo and a conflict — no playback, no audio (6.0s)
+  ✓   9 e2e/history-ratings.spec.ts:383:2 › ratings right in the Verlauf › every row rates: older pages, outside, guest, every occurrence alike; ratings stay over a reload (9.7s)
+  ✓  10 e2e/history-ratings.spec.ts:450:2 › ratings right in the Verlauf › slow, double, refused, lost: one write at a time, never a false 'stored', never twice (29.3s)
+  ✓  11 e2e/history-ratings.spec.ts:642:2 › ratings right in the Verlauf › a lost answer whose receipt was pushed out since stays unclear: never 'not stored', never a second write (10.9s)
+  ✓  12 e2e/history-ratings.spec.ts:699:2 › ratings right in the Verlauf › taking back brings the rating before; a rating changed elsewhere since is a conflict (7.0s)
+  ✓  13 e2e/history-ratings.spec.ts:738:2 › ratings right in the Verlauf › Nie wieder on the song playing rates only: said first, never skips, also without Premium (12.4s)
+  ✓  14 e2e/history-ratings.spec.ts:798:2 › ratings right in the Verlauf › R-HUI-02: rated with the old sheet meanwhile (same app, a deck's page), the Verlauf shows that rating (5.0s)
+  ✓  15 e2e/history-ratings.spec.ts:859:2 › ratings right in the Verlauf › R-HUI-03: a lost answer to taking back is unclear (said so, also aloud), never 'nicht zurückgenommen'; looking again finds it (2.7s)
+R-HUI-04 rating held across sign-out {"before":0,"stored":0}
+  ✓  16 e2e/history-ratings.spec.ts:892:2 › ratings right in the Verlauf › R-HUI-04: answers on their way when signing out (Verlauf closed) count for nothing after signing in again (6.7s)
+  ✓  17 e2e/history-ratings.spec.ts:945:2 › ratings right in the Verlauf › phone, desktop and 200 % zoom: labelled keys of about 44 px, nothing laid over them, keyboard order (5.9s)
+
+  17 passed (3.5m)

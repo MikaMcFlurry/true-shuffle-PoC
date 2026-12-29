@@ -1,0 +1,61 @@
+{
+  "schema_version": "pr-integrated-review-1",
+  "observed_at": "2026-12-29T02:39:35.481530+00:00",
+  "pr": 50,
+  "source": "2fc0e38243d0ccf7a96cdb7de750ed52d2e896bb",
+  "baseline": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "deployed_source_annotation": "d73c2b512824f3eaafb0e64beee568c2bed94162",
+  "docs_only_delta": [
+    "AGENTS.md",
+    "docs/releases/1.4.2.md"
+  ],
+  "target_branch": "codex/implement-cloudflare-restart",
+  "target_sha": "cf81500d370023c59705b5df3e8c8662cb1430b8",
+  "actual_pr_base": "release/1.3.0",
+  "author_completion_comment": false,
+  "verdict": "BLOCKED",
+  "independence": "FRESH",
+  "reviewer_merged": false,
+  "reviewer_deployed": false,
+  "deployment": {
+    "id": "a6616e0e-7b6a-43cb-8895-275c6f3252fd",
+    "version": "6c4900d5-54b6-4cde-a206-bfa44908b3bc",
+    "percentage": 100,
+    "externally_deployed": true
+  },
+  "checks": {
+    "setup": "PASS",
+    "typecheck": "PASS",
+    "lint": "PASS 295 files",
+    "build": "PASS",
+    "wrangler_dry_run": "PASS no upload",
+    "full_unit_worker": "FAIL: 1402 PASS, 3 known L2/L7 FAIL and 2 robustness 20-second timeouts",
+    "robustness_comparison": "Head117/117 PASS; baseline117/117 PASS sequentially with unchanged assertions/timeouts; original full run remains FAIL",
+    "full_browser": "' })\n\n\n      790 | \t\tawait page.getByLabel(\"Gruppieren\").selectOption(\"artist\");\n      791 | \t\tconst row = page.locator(\".selection__item\", { hasText: \"Probeband Ost\" });\n    > 792 | \t\tawait expect(row).toContainText(\"zählt\");\n          | \t\t                  ^\n      793 | \t\tawait expect(row).toContainText(\"8 von 8 Wiedergaben\");\n      794 | \t\texpect((await api()).revision).toBe(0);\n      795 |\n        at /workspace/review-142-source/e2e/app.spec.ts:792:21\n\n    Error Context: e2e/.artifacts/results/app-a-listener-s-day-the-i-313f8-ed-switched-off-and-deleted/error-context.md\n\n    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────\n    e2e/.artifacts/results/app-a-listener-s-day-the-i-313f8-ed-switched-off-and-deleted/trace.zip\n    Usage:\n\n        npx playwright show-trace e2e/.artifacts/results/app-a-listener-s-day-the-i-313f8-ed-switched-off-and-deleted/trace.zip\n\n    ────────────────────────────────────────────────────────────────────────────────────────────────\n\n  1 failed\n    e2e/app.spec.ts:743:2 › a listener's day › the imported history can be looked through, narrowed, switched off and deleted \n  22 did not run\n  138 passed (12.8m)\n",
+    "history_browser_comparison": "Head1/1 and baseline1/1 PASS with same UI onboarding prerequisite; original strict-locator failure not reproduced, not a demonstrated application regression",
+    "backend_scoped_review": "FRESH READY:17 boundary +DO budget,138 regression,2 independent restart/deadline probes PASS",
+    "history_export_scoped_review": "FRESH READY:24 tests, CLI privacy/permissions, real Worker own/stale/foreign-account export,8 real UI screenshots and4 presentation-only warning cases",
+    "public_readback": "Health200 1.4.2/build d73c2b512824; anon state/export401; hostile-origin pause403; invalid HA401/GET405;23/24 asset bytes equal; remaining source map differs only in source paths (sourcesContent/mappings equal)",
+    "runtime_configuration": "Cloudflare metadata identical to previous1.4.1 runtime/bindings, namespaces/v1 preserved; secret values not read or verified"
+  },
+  "prior_findings": {
+    "R132B-DUE": "Closed for bounded local simulated reproduction on this source; real Spotify exact-end behavior NOT_RUN",
+    "R132B-LIKES-UNKNOWN-RETRY": "Closed for bounded local simulated reproduction including independent restart and confirmed-deadline probes; live provider behavior NOT_RUN"
+  },
+  "open_findings": [
+    {
+      "id": "R142-REQUIRED-CHECKS",
+      "title": "Original full check and browser invocations are not green; isolated retests do not cover skipped serial cases",
+      "severity": "P2",
+      "blocking": true
+    }
+  ],
+  "not_run": [
+    "Physical iPhone/Safari/PWA and real Spotify latency/quota/exact-end/snapshot behavior",
+    "Private Home Assistant/MA",
+    "Authenticated owner production journeys",
+    "Actual populated production restore",
+    "Exact deployed Worker bundle byte equivalence (metadata and public assets checked separately)"
+  ],
+  "evidence_dir": "docs/ai-dev/evidence/pr50-2fc0e38-runtime"
+}

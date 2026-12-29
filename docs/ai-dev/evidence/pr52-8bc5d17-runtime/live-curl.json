@@ -1,0 +1,22 @@
+[
+  {
+    "path": "/build.json",
+    "status": "200",
+    "body": "{\"version\":\"1.4.4\",\"build\":\"13f73f48f688\"}\n"
+  },
+  {
+    "path": "/api/health",
+    "status": "200",
+    "body": "{\"ok\":true,\"version\":\"1.4.4\",\"released\":\"2026-12-29\",\"configured\":true}"
+  },
+  {
+    "path": "/api/history?v=2",
+    "status": "401",
+    "body": "{\"error\":{\"code\":\"auth\",\"message\":\"Bitte mit Spotify anmelden.\"}}"
+  },
+  {
+    "path": "/api/history/export",
+    "status": "401",
+    "body": "{\"error\":{\"code\":\"auth\",\"message\":\"Bitte mit Spotify anmelden.\"}}"
+  }
+]

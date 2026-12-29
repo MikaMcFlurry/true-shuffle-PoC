@@ -1,0 +1,70 @@
+{
+  "observed_at": "2026-12-04T14:21:06.308Z",
+  "note": "Public static app, browser-local API failure/pending/offline simulation; no production mutation or Spotify request",
+  "rows": [
+    {
+      "width": 390,
+      "mode": "day",
+      "pending": true,
+      "error_retry_recovers": true,
+      "offline": [
+        "Keine Verbindung. Der letzte Stand bleibt sichtbar. Erneut verbinden"
+      ],
+      "skip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "anonymous_history": "Shuffle, das sich merkt, was du gehört hast",
+      "errors": [],
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "mode": "night",
+      "pending": true,
+      "error_retry_recovers": true,
+      "offline": [
+        "Keine Verbindung. Der letzte Stand bleibt sichtbar. Erneut verbinden"
+      ],
+      "skip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "anonymous_history": "Shuffle, das sich merkt, was du gehört hast",
+      "errors": [],
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "mode": "day",
+      "pending": true,
+      "error_retry_recovers": true,
+      "offline": [
+        "Keine Verbindung. Der letzte Stand bleibt sichtbar. Erneut verbinden"
+      ],
+      "skip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "anonymous_history": "Shuffle, das sich merkt, was du gehört hast",
+      "errors": [],
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "mode": "night",
+      "pending": true,
+      "error_retry_recovers": true,
+      "offline": [
+        "Keine Verbindung. Der letzte Stand bleibt sichtbar. Erneut verbinden"
+      ],
+      "skip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "anonymous_history": "Shuffle, das sich merkt, was du gehört hast",
+      "errors": [],
+      "overflow": false
+    }
+  ]
+}

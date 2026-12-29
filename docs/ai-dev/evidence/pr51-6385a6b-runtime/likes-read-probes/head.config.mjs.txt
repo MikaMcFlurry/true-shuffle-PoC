@@ -1,0 +1,1 @@
+export default {test:{include:['/workspace/review-evidence-143/likes-read-probes/head.test.ts'],environment:'node',testTimeout:20000,silent:false}};

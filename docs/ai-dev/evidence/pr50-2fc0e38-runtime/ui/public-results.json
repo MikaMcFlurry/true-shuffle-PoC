@@ -1,0 +1,158 @@
+{
+  "observed_at": "2026-12-29T02:27:28.322Z",
+  "subject": "d73c2b512824f3eaafb0e64beee568c2bed94162",
+  "results": [
+    {
+      "width": 390,
+      "mode": "day",
+      "status": 200,
+      "errors": [],
+      "firstFocus": {
+        "tag": "A",
+        "text": "Zum Inhalt",
+        "visible": true
+      },
+      "afterSkip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "layout": {
+        "client": 390,
+        "scroll": 390,
+        "body": "Zum Inhalt\ntrue-shuffle\nA\nDeine Playlist\nShuffle, das sich merkt, was du gehört hast\nJeder Song kommt dran. Erst wenn alle einmal liefen, geht es von vorn los.\nKeine schnellen Wiederholungen. Favoriten öfter, Neues dazwischen.\nDeine Stelle bleibt. Auch wenn du zwischendurch anderes hörst.\nMit Spotify anmelden\n\nBraucht Spotify Premium. Spotify spielt die Musik; true-shuffle legt dafür pro Kassette eine private Playlist „true-shuffle · …“ in deinem Konto an.",
+        "links": [
+          {
+            "text": "Zum Inhalt",
+            "href": "#content"
+          },
+          {
+            "text": "true-shuffle",
+            "href": "/"
+          },
+          {
+            "text": "Mit Spotify anmelden",
+            "href": "/auth/login"
+          }
+        ],
+        "buttons": [],
+        "illumination": "day",
+        "bg": "rgb(239, 236, 228)"
+      },
+      "warnOverflow": false
+    },
+    {
+      "width": 390,
+      "mode": "night",
+      "status": 200,
+      "errors": [],
+      "firstFocus": {
+        "tag": "A",
+        "text": "Zum Inhalt",
+        "visible": true
+      },
+      "afterSkip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "layout": {
+        "client": 390,
+        "scroll": 390,
+        "body": "Zum Inhalt\ntrue-shuffle\nA\nDeine Playlist\nShuffle, das sich merkt, was du gehört hast\nJeder Song kommt dran. Erst wenn alle einmal liefen, geht es von vorn los.\nKeine schnellen Wiederholungen. Favoriten öfter, Neues dazwischen.\nDeine Stelle bleibt. Auch wenn du zwischendurch anderes hörst.\nMit Spotify anmelden\n\nBraucht Spotify Premium. Spotify spielt die Musik; true-shuffle legt dafür pro Kassette eine private Playlist „true-shuffle · …“ in deinem Konto an.",
+        "links": [
+          {
+            "text": "Zum Inhalt",
+            "href": "#content"
+          },
+          {
+            "text": "true-shuffle",
+            "href": "/"
+          },
+          {
+            "text": "Mit Spotify anmelden",
+            "href": "/auth/login"
+          }
+        ],
+        "buttons": [],
+        "illumination": "night",
+        "bg": "rgb(14, 14, 16)"
+      },
+      "warnOverflow": false
+    },
+    {
+      "width": 1440,
+      "mode": "day",
+      "status": 200,
+      "errors": [],
+      "firstFocus": {
+        "tag": "A",
+        "text": "Zum Inhalt",
+        "visible": true
+      },
+      "afterSkip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "layout": {
+        "client": 1440,
+        "scroll": 1440,
+        "body": "Zum Inhalt\ntrue-shuffle\nA\nDeine Playlist\nShuffle, das sich merkt, was du gehört hast\nJeder Song kommt dran. Erst wenn alle einmal liefen, geht es von vorn los.\nKeine schnellen Wiederholungen. Favoriten öfter, Neues dazwischen.\nDeine Stelle bleibt. Auch wenn du zwischendurch anderes hörst.\nMit Spotify anmelden\n\nBraucht Spotify Premium. Spotify spielt die Musik; true-shuffle legt dafür pro Kassette eine private Playlist „true-shuffle · …“ in deinem Konto an.",
+        "links": [
+          {
+            "text": "Zum Inhalt",
+            "href": "#content"
+          },
+          {
+            "text": "true-shuffle",
+            "href": "/"
+          },
+          {
+            "text": "Mit Spotify anmelden",
+            "href": "/auth/login"
+          }
+        ],
+        "buttons": [],
+        "illumination": "day",
+        "bg": "rgb(239, 236, 228)"
+      },
+      "warnOverflow": false
+    },
+    {
+      "width": 1440,
+      "mode": "night",
+      "status": 200,
+      "errors": [],
+      "firstFocus": {
+        "tag": "A",
+        "text": "Zum Inhalt",
+        "visible": true
+      },
+      "afterSkip": {
+        "tag": "H1",
+        "id": "signin-title"
+      },
+      "layout": {
+        "client": 1440,
+        "scroll": 1440,
+        "body": "Zum Inhalt\ntrue-shuffle\nA\nDeine Playlist\nShuffle, das sich merkt, was du gehört hast\nJeder Song kommt dran. Erst wenn alle einmal liefen, geht es von vorn los.\nKeine schnellen Wiederholungen. Favoriten öfter, Neues dazwischen.\nDeine Stelle bleibt. Auch wenn du zwischendurch anderes hörst.\nMit Spotify anmelden\n\nBraucht Spotify Premium. Spotify spielt die Musik; true-shuffle legt dafür pro Kassette eine private Playlist „true-shuffle · …“ in deinem Konto an.",
+        "links": [
+          {
+            "text": "Zum Inhalt",
+            "href": "#content"
+          },
+          {
+            "text": "true-shuffle",
+            "href": "/"
+          },
+          {
+            "text": "Mit Spotify anmelden",
+            "href": "/auth/login"
+          }
+        ],
+        "buttons": [],
+        "illumination": "night",
+        "bg": "rgb(14, 14, 16)"
+      },
+      "warnOverflow": false
+    }
+  ]
+}
