@@ -281,8 +281,10 @@ const SAME_PLAY_SLACK_MS = 10 * MINUTE_MS;
  * or more before Spotify lists it, so it is listed later than this.
  */
 const END_SLACK_MS = 20_000;
-/** Plays remembered against Spotify's later listing (seen_plays). */
+/** Plays remembered against Spotify's later listing (seen_plays): the listener's… */
 const SEEN_KEEP = 200;
+/** …and, kept apart so neither pushes out the other, a guest's. */
+const SEEN_KEEP_GUEST = 100;
 /** How old a look may be to say which song was playing as guest mode went off. */
 /** How long one look at a guest device keeps its guest time open (looks come every ≤ 10 min). */
 const GUEST_DEVICE_HOLD_MS = 15 * MINUTE_MS;
@@ -4336,7 +4338,13 @@ export class HubCore {
 			// No look has shown a song since the end, and the listings waited as long
 			// as they may: the first one listed after the end may have been paused
 			// across it — the guest's.
-			if (p.last === undefined && !p.firstTaken && at - p.to < GUEST_FOLLOW_MS) {
+			if (
+				p.last === undefined &&
+				!p.firstTaken &&
+				at - p.to < GUEST_FOLLOW_MS &&
+				// A later guest time began before this listing: it is that one's (1.4.4).
+				!periods.some((q) => q.from >= p.to && q.from < at)
+			) {
 				p.firstTaken = true;
 				listed = true;
 				return true;
@@ -6690,6 +6698,7 @@ export class HubCore {
 			recorded: boolean;
 			/** Once recorded (1.4.4): which play, its length, and how far its listing may come. */
 			seenAt?: number;
+			seenId?: TrackId;
 			duration?: number;
 			until?: number;
 		};
@@ -6752,26 +6761,33 @@ export class HubCore {
 				sample.recorded = true;
 				if (known && left > 5_000) {
 					sample.seenAt = now;
+					sample.seenId = id;
 					sample.duration = track[5];
 					sample.until = Math.max(now + SAME_PLAY_SLACK_MS, now + left + END_SLACK_MS);
 				}
 			}
 		}
 		// Paused or slower after the count: its end, and Spotify's listing, come
-		// later. The play's window follows (1.4.4), read only when it moves on.
+		// later. The play's window follows (1.4.4) in steps well inside
+		// END_SLACK_MS, so no pause outgrows it; written only when it moves on.
 		else if (
 			same &&
 			sample.recorded &&
 			sample.seenAt !== undefined &&
+			sample.seenId !== undefined &&
 			sample.duration !== undefined &&
 			sample.until !== undefined &&
 			progress != null
 		) {
 			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			if (until > sample.until + 30_000) {
+			if (until > sample.until + 5_000) {
 				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
 				const mine = seen.find(
-					(x) => x.at === sample.seenAt && x.listedAt === undefined && x.until !== undefined,
+					(x) =>
+						x.id === sample.seenId &&
+						x.at === sample.seenAt &&
+						x.listedAt === undefined &&
+						x.until !== undefined,
 				);
 				if (mine && until > mine.until!) {
 					mine.until = until;
@@ -11331,15 +11347,15 @@ interface DeckIntent {
 }
 
 /**
- * At most SEEN_KEEP remembered plays (1.4.4): a guest's go first, oldest
- * first, so a long guest time never pushes out a play of the listener's that
- * Spotify has yet to list.
+ * The newest SEEN_KEEP plays of the listener's and SEEN_KEEP_GUEST of a
+ * guest's (1.4.4), in their order: a long guest time never pushes out a play
+ * of the listener's that Spotify has yet to list, nor many own plays a guest's.
  */
 function keepSeen(seen: SeenEntry[]): SeenEntry[] {
-	let over = seen.length - SEEN_KEEP;
-	if (over <= 0) return seen;
-	const kept = seen.filter((e) => !(e.ignored && over-- > 0));
-	return kept.slice(-SEEN_KEEP);
+	let own = seen.filter((e) => !e.ignored).length - SEEN_KEEP;
+	let guest = seen.filter((e) => e.ignored).length - SEEN_KEEP_GUEST;
+	if (own <= 0 && guest <= 0) return seen;
+	return seen.filter((e) => (e.ignored ? guest-- <= 0 : own-- <= 0));
 }
 
 function restoreIntent(deck: Deck): DeckIntent {
