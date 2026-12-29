@@ -714,4 +714,45 @@ describe("fifth review (1.4.4): the own player's window is exactly 1.4.3's", () 
 		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1]);
 		expect(plays(h, p.track)).toBe(0);
 	});
+
+	it("after a guest's song never listed, the listener's own counted play of it, listed: one own row, counted once", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const p = native(h);
+		await h.hub.setGuest(true, 6);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		h.clock.t = start + 181_000;
+		await h.hub.setGuest(false);
+		// A new session of the own player: entry 1 for a moment, then back to entry 0.
+		const sid = h.stationIds[0]!;
+		const session = h.hub.nativeSession(sid);
+		let sequence = 0;
+		const report = (entry: number, progressMs: number) =>
+			h.hub.acceptSessionObservation(sid, {
+				sessionId: session.sessionId,
+				entryId: session.entryIds[entry]!,
+				playbackEpoch: session.playbackEpoch,
+				sequence: ++sequence,
+				progressMs,
+				isPlaying: true,
+			});
+		h.clock.t = start + 185_000;
+		report(1, 0);
+		h.clock.t = start + 191_000;
+		report(0, 0);
+		// A look sees the listener's song on (Spotify lists it below, by hand).
+		h.fake.playSong(h.fake.user().id, p.track);
+		await look(h);
+		h.fake.user().player.isPlaying = false;
+		h.clock.t = start + 222_000;
+		report(0, 31_000);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1, 0]);
+		h.clock.t = start + 371_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1, 0]);
+		expect(plays(h, p.track)).toBe(1);
+	});
 });

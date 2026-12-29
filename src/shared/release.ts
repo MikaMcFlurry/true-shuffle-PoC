@@ -31,11 +31,11 @@ export const RELEASE: Release = Object.freeze({
 		"Beim Nachladen im Verlauf erscheint kein Eintrag mehr doppelt, auch bei schnellem Doppeltipp oder verspäteter Antwort.",
 		"Steht ein Song mehrmals in derselben Minute im Verlauf, zeigt die Liste diese Einträge mit Sekunden.",
 		"„Ältere laden“ bleibt, solange Älteres gespeichert ist; zeitgleiche Einträge an einer Seitengrenze fehlen nicht mehr.",
-		"Gast-Songs aus der App und Einträge, die Spotify erneut meldet, stehen nicht mehr doppelt im Verlauf.",
+		"Gast-Songs aus der App und Einträge, die Spotify erneut meldet, stehen meist nicht mehr doppelt im Verlauf.",
 	]),
 
 	known:
-		"Schon gespeicherte doppelte Einträge bleiben im Verlauf stehen. Stempelt Spotify einen in der App gezählten Song über 10 Minuten nach der Zählung (sehr lange Songs, lange Pausen), steht er weiter zweimal da. Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten erfolgreichen Abgleich kürzer sein oder Songs doppelt enthalten.",
+		"Schon gespeicherte doppelte Einträge bleiben im Verlauf stehen. Stempelt Spotify einen in der App erfassten Song (auch einen Gast-Song) über 10 Minuten danach (sehr lange Songs, lange Pausen), steht er weiter zweimal da. Neu gestaltet ist vor allem Jetzt; die übrigen Seiten haben die neuen Schriften, Tasten und Farben, aber noch ihren alten Aufbau. Reihst du in Spotify von Hand einen späteren Song deiner Kassette ein, hält true-shuffle ihn für die Fortsetzung und rückt deine gespeicherte Stelle dorthin vor. „Nach diesem Song fortsetzen“ setzt nur fort, wenn Spotify den Song angehalten an seinem Ende zeigt, und das tut Spotify nicht immer. Nimmt Spotify beim Likes-Abgleich einen Probeversuch an und lehnt gleich danach wieder ab, kann die Likes-Playlist bis zum nächsten erfolgreichen Abgleich kürzer sein oder Songs doppelt enthalten.",
 });
 
 /** "1.2.3" as numbers; anything else (a pre-release, a word) is no version here. */

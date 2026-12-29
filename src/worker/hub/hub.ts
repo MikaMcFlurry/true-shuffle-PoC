@@ -5204,12 +5204,14 @@ export class HubCore {
 			// A guest's play, listed: it is the play guestPlay waits for across a
 			// guest time's end, so a later one is not taken for it (1.4.4). If
 			// guestPlay finds it is no guest's play (the owner played the song
-			// again after the guest time), it is not that play: it is stored and
-			// counted as in 1.4.3.
+			// again after the guest time), it is not that play: it is the
+			// owner's own counted play if one matches, else stored and counted
+			// as in 1.4.3.
 			let guestSeen: { ignored: boolean; from?: number } | undefined;
 			if (counted?.ignored && counted.listedAt === undefined) {
 				guestSeen = this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
-				if (!guestSeen.ignored) counted = undefined;
+				if (!guestSeen.ignored)
+					counted = seen.find((e) => !e.ignored && this.isSeenListing(e, id, at, ctx));
 			}
 			if (counted) {
 				// Listed now: a further listing of the song is a play of its own.
