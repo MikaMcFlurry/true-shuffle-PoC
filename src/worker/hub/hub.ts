@@ -628,6 +628,14 @@ interface SeenPlay {
 	 * duration). Only such a play may be listed minutes later — after a pause.
 	 */
 	open?: boolean;
+	/**
+	 * When an open play would end if it keeps playing (1.4.4): a long song
+	 * counted 30 s in is listed by Spotify at its end, maybe more than the
+	 * slack after the count. Widens only the same-context window (`until`).
+	 */
+	expectedEnd?: number;
+	/** A guest's play (1.4.4): stored marked, nothing learned from it — but its listing is it too. */
+	ignored?: boolean;
 }
 
 /**
@@ -646,6 +654,10 @@ interface SeenEntry {
 	ctx?: string | null;
 	until?: number;
 	listed?: boolean;
+	/** The very listing that was this play (1.4.4): the same listing read again is still it. */
+	listedAt?: number;
+	/** A guest's play (1.4.4): its listing is no play of the listener's either. */
+	ignored?: boolean;
 }
 
 /** A song seen starting on a station, with its lane (see `noteLane`). */
@@ -4904,8 +4916,16 @@ export class HubCore {
 		// play. A play that was over has no later end to wait for.
 		const durationMs = e.track[5];
 		const open = e.open ?? !(durationMs > 0 && e.start + durationMs - e.end <= 5_000);
-		const until = open ? anchor + SAME_PLAY_SLACK_MS : to;
-		const entry: SeenEntry = { id: e.id, from, to, at: e.at, ctx: e.contextUri, until };
+		const until = open ? Math.max(anchor, e.expectedEnd ?? anchor) + SAME_PLAY_SLACK_MS : to;
+		const entry: SeenEntry = {
+			id: e.id,
+			from,
+			to,
+			at: e.at,
+			ctx: e.contextUri,
+			until,
+			...(e.ignored ? { ignored: true } : {}),
+		};
 		const listed = this.db.all<{ played_at: number; context_uri: string | null }>(
 			`SELECT played_at, context_uri FROM plays WHERE played_at >= ? AND played_at <= ? AND track_id = ?`,
 			from,
@@ -4918,21 +4938,26 @@ export class HubCore {
 			? this.stations().find((x) => this.deckUri(x) === e.contextUri)
 			: undefined;
 		this.db.run(
-			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, 0, ?, ?, ?)`,
+			`INSERT OR IGNORE INTO plays (played_at, track_id, context_uri, station_id, ignored, meta, lane, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			e.at,
 			e.id,
 			e.contextUri,
 			st?.id ?? null,
+			e.ignored ? 1 : 0,
 			JSON.stringify(e.track),
-			st && e.contextUri === this.deckUri(st) ? this.laneFor(st.id, e.id, e.at) : null,
+			!e.ignored && st && e.contextUri === this.deckUri(st)
+				? this.laneFor(st.id, e.id, e.at)
+				: null,
 			e.origin,
 		);
-		this.noteHeard(st?.id, e.id);
 		const seen = (this.kvGet<SeenEntry[]>("seen_plays") ?? []).filter(
 			(x) => Math.max(x.to, x.until ?? 0) > this.now() - LATE_PLAY_WINDOW_MS,
 		);
 		seen.push(entry);
 		this.kvSet("seen_plays", seen.slice(-200));
+		// A guest's play: stored marked, so its later listing is not a second row; nothing learned.
+		if (e.ignored) return null;
+		this.noteHeard(st?.id, e.id);
 		const before = this.memory(e.id);
 		this.livePlay(e.id, e.at);
 		this.countRound(e.id, before, e.at);
@@ -4949,6 +4974,8 @@ export class HubCore {
 	 */
 	private isSeenListing(e: SeenEntry, id: TrackId, at: number, ctx: string | null): boolean {
 		if (e.id !== id || at < e.from) return false;
+		// The listing already taken as this play, read again (it left Spotify's list and came back).
+		if (e.listedAt === at) return true;
 		if (at <= e.to) return true;
 		if (e.until === undefined || at > e.until || e.listed || e.ctx === undefined) return false;
 		// Spotify lists some plays without their context (API starts among them):
@@ -5075,11 +5102,16 @@ export class HubCore {
 		// Listed after a guest time, before any look showed which play was on the
 		// player across its end: held (holdGuestListings), judged once it is known.
 		const waits = (at: number) => this.guestUndecided(at);
+		// One listing once (1.4.4): the same time and song twice in one answer is one play.
+		const inRead = new Set<string>();
 		const fresh = items
 			.map((i) => ({ i, at: Date.parse(i.played_at) }))
 			.filter((x) => {
 				const id = x.i.track?.id;
 				if (!Number.isFinite(x.at) || !id || waits(x.at)) return false;
+				const k = key(x.at, id);
+				if (inRead.has(k)) return false;
+				inRead.add(k);
 				if (x.at > s.recentCursor) return true;
 				if (x.at <= lateFrom || known.has(key(x.at, id))) return false;
 				return !this.db.first(`SELECT 1 FROM plays WHERE played_at = ? AND track_id = ?`, x.at, id);
@@ -5157,10 +5189,16 @@ export class HubCore {
 				// Listed now: a further listing of the song is a play of its own.
 				if (!counted.listed) {
 					counted.listed = true;
+					counted.listedAt = at;
 					seenListed = true;
 				}
 				s.recentCursor = Math.max(s.recentCursor, at);
-				out.push({ trackId: id, playedAt: at, contextUri: ctx });
+				out.push({
+					trackId: id,
+					playedAt: at,
+					contextUri: ctx,
+					...(counted.ignored ? { ignored: true } : {}),
+				});
 				continue;
 			}
 			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, () => {
@@ -6671,26 +6709,22 @@ export class HubCore {
 			const id = index >= 0 ? deck?.items[index]?.id : null;
 			const track = id ? this.lookupTracks([id], this.usedSources()).get(id) : null;
 			if (id && track) {
-				if (sample.ignored)
-					this.db.run(
-						`INSERT OR IGNORE INTO plays (played_at,track_id,context_uri,station_id,ignored,meta,origin) VALUES (?,?,?,?,1,?,'native')`,
-						now,
-						id,
-						session.contextUri,
-						session.stationId,
-						JSON.stringify(track),
-					);
-				else
-					this.recordSeenPlay({
-						id,
-						at: now,
-						start: sample.start,
-						end: now,
-						after: sample.start,
-						contextUri: session.contextUri,
-						track,
-						origin: "native",
-					});
+				// Still playing: Spotify lists it at its end, which may be far off
+				// for a long song (1.4.4). A guest's play is remembered alike, so
+				// its listing is not stored a second time.
+				const left = track[5] > 0 && progress != null ? Math.max(0, track[5] - progress) : 0;
+				this.recordSeenPlay({
+					id,
+					at: now,
+					start: sample.start,
+					end: now,
+					after: sample.start,
+					contextUri: session.contextUri,
+					track,
+					origin: "native",
+					expectedEnd: now + left,
+					...(sample.ignored ? { ignored: true } : {}),
+				});
 				sample.recorded = true;
 			}
 		}

@@ -451,6 +451,7 @@
 	}
 
 	.key:disabled,
+	.key[aria-disabled="true"],
 	.act:disabled,
 	.tkey:disabled,
 	.icon-key:disabled,

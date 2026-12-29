@@ -106,6 +106,11 @@ for (const [label, viewport] of [
 			await expect(rows(page).nth(1).locator("time")).toHaveText(/^\d\d:\d\d:20$/);
 			// Any other row shows the time without seconds.
 			await expect(rows(page).nth(2).locator("time")).toHaveText(/^\d\d:\d\d$/);
+			// Covers and titles stay in one line, with and without seconds.
+			const lefts = await rows(page)
+				.locator(".hist-row__main")
+				.evaluateAll((els) => els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().x)));
+			expect(new Set(lefts).size).toBe(1);
 			// Two taps in one go, before the button can show „Lädt …“.
 			const more = page.getByRole("button", { name: "Ältere laden" });
 			await more.evaluate((b: HTMLButtonElement) => {
@@ -167,5 +172,30 @@ test.describe("keyboard and a short page", () => {
 		await page.keyboard.press("Enter");
 		await expect(rows(page)).toHaveCount(95);
 		expect(olderAsked).toBe(1);
+	});
+
+	test("1.4.4 Verlauf: a first page with nothing to show but more stored is not „Noch nichts gehört“", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		await signIn(page);
+		await page.route("**/api/history?*", async (route: Route) => {
+			const url = new URL(route.request().url());
+			if (url.pathname !== "/api/history") return route.fallback();
+			// 60 stored, none of them could be named: an empty page with a cursor.
+			const p: HistoryPage = url.searchParams.has("before")
+				? { entries: page2.slice(5), next: null }
+				: { entries: [], next: { at: page1[59]!.playedAt, id: page1[59]!.id } };
+			return route.fulfill({ json: p });
+		});
+		await page.getByRole("link", { name: "Verlauf", exact: true }).click();
+		const more = page.getByRole("button", { name: "Ältere laden" });
+		await expect(more).toBeVisible();
+		await expect(page.getByText("Noch nichts gehört")).toHaveCount(0);
+		await expect(page.getByText(/Ältere\s+sind gespeichert/)).toBeVisible();
+		await more.click();
+		await expect(rows(page)).toHaveCount(55);
+		await expect(more).toHaveCount(0);
+		await expect(page.getByText(/Ältere\s+sind gespeichert/)).toHaveCount(0);
 	});
 });

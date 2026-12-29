@@ -286,6 +286,7 @@ h3,
 }
 
 .key:disabled,
+.key[aria-disabled="true"],
 .btn:disabled,
 .act:disabled,
 .tkey:disabled,
