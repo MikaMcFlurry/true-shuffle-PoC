@@ -6700,10 +6700,14 @@ export class HubCore {
 			seenAt?: number;
 			seenId?: TrackId;
 			duration?: number;
-			/** Where the play's end, plus END_SLACK_MS, was last put. */
+			/** The player's last reported end, plus END_SLACK_MS. */
 			until?: number;
 			/** The window it never shrinks below: 10 min from the count, as ever. */
 			base?: number;
+			/** The play's window end before the 10-minute floor (`base`). */
+			window?: number;
+			/** Gone back to an earlier spot: the rest may be a second hearing. */
+			restarted?: boolean;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6767,17 +6771,20 @@ export class HubCore {
 					sample.seenId = id;
 					sample.duration = track[5];
 					sample.until = now + left + END_SLACK_MS;
+					sample.window = sample.until;
 					sample.base = now + SAME_PLAY_SLACK_MS;
 				}
 			}
 		}
 		// Paused or slower after the count: its end, and Spotify's listing, come
-		// later; skipped ahead, earlier. The play's window follows (1.4.4) both
-		// ways in steps well inside END_SLACK_MS, so no pause outgrows it and
-		// no skip leaves room for a second play; written only when it moves.
-		// Play again after a pause is a new epoch of the same entry: its first
-		// report still moves the window. Started over from an earlier spot it
-		// may be heard a second time, so then the window only shrinks.
+		// later; skipped ahead, earlier. Within one epoch the play's window
+		// moves (1.4.4) as the reported end moves, in steps well inside
+		// END_SLACK_MS, so no pause outgrows it and no skip leaves room for a
+		// second play. Play again is a new epoch: its first report can only
+		// shrink the window (when Play was really pressed is unknown). Once the
+		// player went back to an earlier spot, what follows may be heard a
+		// second time: from then on the window stays. Written only when it
+		// moves.
 		else if (
 			sameEntry &&
 			sample.recorded &&
@@ -6785,11 +6792,22 @@ export class HubCore {
 			sample.seenId !== undefined &&
 			sample.duration !== undefined &&
 			sample.until !== undefined &&
+			sample.window !== undefined &&
 			sample.base !== undefined &&
 			progress != null
 		) {
 			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			if (Math.abs(until - sample.until) > 5_000) {
+			if (prev.progress != null && progress < prev.progress - 2_000) sample.restarted = true;
+			const window = sample.restarted
+				? sample.window
+				: same
+					? sample.window + (until - sample.until)
+					: Math.min(sample.window, until);
+			// The reported end the window was last moved by; small steps add up.
+			if (!same || sample.restarted || Math.abs(window - sample.window) > 5_000)
+				sample.until = until;
+			if (window !== sample.window && (!same || Math.abs(window - sample.window) > 5_000)) {
+				sample.window = window;
 				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
 				const mine = seen.find(
 					(x) =>
@@ -6798,13 +6816,11 @@ export class HubCore {
 						x.listedAt === undefined &&
 						x.until !== undefined,
 				);
-				const onward = same || (prev.progress != null && progress >= prev.progress - 2_000);
-				const next = Math.max(sample.base, onward ? until : Math.min(until, sample.until));
+				const next = Math.max(sample.base, window);
 				if (mine && next !== mine.until) {
 					mine.until = next;
 					this.kvSet("seen_plays", seen);
 				}
-				sample.until = until;
 			}
 		}
 		this.kvSet(key, sample);

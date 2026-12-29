@@ -432,14 +432,13 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		expect(plays(h, p.track)).toBe(2);
 	});
 
-	it("paused, then played again for a long while (new epoch, resumed in place): one row", async () => {
+	it("paused 5 minutes in sight, then played again in place (new epoch): one row", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
 		const p = native(h);
 		p.at(0);
 		p.step(31_000, 31_000);
 		p.step(9_000, 40_000);
-		p.step(1_000, 40_000, false);
-		h.clock.t += 5 * MINUTE_MS;
+		for (let t = 0; t < 5 * MINUTE_MS; t += 5_000) p.step(5_000, 40_000, false);
 		const again = replay(h);
 		again(40_000);
 		for (let q = 40_000; q < 660_000; ) {
@@ -475,5 +474,70 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		await look(h);
 		await h.listen(15 * MINUTE_MS);
 		expect(rowsOf(h, p.track)).toHaveLength(2);
+	});
+
+	/** Count at 31 s, pause at 40 s heard; the first listing will be missing. */
+	const countedThenPaused = async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		p.step(9_000, 40_000);
+		p.step(1_000, 40_000, false);
+		return { h, p, start };
+	};
+	/** Report `again` every 30 s up to the end, from progress `from`. */
+	const playOn = (h: H, again: ReturnType<typeof replay>, from: number) => {
+		for (let q = from; q < 660_000; ) {
+			const d = Math.min(30_000, 660_000 - q);
+			q += d;
+			h.clock.t += d;
+			again(q);
+		}
+	};
+	const expectTwo = async (h: H, track: string) => {
+		listed(h, track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, track)).toHaveLength(2);
+		expect(plays(h, track)).toBe(2);
+	};
+
+	it("started over paused at 0, played a minute later: a second play", async () => {
+		const { h, p, start } = await countedThenPaused();
+		h.clock.t = start + 101_000;
+		replay(h)(0, false);
+		h.clock.t = start + 161_000;
+		const again = replay(h);
+		again(0);
+		playOn(h, again, 0);
+		expect(h.clock.t).toBe(start + 821_000);
+		await expectTwo(h, p.track);
+	});
+
+	it("started over, first report 40 s in (looks like resuming in place): a second play", async () => {
+		const { h, p, start } = await countedThenPaused();
+		h.clock.t = start + 141_000;
+		const again = replay(h);
+		again(40_000);
+		playOn(h, again, 40_000);
+		expect(h.clock.t).toBe(start + 761_000);
+		await expectTwo(h, p.track);
+	});
+
+	it("started over from 0, paused 10 s on the way, heard through: a second play", async () => {
+		const { h, p, start } = await countedThenPaused();
+		h.clock.t = start + 101_000;
+		const again = replay(h);
+		again(0);
+		h.clock.t += 30_000;
+		again(30_000);
+		for (let t = 0; t < 10_000; t += 1_000) {
+			h.clock.t += 1_000;
+			again(30_000, false);
+		}
+		playOn(h, again, 30_000);
+		await expectTwo(h, p.track);
 	});
 });
