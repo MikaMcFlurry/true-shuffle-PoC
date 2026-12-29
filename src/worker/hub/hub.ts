@@ -275,12 +275,6 @@ const PENDING_EXPIRE_MS = 5 * MINUTE_MS;
  * song is still that play, not a second one.
  */
 const SAME_PLAY_SLACK_MS = 10 * MINUTE_MS;
-/**
- * After the end a play still on was expected to reach (1.4.4), how long a
- * listing of the song is still that play: a second play of it is heard 30 s
- * or more before Spotify lists it, so it is listed later than this.
- */
-const END_SLACK_MS = 20_000;
 /** Plays remembered against Spotify's later listing (seen_plays): the listener's… */
 const SEEN_KEEP = 200;
 /** …and, kept apart so neither pushes out the other, a guest's. */
@@ -638,13 +632,6 @@ interface SeenPlay {
 	 * duration). Only such a play may be listed minutes later — after a pause.
 	 */
 	open?: boolean;
-	/**
-	 * When an open play would end if it keeps playing (1.4.4): a long song
-	 * counted 30 s in is listed by Spotify at its end, maybe more than the
-	 * slack after the count. Widens the same-context window (`until`) to that
-	 * end and END_SLACK_MS more, never far enough to take in a second play.
-	 */
-	expectedEnd?: number;
 	/** A guest's play (1.4.4): stored marked, nothing learned from it — but its listing is it too. */
 	ignored?: boolean;
 }
@@ -4933,9 +4920,7 @@ export class HubCore {
 		// play. A play that was over has no later end to wait for.
 		const durationMs = e.track[5];
 		const open = e.open ?? !(durationMs > 0 && e.start + durationMs - e.end <= 5_000);
-		const until = open
-			? Math.max(anchor + SAME_PLAY_SLACK_MS, (e.expectedEnd ?? anchor) + END_SLACK_MS)
-			: to;
+		const until = open ? anchor + SAME_PLAY_SLACK_MS : to;
 		const entry: SeenEntry = {
 			id: e.id,
 			from,
@@ -6696,18 +6681,6 @@ export class HubCore {
 			start: number;
 			ignored: boolean;
 			recorded: boolean;
-			/** Once recorded (1.4.4): which play, its length, and how far its listing may come. */
-			seenAt?: number;
-			seenId?: TrackId;
-			duration?: number;
-			/** The player's last reported end, plus END_SLACK_MS. */
-			until?: number;
-			/** The window it never shrinks below: 10 min from the count, as ever. */
-			base?: number;
-			/** The play's window end as computed, before the 10-minute floor. */
-			window?: number;
-			/** The window end last written to the play's note (floor included). */
-			written?: number;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6746,13 +6719,14 @@ export class HubCore {
 			const id = index >= 0 ? deck?.items[index]?.id : null;
 			const track = id ? this.lookupTracks([id], this.usedSources()).get(id) : null;
 			if (id && track) {
-				// Still playing: Spotify lists it at its end, which may be far off
-				// for a long song (1.4.4). A guest's play is remembered alike, so
-				// its listing is not stored a second time.
-				// The player's own progress says whether it is still on: wall time
-				// does not (a pause before 30 s heard is no end).
-				const known = track[5] > 0 && progress != null;
-				const left = known ? Math.max(0, track[5] - progress) : 0;
+				// A guest's play is remembered alike (1.4.4), so its listing is not
+				// stored a second time. The window for Spotify's listing stays 10
+				// min from the count, as in 1.4.3: a longer one, however derived
+				// from the player's reports, can take in a real second hearing
+				// (a restart looks like a pause), so it is not widened. Whether
+				// it is still on says the player's progress, not wall time (a
+				// pause before 30 s heard is no end); never past those 10 min.
+				const open = track[5] > 0 && progress != null ? track[5] - progress > 5_000 : undefined;
 				this.recordSeenPlay({
 					id,
 					at: now,
@@ -6762,74 +6736,10 @@ export class HubCore {
 					contextUri: session.contextUri,
 					track,
 					origin: "native",
-					...(known ? { open: left > 5_000, expectedEnd: now + left } : {}),
+					...(open !== undefined ? { open } : {}),
 					...(sample.ignored ? { ignored: true } : {}),
 				});
 				sample.recorded = true;
-				if (known && left > 5_000) {
-					sample.seenAt = now;
-					sample.seenId = id;
-					sample.duration = track[5];
-					sample.until = now + left + END_SLACK_MS;
-					sample.window = sample.until;
-					sample.base = now + SAME_PLAY_SLACK_MS;
-					sample.written = Math.max(sample.base, sample.window);
-				}
-			}
-		}
-		// Paused or slower after the count: its end, and Spotify's listing, come
-		// later; skipped ahead, earlier. The play's window (1.4.4) follows the
-		// reported end exactly while the reports run on unbroken: the previous
-		// one had progress, this one is not behind it and either too far in to
-		// be a fresh start since then or still paused where it was. Anything
-		// else (a jump back, a report without progress, a position that could
-		// be a new start) may begin a second hearing, which Spotify lists 30 s in
-		// at the earliest, after the previous report: the window is cut to
-		// 20 s after that report. Never below 10 min from the count (1.4.3).
-		// Written only when it moves more than 5 s, which stays inside that
-		// 10-second margin; a report without progress changes nothing.
-		else if (
-			sameEntry &&
-			sample.recorded &&
-			sample.seenAt !== undefined &&
-			sample.seenId !== undefined &&
-			sample.duration !== undefined &&
-			sample.until !== undefined &&
-			sample.window !== undefined &&
-			sample.written !== undefined &&
-			sample.base !== undefined &&
-			progress != null
-		) {
-			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			const elapsed = now - prev.at;
-			// Started anew since the previous report, a song is at most as far
-			// in as the time since then; paused where it stood, it did not move.
-			const still =
-				!playing && prev.progress != null && Math.abs(progress - prev.progress) <= 2_000;
-			const unbroken =
-				prev.progress != null &&
-				elapsed >= 0 &&
-				progress >= prev.progress - 2_000 &&
-				(progress > elapsed + 2_000 || still);
-			sample.window = unbroken
-				? sample.window + (until - sample.until)
-				: Math.min(sample.window, prev.at + END_SLACK_MS);
-			sample.until = until;
-			const next = Math.max(sample.base, sample.window);
-			if (Math.abs(next - sample.written) > 5_000) {
-				sample.written = next;
-				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
-				const mine = seen.find(
-					(x) =>
-						x.id === sample.seenId &&
-						x.at === sample.seenAt &&
-						x.listedAt === undefined &&
-						x.until !== undefined,
-				);
-				if (mine && next !== mine.until) {
-					mine.until = next;
-					this.kvSet("seen_plays", seen);
-				}
 			}
 		}
 		this.kvSet(key, sample);

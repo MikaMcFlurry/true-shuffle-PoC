@@ -1,10 +1,11 @@
 /**
  * One listening, one row (1.4.4): the station's own player counts a song at
  * 30 s heard, and Spotify lists the same song again at its end. Before 1.4.4
- * a guest's song, a long song (its end beyond the 10-minute slack) and a
- * listing that left Spotify's list and came back each stored a second row;
- * an answer that named the same listing twice counted it twice. Real repeats
- * stay two rows. Synthetic songs only.
+ * a guest's song and a listing that left Spotify's list and came back each
+ * stored a second row; an answer that named the same listing twice counted it
+ * twice. Real repeats stay two rows. A listing more than 10 min after the
+ * count (long song, long pause) stays a second row, as in 1.4.3: a longer
+ * window swallowed real repeats (restarts look like pauses). Synthetic songs only.
  */
 import { describe, expect, it } from "vitest";
 import { MINUTE_MS } from "../../src/core/types";
@@ -83,11 +84,11 @@ describe("own player, then Spotify's list: one row", () => {
 		expect(plays(h, track)).toBe(0);
 	});
 
-	it("an 11-minute song, listed 10.5 minutes after the count: one row (was two)", async () => {
+	it("an 11-minute song, listed 10.5 minutes after the count: two rows, as in 1.4.3 (known limit)", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
 		const { track } = await heardThenListed(h, 660_000);
-		expect(rowsOf(h, track)).toHaveLength(1);
-		expect(plays(h, track)).toBe(1);
+		expect(rowsOf(h, track)).toHaveLength(2);
+		expect(plays(h, track)).toBe(2);
 	});
 
 	it("a listing that leaves Spotify's list and comes back: one row (was two)", async () => {
@@ -189,7 +190,7 @@ describe("second review (1.4.4): no real play swallowed, no guest mark misplaced
 			expect(plays(h, p.track)).toBe(guest ? 0 : 1);
 		});
 
-	it("paused 15 minutes after the count, then heard to the end: one row", async () => {
+	it("paused 15 minutes after the count, then heard to the end: two rows, as in 1.4.3 (known limit)", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
 		const p = native(h);
 		p.at(0);
@@ -201,8 +202,8 @@ describe("second review (1.4.4): no real play swallowed, no guest mark misplaced
 		listed(h, p.track, h.clock.t);
 		await look(h);
 		await h.listen(15 * MINUTE_MS);
-		expect(rowsOf(h, p.track)).toHaveLength(1);
-		expect(plays(h, p.track)).toBe(1);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
 	});
 
 	it("after a guest time, the listener's next song is not marked the guest's", async () => {
@@ -263,7 +264,7 @@ describe("second review (1.4.4): no real play swallowed, no guest mark misplaced
 
 describe("third review (1.4.4): pauses inside the slack, full lists, one match", () => {
 	for (const pause of [20_000, 21_000, 25_000, 30_000, 31_000])
-		it(`an 11-minute song paused ${pause / 1000} s after the count, heard to the end: one row`, async () => {
+		it(`an 11-minute song paused ${pause / 1000} s after the count, heard to the end: two rows, as in 1.4.3 (known limit)`, async () => {
 			const h = await onboarded({ tracks: 60, durationMs: 660_000 });
 			const p = native(h);
 			p.at(0);
@@ -279,8 +280,8 @@ describe("third review (1.4.4): pauses inside the slack, full lists, one match",
 			listed(h, p.track, h.clock.t);
 			await look(h);
 			await h.listen(15 * MINUTE_MS);
-			expect(rowsOf(h, p.track)).toHaveLength(1);
-			expect(plays(h, p.track)).toBe(1);
+			expect(rowsOf(h, p.track)).toHaveLength(2);
+			expect(plays(h, p.track)).toBe(2);
 		});
 
 	type Rec = { recordSeenPlay(e: object): unknown };
@@ -432,7 +433,7 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		expect(plays(h, p.track)).toBe(2);
 	});
 
-	it("paused 5 minutes in sight, then played again in place (new epoch): one row", async () => {
+	it("paused 5 minutes in sight, then played again in place (new epoch): two rows, as in 1.4.3 (known limit)", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
 		const p = native(h);
 		p.at(0);
@@ -450,8 +451,8 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		listed(h, p.track, h.clock.t);
 		await look(h);
 		await h.listen(15 * MINUTE_MS);
-		expect(rowsOf(h, p.track)).toHaveLength(1);
-		expect(plays(h, p.track)).toBe(1);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
 	});
 
 	it("paused, then started over from the top (new epoch) and heard through: a second play", async () => {
@@ -623,7 +624,7 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		await expectTwo(h, p.track);
 	});
 
-	it("paused 15 minutes with reports every 30 s, then heard to the end: one row (long song)", async () => {
+	it("paused 15 minutes with reports every 30 s, then heard to the end: two rows (long song), as in 1.4.3 (known limit)", async () => {
 		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
 		const p = native(h);
 		p.at(0);
@@ -637,7 +638,7 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		listed(h, p.track, h.clock.t);
 		await look(h);
 		await h.listen(15 * MINUTE_MS);
-		expect(rowsOf(h, p.track)).toHaveLength(1);
-		expect(plays(h, p.track)).toBe(1);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
 	});
 });
