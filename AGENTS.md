@@ -1,6 +1,8 @@
 # true-shuffle — Cloudflare restart
 
-**Current state (29.12.2026):** live is **1.4.3** from `3d07f63` (`integrate/1.4.3`, PR into `release/1.3.0`), Cloudflare version `dd909445-8236-4752-a80c-ce59dbbe9ab5`; rollback `npx wrangler rollback 6c4900d5-54b6-4cde-a206-bfa44908b3bc` (1.4.2 from `d73c2b5`). Record: `docs/releases/1.4.3.md`. Compliance switches all on, `SPOTIFY_MINIMAL_SCOPES` unset. Live journeys with a signed-in account, iPhone and Home Assistant NOT_RUN.
+**Current state (29.12.2026, 1.4.4):** live is **1.4.4** from `13f73f4` (`fix/1.4.4-history-dedupe`, base `integrate/1.4.3`), Cloudflare version `2295485a-225d-4abe-a2e4-b4037d31887e`; rollback `npx wrangler rollback dd909445-8236-4752-a80c-ce59dbbe9ab5` (1.4.3). Only history display/paging changed (F1–F4); write paths are exactly 1.4.3, stored duplicates F5–F8 remain. Record: `docs/releases/1.4.4.md`. Signed-in live journeys, iPhone and HA NOT_RUN.
+
+**Earlier state (29.12.2026):** live is **1.4.3** from `3d07f63` (`integrate/1.4.3`, PR into `release/1.3.0`), Cloudflare version `dd909445-8236-4752-a80c-ce59dbbe9ab5`; rollback `npx wrangler rollback 6c4900d5-54b6-4cde-a206-bfa44908b3bc` (1.4.2 from `d73c2b5`). Record: `docs/releases/1.4.3.md`. Compliance switches all on, `SPOTIFY_MINIMAL_SCOPES` unset. Live journeys with a signed-in account, iPhone and Home Assistant NOT_RUN.
 
 **Previous state (28.12.2026):** live was **1.4.2** from `d73c2b5` (`fix/1.4.2-private-stability`, PR #50 open into `release/1.3.0`), Cloudflare version `6c4900d5-54b6-4cde-a206-bfa44908b3bc`; rollback `npx wrangler rollback 664e6a8a-2338-4df6-acda-fe8911dcbd6f` (1.4.1 from `cf81500`). Record: `docs/releases/1.4.2.md`. Live journeys with a signed-in account, iPhone and Home Assistant NOT_RUN.
 
