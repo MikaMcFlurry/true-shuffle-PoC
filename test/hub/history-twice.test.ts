@@ -576,4 +576,68 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 			expect(h.clock.t).toBe(start + 761_000);
 			await expectTwo(h, p.track);
 		});
+
+	it("two skips of 5 s each after Play again: they add up (a second play)", async () => {
+		const { h, p, start } = await countedThenPaused();
+		h.clock.t = start + 41_000;
+		const again = replay(h);
+		again(46_000);
+		h.clock.t = start + 42_000;
+		again(52_000);
+		playOn(h, again, 52_000);
+		expect(h.clock.t).toBe(start + 650_000);
+		h.clock.t = start + 680_000;
+		await expectTwo(h, p.track);
+	});
+
+	it("paused late, started over from 0, left after 40 s: a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		for (let q = 31_000; q < 611_000; ) {
+			const d = Math.min(30_000, 611_000 - q);
+			q += d;
+			p.step(d, q);
+		}
+		p.step(1_000, 611_000, false);
+		for (let t = 0; t < 25_000; t += 5_000) p.step(5_000, 611_000, false);
+		h.clock.t = start + 638_000;
+		const again = replay(h);
+		again(0);
+		h.clock.t = start + 668_000;
+		again(30_000);
+		h.clock.t = start + 678_000;
+		await expectTwo(h, p.track);
+	});
+
+	it("started over behind a report without progress, first known position 40 s: a second play", async () => {
+		const { h, p, start } = await countedThenPaused();
+		h.clock.t = start + 101_000;
+		p.at(null);
+		h.clock.t = start + 141_000;
+		p.at(40_000);
+		playOn(h, p.at, 40_000);
+		expect(h.clock.t).toBe(start + 761_000);
+		await expectTwo(h, p.track);
+	});
+
+	it("paused 15 minutes with reports every 30 s, then heard to the end: one row (long song)", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		p.at(0);
+		p.step(31_000, 31_000);
+		p.step(9_000, 40_000);
+		for (let t = 0; t < 15 * MINUTE_MS; t += 30_000) p.step(30_000, 40_000, false);
+		const again = replay(h);
+		h.clock.t += 1_000;
+		again(40_000);
+		playOn(h, again, 40_000);
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		expect(plays(h, p.track)).toBe(1);
+	});
 });

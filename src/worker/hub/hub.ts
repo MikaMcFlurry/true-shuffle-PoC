@@ -6704,13 +6704,10 @@ export class HubCore {
 			until?: number;
 			/** The window it never shrinks below: 10 min from the count, as ever. */
 			base?: number;
-			/** The play's window end before the 10-minute floor (`base`). */
+			/** The play's window end as computed, before the 10-minute floor. */
 			window?: number;
-			/** Gone back to an earlier spot: the rest may be a second hearing. */
-			restarted?: boolean;
-			/** The last progress reported (not null), and in which epoch. */
-			last?: number;
-			lastEpoch?: number;
+			/** The window end last written to the play's note (floor included). */
+			written?: number;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6776,20 +6773,21 @@ export class HubCore {
 					sample.until = now + left + END_SLACK_MS;
 					sample.window = sample.until;
 					sample.base = now + SAME_PLAY_SLACK_MS;
+					sample.written = Math.max(sample.base, sample.window);
 				}
 			}
 		}
 		// Paused or slower after the count: its end, and Spotify's listing, come
-		// later; skipped ahead, earlier. Within one epoch the play's window
-		// moves (1.4.4) as the reported end moves, in steps well inside
-		// END_SLACK_MS, so no pause outgrows it and no skip leaves room for a
-		// second play. Play again is a new epoch: its first report can only
-		// shrink the window (when Play was really pressed is unknown). Once the
-		// player went back to an earlier spot, what follows may be heard a
-		// second time: from then on the window never grows, only shrinks. A
-		// report without progress changes nothing and hides no jump: the last
-		// known progress and its epoch are kept. Written only when the window
-		// moves by more than 5 s.
+		// later; skipped ahead, earlier. The play's window (1.4.4) follows the
+		// reported end exactly while the reports run on unbroken: the previous
+		// one had progress, this one is not behind it and either too far in to
+		// be a fresh start since then or still paused where it was. Anything
+		// else (a jump back, a report without progress, a position that could
+		// be a new start) may begin a second hearing, which Spotify lists 30 s in
+		// at the earliest, after the previous report: the window is cut to
+		// 20 s after that report. Never below 10 min from the count (1.4.3).
+		// Written only when it moves more than 5 s, which stays inside that
+		// 10-second margin; a report without progress changes nothing.
 		else if (
 			sameEntry &&
 			sample.recorded &&
@@ -6798,22 +6796,28 @@ export class HubCore {
 			sample.duration !== undefined &&
 			sample.until !== undefined &&
 			sample.window !== undefined &&
+			sample.written !== undefined &&
 			sample.base !== undefined &&
 			progress != null
 		) {
 			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			const last = prev.last ?? prev.progress;
-			const run = (prev.lastEpoch ?? prev.epoch) === session.playbackEpoch;
-			if (last != null && progress < last - 2_000) sample.restarted = true;
-			const follow = run && !sample.restarted;
-			const window = follow
+			const elapsed = now - prev.at;
+			// Started anew since the previous report, a song is at most as far
+			// in as the time since then; paused where it stood, it did not move.
+			const still =
+				!playing && prev.progress != null && Math.abs(progress - prev.progress) <= 2_000;
+			const unbroken =
+				prev.progress != null &&
+				elapsed >= 0 &&
+				progress >= prev.progress - 2_000 &&
+				(progress > elapsed + 2_000 || still);
+			sample.window = unbroken
 				? sample.window + (until - sample.until)
-				: Math.min(sample.window, until);
-			const moves = Math.abs(window - sample.window) > 5_000;
-			// The reported end the window was last moved by; small steps add up.
-			if (moves || !follow) sample.until = until;
-			if (moves) {
-				sample.window = window;
+				: Math.min(sample.window, prev.at + END_SLACK_MS);
+			sample.until = until;
+			const next = Math.max(sample.base, sample.window);
+			if (Math.abs(next - sample.written) > 5_000) {
+				sample.written = next;
 				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
 				const mine = seen.find(
 					(x) =>
@@ -6822,16 +6826,11 @@ export class HubCore {
 						x.listedAt === undefined &&
 						x.until !== undefined,
 				);
-				const next = Math.max(sample.base, window);
 				if (mine && next !== mine.until) {
 					mine.until = next;
 					this.kvSet("seen_plays", seen);
 				}
 			}
-		}
-		if (progress != null) {
-			sample.last = progress;
-			sample.lastEpoch = session.playbackEpoch;
 		}
 		this.kvSet(key, sample);
 	}
