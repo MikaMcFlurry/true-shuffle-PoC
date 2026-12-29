@@ -534,6 +534,7 @@ export function HistoryScreen() {
 		setNext(null);
 		setErr(null);
 		setLoading(false);
+		setSaid("");
 		api
 			.historyPage()
 			.then((x) => {
@@ -568,9 +569,13 @@ export function HistoryScreen() {
 				nextRef.current = page.next;
 				setNext(page.next);
 				setSaid(
-					page.next
-						? "Ältere Einträge geladen."
-						: "Ältere Einträge geladen. Älteres ist nicht gespeichert.",
+					page.entries.length === 0
+						? page.next
+							? "Keine anzeigbaren Einträge auf dieser Seite. Älteres ist gespeichert."
+							: "Keine weiteren anzeigbaren Einträge."
+						: page.next
+							? "Ältere Einträge geladen."
+							: "Ältere Einträge geladen. Älteres ist nicht gespeichert.",
 				);
 			})
 			.catch((e: Error) => {
@@ -608,6 +613,10 @@ export function HistoryScreen() {
 			/>
 			<p class="sr-only" role="status" aria-live="polite">
 				{lastSaid()}
+			</p>
+			{/* What „Ältere laden“ did; mounted through a search, so nothing is said again. */}
+			<p class="sr-only" role="status">
+				{said}
 			</p>
 			{/* The sample's own announcements, apart from the ratings' status line. */}
 			<p class="sr-only hist-preview__said" aria-live="polite">
@@ -687,9 +696,6 @@ export function HistoryScreen() {
 							{loading ? "Lädt …" : "Ältere laden"}
 						</button>
 					) : null}
-					<p class="sr-only" role="status">
-						{said}
-					</p>
 				</>
 			)}
 		</div>

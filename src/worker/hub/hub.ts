@@ -275,6 +275,14 @@ const PENDING_EXPIRE_MS = 5 * MINUTE_MS;
  * song is still that play, not a second one.
  */
 const SAME_PLAY_SLACK_MS = 10 * MINUTE_MS;
+/**
+ * After the end a play still on was expected to reach (1.4.4), how long a
+ * listing of the song is still that play: a second play of it is heard 30 s
+ * or more before Spotify lists it, so it is listed later than this.
+ */
+const END_SLACK_MS = 20_000;
+/** Plays remembered against Spotify's later listing (seen_plays). */
+const SEEN_KEEP = 200;
 /** How old a look may be to say which song was playing as guest mode went off. */
 /** How long one look at a guest device keeps its guest time open (looks come every ≤ 10 min). */
 const GUEST_DEVICE_HOLD_MS = 15 * MINUTE_MS;
@@ -631,7 +639,8 @@ interface SeenPlay {
 	/**
 	 * When an open play would end if it keeps playing (1.4.4): a long song
 	 * counted 30 s in is listed by Spotify at its end, maybe more than the
-	 * slack after the count. Widens only the same-context window (`until`).
+	 * slack after the count. Widens the same-context window (`until`) to that
+	 * end and END_SLACK_MS more, never far enough to take in a second play.
 	 */
 	expectedEnd?: number;
 	/** A guest's play (1.4.4): stored marked, nothing learned from it — but its listing is it too. */
@@ -4916,7 +4925,9 @@ export class HubCore {
 		// play. A play that was over has no later end to wait for.
 		const durationMs = e.track[5];
 		const open = e.open ?? !(durationMs > 0 && e.start + durationMs - e.end <= 5_000);
-		const until = open ? Math.max(anchor, e.expectedEnd ?? anchor) + SAME_PLAY_SLACK_MS : to;
+		const until = open
+			? Math.max(anchor + SAME_PLAY_SLACK_MS, (e.expectedEnd ?? anchor) + END_SLACK_MS)
+			: to;
 		const entry: SeenEntry = {
 			id: e.id,
 			from,
@@ -4954,7 +4965,7 @@ export class HubCore {
 			(x) => Math.max(x.to, x.until ?? 0) > this.now() - LATE_PLAY_WINDOW_MS,
 		);
 		seen.push(entry);
-		this.kvSet("seen_plays", seen.slice(-200));
+		this.kvSet("seen_plays", keepSeen(seen));
 		// A guest's play: stored marked, so its later listing is not a second row; nothing learned.
 		if (e.ignored) return null;
 		this.noteHeard(st?.id, e.id);
@@ -4974,8 +4985,9 @@ export class HubCore {
 	 */
 	private isSeenListing(e: SeenEntry, id: TrackId, at: number, ctx: string | null): boolean {
 		if (e.id !== id || at < e.from) return false;
-		// The listing already taken as this play, read again (it left Spotify's list and came back).
-		if (e.listedAt === at) return true;
+		// Taken by one listing (1.4.4): that listing read again (it left Spotify's
+		// list and came back) is still this play; any other is a play of its own.
+		if (e.listedAt !== undefined) return e.listedAt === at;
 		if (at <= e.to) return true;
 		if (e.until === undefined || at > e.until || e.listed || e.ctx === undefined) return false;
 		// Spotify lists some plays without their context (API starts among them):
@@ -5184,8 +5196,23 @@ export class HubCore {
 			}
 			// Counted already from the looks in a private session: it still tells
 			// the decks it was heard, and memory nothing new.
+			const prior = () => {
+				let b = Number.NEGATIVE_INFINITY;
+				for (const t of times) if (t < at && t > b) b = t;
+				if (b === Number.NEGATIVE_INFINITY)
+					b =
+						this.db.first<{ at: number | null }>(
+							`SELECT MAX(played_at) AS at FROM plays WHERE played_at < ?`,
+							at,
+						)?.at ?? Number.NEGATIVE_INFINITY;
+				return b;
+			};
 			const counted = seen.find((e) => this.isSeenListing(e, id, at, ctx));
 			if (counted) {
+				// A guest's play, listed: it is the play guestPlay waits for across a
+				// guest time's end, so a later one is not taken for it (1.4.4).
+				if (counted.ignored && counted.listedAt === undefined)
+					this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
 				// Listed now: a further listing of the song is a play of its own.
 				if (!counted.listed) {
 					counted.listed = true;
@@ -5201,17 +5228,7 @@ export class HubCore {
 				});
 				continue;
 			}
-			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, () => {
-				let before = Number.NEGATIVE_INFINITY;
-				for (const t of times) if (t < at && t > before) before = t;
-				if (before === Number.NEGATIVE_INFINITY)
-					before =
-						this.db.first<{ at: number | null }>(
-							`SELECT MAX(played_at) AS at FROM plays WHERE played_at < ?`,
-							at,
-						)?.at ?? Number.NEGATIVE_INFINITY;
-				return before;
-			});
+			const guest = this.guestPlay(id, at, i.track.duration_ms ?? 0, prior);
 			const ignored = guest.ignored;
 			const station = ctx ? deckByUri.get(ctx) : deckHolding(id, at);
 			const packed = packTrack(i.track);
@@ -6671,6 +6688,10 @@ export class HubCore {
 			start: number;
 			ignored: boolean;
 			recorded: boolean;
+			/** Once recorded (1.4.4): which play, its length, and how far its listing may come. */
+			seenAt?: number;
+			duration?: number;
+			until?: number;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6712,7 +6733,10 @@ export class HubCore {
 				// Still playing: Spotify lists it at its end, which may be far off
 				// for a long song (1.4.4). A guest's play is remembered alike, so
 				// its listing is not stored a second time.
-				const left = track[5] > 0 && progress != null ? Math.max(0, track[5] - progress) : 0;
+				// The player's own progress says whether it is still on: wall time
+				// does not (a pause before 30 s heard is no end).
+				const known = track[5] > 0 && progress != null;
+				const left = known ? Math.max(0, track[5] - progress) : 0;
 				this.recordSeenPlay({
 					id,
 					at: now,
@@ -6722,10 +6746,38 @@ export class HubCore {
 					contextUri: session.contextUri,
 					track,
 					origin: "native",
-					expectedEnd: now + left,
+					...(known ? { open: left > 5_000, expectedEnd: now + left } : {}),
 					...(sample.ignored ? { ignored: true } : {}),
 				});
 				sample.recorded = true;
+				if (known && left > 5_000) {
+					sample.seenAt = now;
+					sample.duration = track[5];
+					sample.until = Math.max(now + SAME_PLAY_SLACK_MS, now + left + END_SLACK_MS);
+				}
+			}
+		}
+		// Paused or slower after the count: its end, and Spotify's listing, come
+		// later. The play's window follows (1.4.4), read only when it moves on.
+		else if (
+			same &&
+			sample.recorded &&
+			sample.seenAt !== undefined &&
+			sample.duration !== undefined &&
+			sample.until !== undefined &&
+			progress != null
+		) {
+			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
+			if (until > sample.until + 30_000) {
+				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
+				const mine = seen.find(
+					(x) => x.at === sample.seenAt && x.listedAt === undefined && x.until !== undefined,
+				);
+				if (mine && until > mine.until!) {
+					mine.until = until;
+					this.kvSet("seen_plays", seen);
+				}
+				sample.until = until;
 			}
 		}
 		this.kvSet(key, sample);
@@ -11276,6 +11328,18 @@ interface DeckIntent {
 	version: number;
 	writtenAt: number;
 	restore?: true;
+}
+
+/**
+ * At most SEEN_KEEP remembered plays (1.4.4): a guest's go first, oldest
+ * first, so a long guest time never pushes out a play of the listener's that
+ * Spotify has yet to list.
+ */
+function keepSeen(seen: SeenEntry[]): SeenEntry[] {
+	let over = seen.length - SEEN_KEEP;
+	if (over <= 0) return seen;
+	const kept = seen.filter((e) => !(e.ignored && over-- > 0));
+	return kept.slice(-SEEN_KEEP);
 }
 
 function restoreIntent(deck: Deck): DeckIntent {

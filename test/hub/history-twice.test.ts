@@ -34,18 +34,18 @@ function native(h: H) {
 	const session = h.hub.nativeSession(id);
 	const track = h.hub.sessionView(id)!.queue[0]!.track.id;
 	let sequence = 0;
-	const at = (progressMs: number) =>
+	const at = (progressMs: number, isPlaying = true) =>
 		h.hub.acceptSessionObservation(id, {
 			sessionId: session.sessionId,
 			entryId: session.entryIds[0]!,
 			playbackEpoch: session.playbackEpoch,
 			sequence: ++sequence,
 			progressMs,
-			isPlaying: true,
+			isPlaying,
 		});
-	const step = (ms: number, progress: number) => {
+	const step = (ms: number, progress: number, isPlaying = true) => {
 		h.clock.t += ms;
-		at(progress);
+		at(progress, isPlaying);
 	};
 	return { track, at, step };
 }
@@ -135,5 +135,128 @@ describe("one answer naming the same listing twice", () => {
 		expect(rowsOf(h, twice)).toHaveLength(1);
 		expect(plays(h, twice)).toBe(1);
 		expect(rowsOf(h, repeat)).toHaveLength(2);
+	});
+});
+
+describe("second review (1.4.4): no real play swallowed, no guest mark misplaced", () => {
+	for (const guest of [false, true])
+		it(`a 40-second song listed twice after one count: two rows${guest ? " (guest, both marked)" : ""}`, async () => {
+			const h = await onboarded({ tracks: 60, durationMs: 40_000 });
+			const { track, end } = await heardThenListed(h, 40_000, guest);
+			listed(h, track, end + 40_000);
+			await look(h);
+			await h.listen(15 * MINUTE_MS);
+			await look(h);
+			const rows = rowsOf(h, track);
+			expect(rows).toHaveLength(2);
+			expect(rows.every((r) => r.ignored === (guest ? 1 : 0))).toBe(true);
+			expect(plays(h, track)).toBe(guest ? 0 : 2);
+		});
+
+	it("an 11-minute song whose first listing is missing: a listing 40 s past its end is a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		h.clock.t = start + 700_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
+	});
+
+	for (const guest of [false, true])
+		it(`paused before 30 s heard, then heard on: one row${guest ? " (guest)" : ""}`, async () => {
+			const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+			const p = native(h);
+			if (guest) await h.hub.setGuest(true, 6);
+			p.at(0);
+			p.step(10_000, 10_000);
+			p.step(1_000, 10_000, false);
+			p.step(179_000, 10_000, false);
+			p.step(1_000, 10_000);
+			p.step(21_000, 31_000);
+			expect(rowsOf(h, p.track)).toHaveLength(1);
+			// Spotify lists it at its end, 149 s of song later.
+			h.clock.t += 149_000;
+			listed(h, p.track, h.clock.t);
+			await look(h);
+			await h.listen(15 * MINUTE_MS);
+			await look(h);
+			expect(rowsOf(h, p.track)).toHaveLength(1);
+			expect(plays(h, p.track)).toBe(guest ? 0 : 1);
+		});
+
+	it("paused 15 minutes after the count, then heard to the end: one row", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const p = native(h);
+		p.at(0);
+		p.step(31_000, 31_000);
+		p.step(9_000, 40_000);
+		for (let i = 0; i < 15; i++) p.step(MINUTE_MS, 40_000, false);
+		p.step(1_000, 40_000);
+		p.step(140_000, 180_000);
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		expect(plays(h, p.track)).toBe(1);
+	});
+
+	it("after a guest time, the listener's next song is not marked the guest's", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 180_000 });
+		const tracks = [...h.fake.tracks.keys()];
+		const p = native(h);
+		const b = tracks.find((t) => t !== p.track)!;
+		await h.hub.setGuest(true, 6);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		h.clock.t = start + 165_000;
+		await h.hub.setGuest(false);
+		listed(h, p.track, start + 180_000);
+		listed(h, b, start + 360_000);
+		h.clock.t = start + 13 * 60 * MINUTE_MS;
+		await look(h);
+		await h.listen(2 * MINUTE_MS);
+		expect(rowsOf(h, p.track).map((r) => r.ignored)).toEqual([1]);
+		expect(rowsOf(h, b).map((r) => r.ignored)).toEqual([0]);
+		expect(plays(h, b)).toBe(1);
+	});
+
+	it("200 guest plays after a play of the listener's do not push it out", async () => {
+		const h = await onboarded({ tracks: 300, durationMs: 180_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		type Rec = { recordSeenPlay(e: object): unknown };
+		const hub = h.hub as unknown as Rec;
+		const others = [...h.fake.tracks.keys()].filter((t) => t !== p.track).slice(0, 200);
+		const track = JSON.parse(
+			h.sql.first<{ meta: string }>(`SELECT meta FROM plays WHERE track_id = ?`, p.track)!.meta,
+		);
+		// The guest plays begin after the listener's song ended.
+		h.clock.t = start + 200_000;
+		for (const id of others) {
+			h.clock.t += 5_000;
+			hub.recordSeenPlay({
+				id,
+				at: h.clock.t,
+				start: h.clock.t - 31_000,
+				end: h.clock.t,
+				contextUri: null,
+				track: [id, ...track.slice(1)],
+				origin: "native",
+				ignored: true,
+			});
+		}
+		listed(h, p.track, start + 180_000);
+		await look(h);
+		await h.listen(2 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		expect(plays(h, p.track)).toBe(1);
 	});
 });
