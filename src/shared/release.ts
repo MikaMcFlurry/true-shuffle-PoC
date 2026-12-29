@@ -26,12 +26,11 @@ export const MAX_CHANGE_LENGTH = 140;
 
 export const RELEASE: Release = Object.freeze({
 	version,
-	date: "2026-12-28",
+	date: "2026-12-29",
 	changes: Object.freeze([
-		"Auch Playlists anderer können Kassetten werden. Gibt Spotify keine Songs daraus frei, sagt true-shuffle das klar.",
-		"Lehnt Spotify „Neu mischen“ ab oder fehlt ein Gerät, bleiben deine Warteschlange und deine gespeicherte Stelle erhalten.",
-		"Ein Anmeldefehler der App trennt dich nicht von Spotify. Kennt sie den Tag deiner Anmeldung, erinnert sie dich vor deren Ablauf.",
-		"Songs und Kassetten öffnest du direkt in Spotify; „Mehr“ zeigt unter „App“, welche Funktionen freigegeben sind.",
+		"Der Verlauf zeigt jeden Hördurchgang nur einmal, auch wenn du schnell zweimal „Ältere laden“ tippst oder eine Antwort spät kommt.",
+		"Hörst du einen Song zweimal in derselben Minute, zeigt der Verlauf beide Einträge mit Sekunden.",
+		"„Ältere laden“ verschwindet erst, wenn wirklich nichts Älteres mehr gespeichert ist; auch gleichzeitig gestempelte Songs fehlen nicht mehr.",
 	]),
 
 	known:

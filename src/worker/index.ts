@@ -819,6 +819,25 @@ app.get("/api/history/export", async (c) => {
 });
 
 app.get("/api/history", (c) => {
+	// 1.4.4: a page with its own cursor and end signal; without v=2 the old
+	// bare list, for an app still open from before the update.
+	if (c.req.query("v") === "2") {
+		const at = Number(c.req.query("before"));
+		const id = c.req.query("beforeId");
+		const cursor =
+			Number.isSafeInteger(at) && typeof id === "string" && id.length > 0 && id.length <= 200
+				? { at, id }
+				: undefined;
+		if (c.req.query("before") !== undefined && !cursor)
+			return c.json(
+				{ error: { code: "bad_cursor", message: "Ungültige Stelle im Verlauf." } },
+				400,
+			);
+		return unwrap(
+			c,
+			c.var.hub.historyPage(c.var.epoch, Number(c.req.query("limit") ?? 60), cursor),
+		);
+	}
 	const before = c.req.query("before");
 	return unwrap(
 		c,
