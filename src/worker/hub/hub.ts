@@ -6700,7 +6700,10 @@ export class HubCore {
 			seenAt?: number;
 			seenId?: TrackId;
 			duration?: number;
+			/** Where the play's end, plus END_SLACK_MS, was last put. */
 			until?: number;
+			/** The window it never shrinks below: 10 min from the count, as ever. */
+			base?: number;
 		};
 		const now = this.now();
 		const prev = this.kvGet<Sample>(key);
@@ -6763,13 +6766,15 @@ export class HubCore {
 					sample.seenAt = now;
 					sample.seenId = id;
 					sample.duration = track[5];
-					sample.until = Math.max(now + SAME_PLAY_SLACK_MS, now + left + END_SLACK_MS);
+					sample.until = now + left + END_SLACK_MS;
+					sample.base = now + SAME_PLAY_SLACK_MS;
 				}
 			}
 		}
 		// Paused or slower after the count: its end, and Spotify's listing, come
-		// later. The play's window follows (1.4.4) in steps well inside
-		// END_SLACK_MS, so no pause outgrows it; written only when it moves on.
+		// later; skipped ahead, earlier. The play's window follows (1.4.4) both
+		// ways in steps well inside END_SLACK_MS, so no pause outgrows it and
+		// no skip leaves room for a second play; written only when it moves.
 		else if (
 			same &&
 			sample.recorded &&
@@ -6777,10 +6782,11 @@ export class HubCore {
 			sample.seenId !== undefined &&
 			sample.duration !== undefined &&
 			sample.until !== undefined &&
+			sample.base !== undefined &&
 			progress != null
 		) {
 			const until = now + Math.max(0, sample.duration - progress) + END_SLACK_MS;
-			if (until > sample.until + 5_000) {
+			if (Math.abs(until - sample.until) > 5_000) {
 				const seen = this.kvGet<SeenEntry[]>("seen_plays") ?? [];
 				const mine = seen.find(
 					(x) =>
@@ -6789,8 +6795,9 @@ export class HubCore {
 						x.listedAt === undefined &&
 						x.until !== undefined,
 				);
-				if (mine && until > mine.until!) {
-					mine.until = until;
+				const next = Math.max(sample.base, until);
+				if (mine && next !== mine.until) {
+					mine.until = next;
 					this.kvSet("seen_plays", seen);
 				}
 				sample.until = until;

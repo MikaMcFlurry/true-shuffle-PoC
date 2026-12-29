@@ -369,3 +369,27 @@ describe("third review (1.4.4): pauses inside the slack, full lists, one match",
 		expect(plays(h, b)).toBe(1);
 	});
 });
+
+describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
+	it("an 11-minute song paused 26 s, then skipped 30 s ahead, first listing missing: a listing 40 s past its end is a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		for (let t = 0; t < 26_000; t += 5_000) p.step(Math.min(5_000, 26_000 - t), 31_000, false);
+		p.step(1_000, 62_000);
+		for (let q = 62_000; q < 660_000; ) {
+			const d = Math.min(30_000, 660_000 - q);
+			q += d;
+			p.step(d, q);
+		}
+		expect(h.clock.t).toBe(start + 656_000);
+		h.clock.t = start + 696_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
+	});
+});
