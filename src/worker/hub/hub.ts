@@ -6775,8 +6775,11 @@ export class HubCore {
 		// later; skipped ahead, earlier. The play's window follows (1.4.4) both
 		// ways in steps well inside END_SLACK_MS, so no pause outgrows it and
 		// no skip leaves room for a second play; written only when it moves.
+		// Play again after a pause is a new epoch of the same entry: its first
+		// report still moves the window. Started over from an earlier spot it
+		// may be heard a second time, so then the window only shrinks.
 		else if (
-			same &&
+			sameEntry &&
 			sample.recorded &&
 			sample.seenAt !== undefined &&
 			sample.seenId !== undefined &&
@@ -6795,7 +6798,8 @@ export class HubCore {
 						x.listedAt === undefined &&
 						x.until !== undefined,
 				);
-				const next = Math.max(sample.base, until);
+				const onward = same || (prev.progress != null && progress >= prev.progress - 2_000);
+				const next = Math.max(sample.base, onward ? until : Math.min(until, sample.until));
 				if (mine && next !== mine.until) {
 					mine.until = next;
 					this.kvSet("seen_plays", seen);

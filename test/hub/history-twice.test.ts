@@ -392,4 +392,88 @@ describe("fourth review (1.4.4): a skip ahead shrinks the window again", () => {
 		expect(rowsOf(h, p.track)).toHaveLength(2);
 		expect(plays(h, p.track)).toBe(2);
 	});
+
+	/** Play again after a pause: a new epoch of the same entry. */
+	const replay = (h: H) => {
+		const id = h.stationIds[0]!;
+		const session = h.hub.nativeSession(id);
+		let sequence = 0;
+		return (progressMs: number, isPlaying = true) =>
+			h.hub.acceptSessionObservation(id, {
+				sessionId: session.sessionId,
+				entryId: session.entryIds[0]!,
+				playbackEpoch: session.playbackEpoch,
+				sequence: ++sequence,
+				progressMs,
+				isPlaying,
+			});
+	};
+
+	it("paused late, played again and skipped ahead (new epoch), first listing missing: a listing 40 s past its end is a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		const start = h.clock.t;
+		p.at(0);
+		p.step(31_000, 31_000);
+		for (let q = 31_000; q < 611_000; ) {
+			const d = Math.min(30_000, 611_000 - q);
+			q += d;
+			p.step(d, q);
+		}
+		for (let t = 0; t < 26_000; t += 5_000) p.step(Math.min(5_000, 26_000 - t), 611_000, false);
+		expect(h.clock.t).toBe(start + 637_000);
+		h.clock.t = start + 638_000;
+		replay(h)(642_000);
+		h.clock.t = start + 696_000;
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+		expect(plays(h, p.track)).toBe(2);
+	});
+
+	it("paused, then played again for a long while (new epoch, resumed in place): one row", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		p.at(0);
+		p.step(31_000, 31_000);
+		p.step(9_000, 40_000);
+		p.step(1_000, 40_000, false);
+		h.clock.t += 5 * MINUTE_MS;
+		const again = replay(h);
+		again(40_000);
+		for (let q = 40_000; q < 660_000; ) {
+			const d = Math.min(30_000, 660_000 - q);
+			q += d;
+			h.clock.t += d;
+			again(q);
+		}
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(1);
+		expect(plays(h, p.track)).toBe(1);
+	});
+
+	it("paused, then started over from the top (new epoch) and heard through: a second play", async () => {
+		const h = await onboarded({ tracks: 60, durationMs: 660_000 });
+		const p = native(h);
+		p.at(0);
+		p.step(31_000, 31_000);
+		p.step(9_000, 40_000);
+		p.step(1_000, 40_000, false);
+		h.clock.t += MINUTE_MS;
+		const again = replay(h);
+		again(0);
+		for (let q = 0; q < 660_000; ) {
+			const d = Math.min(30_000, 660_000 - q);
+			q += d;
+			h.clock.t += d;
+			again(q);
+		}
+		listed(h, p.track, h.clock.t);
+		await look(h);
+		await h.listen(15 * MINUTE_MS);
+		expect(rowsOf(h, p.track)).toHaveLength(2);
+	});
 });
