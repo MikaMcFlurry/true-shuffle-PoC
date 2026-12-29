@@ -1,0 +1,623 @@
+
+> true-shuffle@1.4.2 check
+> npm run typecheck && npm run lint && npm run test:known
+
+
+> true-shuffle@1.4.2 typecheck
+> tsc -p tsconfig.worker.json && tsc -p tsconfig.client.json && tsc -p tsconfig.fallback-client.json && tsc -p tsconfig.test.json
+
+
+> true-shuffle@1.4.2 lint
+> biome check .
+
+Checked 295 files in 1474ms. No fixes applied.
+
+> true-shuffle@1.4.2 test:known
+> node scripts/known-failures.mjs
+
+
+ RUN  v5.0.2 /workspace/review-142-source
+
+ ✓ test/hub/history-ratings.test.ts (42 tests) 8510ms
+   ✓ ratings from the Verlauf: what changed since stays (8)
+     ✓ after a lost answer, 'not found' is 'not stored' only when provable — otherwise unclear 463ms
+   ✓ ratings from the Verlauf: everything else moving on (R-HUI-01, CTO-04) (2)
+     ✓ a receipt pushed out by later ratings is not brought back; the newer rating stays; no skip 689ms
+     ✓ a receipt whose song the rating clock forgot can no longer be taken back: a conflict, nothing changes 1808ms
+   ✓ ratings from the Verlauf: storage (8)
+     ✓ the clock and the receipts stay bounded 2206ms
+ ✓ test/hub/history-selection.test.ts (28 tests) 4119ms
+   ✓ selecting the imported history (6)
+     ✓ a left-out period leaves the raw plays findable and takes exactly their influence away 414ms
+     ✓ a saved queue keeps its order; a new queue asked for on purpose is planned anew 456ms
+ ✓ test/hub/observed-player.test.ts (57 tests) 3556ms
+   ✓ A confirmed by the existing reconciliation: shown as the station's own, no observed target 346ms
+ ✓ test/core/deck.test.ts (59 tests) 200ms
+ ✓ test/worker/ha-resume.test.ts (32 tests) 19861ms
+   ✓ Sol review (PR #48) (9)
+     ✓ P3: Spotify slow before the start — the call's end stops it, 503 busy, nothing sent 461ms
+     ✓ P3: the start sent but not confirmed by the call's end — 202 unconfirmed, without waiting out Spotify's own timeout 662ms
+   ✓ Sol review round 2 (PR #48) (7)
+     ✓ R3 limit: a hanging Registry RPC is not cut by the call's end — it ends by its own timeout, as in the app 4965ms
+     ✓ R3 limit: the start was sent and its failure record hangs — 202 after the RPC's own timeout, as in the app 2628ms
+     ✓ R2-2: Spotify confirmed the start, the usage record after it fails — still 200 557ms
+     ✓ R2-2: the usage record after a confirmed start hangs — 200 within the call's end, not after the RPC timeout 373ms
+     ✓ unchanged app path: no deadline, a slow Registry RPC is waited out and a failed record after a start stays as before 2483ms
+   ✓ Sol review round 3 (PR #48): Registry RPCs are never cut by the HA deadline (3)
+     ✓ R3 (a): a late snapshot after the hold was released leaves a consistent hold 2643ms
+     ✓ R3 (b): 429 with Retry-After right at the call's end — the hold is set in the Registry and locally 1567ms
+     ✓ R3 (b'): a slow usage record after Spotify answered no longer skips releasing the hold 998ms
+ ✓ test/hub/song-facts.test.ts (20 tests) 11684ms
+   ✓ song facts in the queue (6)
+     ✓ songs a guest played stay unheard 351ms
+     ✓ a poll reads only new plays of the station, however long its log is 390ms
+   ✓ song facts in the Verlauf (14)
+     ✓ a play the app watched to its end is stamped with its deck reason once, when recorded 732ms
+     ✓ a later recommendation, a new mix or a guest replay never changes an old play's source 1036ms
+     ✓ a song paused across a new deck keeps its lane when the new deck gives the same reason, else none 1416ms
+     ✓ plays only the background looks saw arrive get the deck's one reason: it is the same for every play 905ms
+     ✓ a repeat that ends exactly where the first play would have ended gets no lane (PR23-LANE-04) 1026ms
+     ✓ a listing read hours late still finds the lane of the play the looks saw end 793ms
+     ✓ a song played again between looks after a short unlisted play gets no lane (PR20-LANE-03) 916ms
+     ✓ unseen repeats, pauses and seeks: the deck's one reason, or none once a deck gave another (LANE-05/06) 1919ms
+     ✓ a song skipped from the app after 40 s keeps the lane the looks saw it begin with 367ms
+     ✓ the additive migration keeps every play and gives older ones no source 312ms
+     ✓ reading the Verlauf writes nothing 416ms
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+{"level":"info","kind":"import","message":"„Playlist 1“: 600 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 547 — Artist 67"}
+
+ ✓ test/hub/session.test.ts (23 tests) 15107ms
+   ✓ acknowledges pause before observation, then durably saves the stopped position 753ms
+   ✓ durable listening session NN-02–07 (5)
+     ✓ resumes the same unfinished occurrence at 1:37 after restart, including backwards seek 412ms
+     ✓ does not replace a paused queue on days of alarms or when listening history accounts 30 seconds 4751ms
+     ✓ migrates legacy deck and retains imported history without inventing progress 354ms
+   ✓ appends rolling rounds while preserving current occurrence and restart position 2686ms
+   ✓ recovers a partially written new queue idempotently after Worker restart 425ms
+   ✓ preserves large imported history, preferences and bans through additive migration 1053ms
+   ✓ bounds rolling storage after more than 10000 ordered occurrences without changing the unfinished entry 1284ms
+   ✓ acknowledges Spotify-side Play after a definitely failed no-device resume (RT-02) 654ms
+   ✓ bounds native storage over 10000 transport-appended occurrences without touching Spotify 708ms
+ ✓ test/hub/hub.test.ts (34 tests) 30847ms
+   ✓ onboarding (3)
+     ✓ imports the playlists and writes one private deck playlist per station 599ms
+     ✓ renames playlists made under the old spelling once, and still knows them as its own 747ms
+     ✓ imports a big library across several invocations within the request budget 452ms
+   ✓ listening (9)
+     ✓ remembers everything heard and never rewrites the deck while it plays 1357ms
+     ✓ retains the saved order and heard memory after the listener stopped 1380ms
+     ✓ ordinary Play retains the same queue 529ms
+     ✓ books early skips (< 30 s) and keeps skipped songs out of the next deck 535ms
+     ✓ counts music heard outside true-shuffle and leaves the deck alone meanwhile 589ms
+     ✓ survives a restart of the hub in the middle of listening 645ms
+     ✓ appends songs when a deck is about to run out while playing 12929ms
+   ✓ rounds (1)
+     ✓ plays every song of a small station once before the next round, then starts over 1857ms
+   ✓ guest mode (1)
+     ✓ ignores everything played while it is on 1296ms
+   ✓ errors (6)
+     ✓ asks to open Spotify when there is no device 437ms
+     ✓ refreshes the access token when it expires 661ms
+     ✓ marks the account when Spotify revoked the grant 317ms
+   ✓ listener input (2)
+     ✓ thumb down skips the current song and bans it everywhere 1095ms
+   ✓ remote key (Siri, CarPlay, a watch, a widget) (8)
+     ✓ a dislike (remote) skips once, even while Spotify still shows the old song 784ms
+     ✓ a dislike (app key) skips once, even while Spotify still shows the old song 982ms
+     ✓ a dislike (rating sheet) skips once, even while Spotify still shows the old song 941ms
+     ✓ a thumb down from a list skips nothing when the listener already moved on 554ms
+     ✓ answers at most 20 commands in ten minutes 407ms
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+{"level":"info","kind":"connect","message":"Mit Spotify verbunden als Mika"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+{"level":"info","kind":"import","message":"Lieblingssongs: 0 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+{"level":"info","kind":"import","message":"„Playlist 1“: 600 Songs übernommen, 0 übersprungen"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+{"level":"info","kind":"thumb","message":"Daumen runter: Song 547 — Artist 67"}
+
+stdout | test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+{"level":"info","kind":"guard","message":"„Playlist 1“: Song 547 — Artist 67 übersprungen (abgelehnt)"}
+
+SIZE import 1246 ms, profile cold 8635 ms, warm 4491 ms, held after 0 MB (no gc)
+ ✓ test/hub/listening-profile.test.ts (13 tests) 21834ms
+   ✓ listening profile (2)
+     ✓ counts owner plays only, buckets them in the listener's zone, and writes nothing 2351ms
+     ✓ an unknown zone falls back to UTC; plays stay beyond half a year (owner decision) 1305ms
+   ✓ imported plays (6)
+     ✓ count up to the first sign-in; from then on true-shuffle's own count, nothing twice 1070ms
+   ✓ size (1)
+     ✓ a history at the upper bound (300 000 plays, 100 000 songs) imports and answers in seconds 15976ms
+ ✓ test/hub/review141-boundaries.test.ts (17 tests) 6400ms
+   ✓ R132B-DUE: a newer observed listener song cancels a due automatic continuation 592ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: one explicit retry after a 429 without Retry-After keeps the confirmed 900 and ends exact 709ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: a new like while appends are held never shrinks the playlist (unknown and known wait) 955ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: a like added during the unknown wait, then one retry: exact, new like last, no rewrite 400ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: a like taken back inside the confirmed part while appends are held: no replacing write 545ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: a like taken back in the confirmed part, Spotify accepts again: one probe, then exact 706ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: the playlist was changed in Spotify meanwhile: the retry starts from the top and ends exact 417ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: a song swapped for another in Spotify (same count): the retry starts from the top and ends exact 389ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: pressing „Erneut abgleichen“ twice keeps the one explicit attempt 404ms
+   ✓ R132B-LIKES-UNKNOWN-RETRY: if Spotify still refuses, the retry is one attempt and says so 386ms
+ ✓ test/client/history-ratings.test.ts (26 tests) 442ms
+ ✓ test/hub/resume-place.test.ts (21 tests) 6869ms
+   ✓ the saved place never moves back (4)
+     ✓ a second device resuming an old place does not move it 1240ms
+     ✓ a lagging saved place resumes that same occurrence, not one past the heard songs (NN-04) 767ms
+     ✓ a song paused in its middle still resumes where it stopped 526ms
+     ✓ an unconfirmed command stops freezing the saved place after a while 514ms
+   ✓ a refused start keeps the saved occurrence (RESUME-02) (6)
+     ✓ a definitive 403/PREMIUM_REQUIRED play refusal 333ms
+     ✓ a definitive 403/RESTRICTION_VIOLATED play refusal 344ms
+     ✓ a definitive 404/NO_ACTIVE_DEVICE play refusal 400ms
+   ✓ a new play of the same song counts again (RESUME-03) (6)
+     ✓ a play counted in a private session, then played again normally, counts twice 329ms
+ ✓ test/hub/transport.test.ts (27 tests) 3269ms
+   ✓ provider acknowledgement and checkpoint integrity (20)
+     ✓ rejects a stale Next when its fresh preflight discovers a naturally advanced occurrence 346ms
+ ✓ test/core/import-selection.test.ts (21 tests) 3143ms
+   ✓ size (1)
+     ✓ selects and looks through a history at the upper bound (300 000 plays, 100 000 songs) in seconds 2996ms
+ ✓ test/client/history-preview.test.ts (35 tests) 246ms
+ ✓ test/hub/review-blockers.test.ts (16 tests) 3226ms
+   ✓ review P1: import generations (2)
+     ✓ a newer import of totals is not judged by the older import's single plays 536ms
+     ✓ single plays uploaded for the stored totals are used 326ms
+   ✓ review P2: playlist counts never claim more than was read (3)
+     ✓ a failed refresh of the playlist list leaves the count incomplete 561ms
+     ✓ an empty page before the last is a missing page 487ms
+     ✓ a last page that ends before the announced total is a missing page too 333ms
+ ✓ test/client/rating-legacy/zero-follow.test.ts (16 tests) 437ms
+ ✓ test/core/listens-cutoff.test.ts (28 tests) 346ms
+ ✓ test/hub/continue-after.test.ts (33 tests) 4775ms
+ ✓ test/hub/station-detail/read-contract.test.ts (48 tests) 2460ms
+   ✓ station detail over actually played state (1)
+     ✓ SD-13 after real playback on A: the read matches the reference over the stored state, mid-session, without a write 1028ms
+ ✓ test/hub/guard-occurrence.test.ts (13 tests) 3886ms
+   ✓ a late thumb bound to the first play, arriving while a newer play of A runs: stored, and A is moved on neither at once nor at a later look 812ms
+   ✓ a late thumb by the old direct call (no binding argument), arriving while a newer play of A runs: stored, and A is moved on neither at once nor at a later look 474ms
+   ✓ the play spared runs out, also over a restart; the same song coming up again after the rating is moved on 812ms
+ ✓ test/client/rating-model/model.test.ts (28 tests) 456ms
+ ✓ test/worker/preview-deezer.test.ts (24 tests) 303ms
+ ✓ test/fallback/compat.test.ts (14 tests) 1691ms
+   ✓ the fallback surface's import against the current backend (2)
+     ✓ its compatible protocol stores totals and plays, in several blocks; the selection in force stays 492ms
+   ✓ later ratings through fallback and back (REL-RBK-RATING) (7)
+     ✓ a receipt pushed out by 100 later Verlauf ratings (some songs rated on the fallback sheet in between) is unknown: nothing taken back 386ms
+ ✓ test/client/observed-playback.test.ts (18 tests) 157ms
+ ✓ test/client/rating-model/conformance.test.ts (114 tests) 1282ms
+ ✓ test/hub/likes.test.ts (27 tests) 75839ms
+   ✓ TrueShuffle Likes (P4) (27)
+     ✓ each thumb up is one entry in the Kassette and in exactly one private playlist 736ms
+     ✓ a thumb taken back leaves; a second sync never duplicates 419ms
+     ✓ a like from Siri counts the same as one from Home 327ms
+     ✓ the Kassette plays the Likes, and only them 314ms
+     ✓ thumbs given before the update are taken over once, with Kassette and playlist (red-team M2) 315ms
+     ✓ a playlist Spotify refuses to change: one playlist, no new ones, the failure shown (red-team B1) 864ms
+     ✓ a playlist that is really gone is made again once (red-team B1) 370ms
+     ✓ 4 500 likes: written over several steps, finished, exactly once each (red-team H1) 62998ms
+     ✓ a write fails after others were confirmed: each Like stays exactly once (B9341-01) (18)
+       ✓ refused with 500 after 100 were confirmed in the step: no Like twice 351ms
+       ✓ refused with 503 after 100 were confirmed in the step: no Like twice 309ms
+       ✓ refused with 429 after 100 were confirmed in the step: no Like twice 313ms
+       ✓ written, but the answer is lost: started over with a replace, exactly the Likes 593ms
+       ✓ lost answer plus a same-length change elsewhere (one entry replaced (R131-LIKES)): exactly the Likes, in order 303ms
+       ✓ a write that never gets an answer: a few starts from the top, then it stops and says so (PR36 re-review) 928ms
+       ✓ sent again by hand while a failed write (lost) shows: exactly the Likes, honest state 588ms
+       ✓ sent again by hand while a failed write (arrived) shows: exactly the Likes, honest state 387ms
+       ✓ sent again by hand after Spotify confirmed a 429: no write before the wait, then exactly the Likes 340ms
+       ✓ a confirmed 429 of an hour, then „Erneut abgleichen“ pressed again and again: no write before the hour (PR39 re-review F2) 576ms
+       ✓ sent again by hand while a run is pending and after its first confirmed step: exactly the Likes 473ms
+       ✓ sent again by hand while writes keep going unanswered: still bounded, the error stays honest 1179ms
+       ✓ a write that never arrived plus as many songs added by hand: exactly the Likes, in order 407ms
+       ✓ lost answer and the playlist changed elsewhere meanwhile: written again from the top, exactly 799ms
+       ✓ the invocation's budget runs out mid-step: the next goes on where Spotify confirmed 559ms
+       ✓ lost answer, then the playlist is deleted in Spotify: made again once, exactly the Likes 408ms
+       ✓ a Like changes before the failed write is sent again: the playlist is exactly the new Likes 373ms
+ ✓ test/core/period-profile.test.ts (14 tests) 69ms
+ ✓ test/hub/observation-scheduling.test.ts (13 tests) 3553ms
+   ✓ durable provider observation scheduling (13)
+     ✓ keeps the first short watch after an explicit Play immediately pauses before any active look 442ms
+     ✓ reuses unchanged paused observations after eviction and during maintenance wakes 403ms
+     ✓ uses two-minute visible paused freshness and coalesces fresh reopen across tabs/restarts 399ms
+     ✓ records successful unchanged GETs durably without rewriting their progress timestamp 408ms
+     ✓ queues an explicit Sync through a fresh cache and saves the provider's paused checkpoint 305ms
+ ✓ test/core/memory-mix-history.test.ts (19 tests) 57ms
+ ✓ test/spotify/client.test.ts (18 tests) 272ms
+ ✓ test/core/planner.test.ts (17 tests) 453ms
+ ✓ test/client/rate-sheet-shared-revision.test.ts (11 tests) 206ms
+ ✓ test/hub/playlist-counts.test.ts (10 tests) 3270ms
+   ✓ songs across own playlists (10)
+     ✓ counts each own playlist once, without true-shuffle's or others' ones 465ms
+     ✓ the count reaches the queue's song facts, independent of the import selection 496ms
+     ✓ unchanged playlists are not read again; a changed one is 445ms
+     ✓ a playlist it may not read leaves the count visibly incomplete: unknown is no zero 301ms
+     ✓ waits out Spotify's Retry-After for the page asked, then goes on 301ms
+     ✓ given up after repeated failures: stopped, incomplete, never a count of zero 470ms
+ ✓ test/hub/resume-listed.test.ts (13 tests) 6539ms
+   ✓ Fortsetzen after a song Spotify listed as played (13)
+     ✓ a song seen at 0:01 and then played out unseen: Fortsetzen goes on with the next song 818ms
+     ✓ several songs played out unseen move the place along with them 334ms
+     ✓ a song left unseen after 30 s or more, or after a pause or a seek back, is over too 1090ms
+     ✓ a song not listed (paused, or under 30 s) keeps the place and its progress 642ms
+     ✓ Fortsetzen then starts the next song from its beginning 304ms
+     ✓ edges (5)
+       ✓ moves only for a stamp more than 15 s after the saving look 584ms
+       ✓ unknown saved progress moves too; no saving look at all moves nothing 749ms
+       ✓ a pending command or native control keeps the place 561ms
+       ✓ guest time moves the place like a look would; a private session lists nothing and keeps it 541ms
+ ✓ test/client/api-mutation-lifecycle.test.ts (9 tests) 335ms
+ ✓ test/worker/observed-player-userhub.test.ts (8 tests) 721ms
+ ❯ test/client/rating-legacy/read-compat.test.ts (18 tests | 3 failed) 158ms
+   ❯ legacy reads without a write number (18)
+     ✓ L1 (A6) a thumb +1 given here, then a follow page asked after it lists −1 without `rated`: sheet and Verlauf agree 32ms
+     ✓ L1 (A6) with the sheet opened after the follow page was asked: the list leaves the open sheet as it was, both on +1 (control) 4ms
+     ✓ L1 (A6) with a write number on the follow page: it accounts for the thumb, both on −1 (control) 4ms
+     ✓ L2 first page −1 without `rated` after a thumb +1 here, sheet opened before the list is asked: sheet and Verlauf agree 4ms
+     × L2 first page −1 without `rated` after a thumb +1 here, sheet opened between ask and answer: sheet and Verlauf agree 33ms
+     × L2 first page −1 without `rated` after a thumb +1 here, sheet opened after the answer: sheet and Verlauf agree 6ms
+     ✓ L3 a known higher write number outranks a later snapshot and later Verlauf pages without one (control) 4ms
+     ✓ L4 known write 6 (−1) and a thumb +1 given here: a follow page −1 without `rated` leaves both on +1 (control) 3ms
+     ✓ L5 `rated: 0` is a write number, unlike a missing one: the A6 follow page with rated 0 agrees on −1 (control) 6ms
+     ✓ L6 one millisecond, first page false: a thumb +1 given after the list was asked stays above its −1 without `rated` (control) 7ms
+     ✓ L6 one millisecond, first page true: a thumb +1 given after the list was asked stays above its −1 without `rated` (control) 10ms
+     ✓ L6 ordered milliseconds, first page false: a thumb +1 given after the list was asked stays above its −1 without `rated` (control) 7ms
+     ✓ L6 ordered milliseconds, first page true: a thumb +1 given after the list was asked stays above its −1 without `rated` (control) 17ms
+     ✓ L7 snapshot −1 without `rated` after a thumb +1 here (one millisecond), sheet open: sheet and Verlauf agree 4ms
+     × L7 snapshot −1 without `rated` after a thumb +1 here (ordered milliseconds), sheet open: sheet and Verlauf agree 3ms
+     ✓ L8 after the A6 state, a younger read with a write number (a numbered first page) brings sheet and Verlauf together on it (control) 3ms
+     ✓ L8 after the A6 state, a younger read with a write number (a numbered snapshot) brings sheet and Verlauf together on it (control) 4ms
+     ✓ L9 two songs: a follow page without `rated` listing only Y tells X nothing (control) 3ms
+ ✓ test/core/history-audit.test.ts (17 tests) 568ms
+   ✓ history audit (synthetic) (17)
+     ✓ stays fast and linear on a long history of one song 449ms
+ ✓ test/client/rate-sheet-open-value.test.ts (14 tests) 120ms
+ ✓ test/client/history-ratings-retry.test.ts (4 tests) 511ms
+   ✓ timeout, then the same decision refused twice (429, 400), several looks: unclear throughout; the original arrives later — stored once, found 301ms
+ ✓ test/spotify/usage.test.ts (10 tests) 633ms
+ ✓ test/worker/native-bridge.test.ts (7 tests) 1268ms
+   ✓ real local bridge with HA REST fixture (4)
+     ✓ checkpoints 1:37, trusted native transition, disconnect and restart continuity 414ms
+   ✓ keeps a failed native service intent explicit across retry and bridge restart 315ms
+ ✓ test/hub/occurrence-skip.test.ts (7 tests) 989ms
+   ✓ control: bound to the occurrence playing now, Nie wieder stores and skips it once 318ms
+ ✓ test/client/release-notice.test.ts (11 tests) 20ms
+ ✓ test/hub/guest-device.test.ts (7 tests) 2835ms
+   ✓ a device that always counts as guest (7)
+     ✓ music on it never counts; back on the phone it counts again 1106ms
+     ✓ a device of the same name that was not chosen never counts as guest 466ms
+     ✓ a look without a device id while music plays on is no switch: guest time runs to its own end 529ms
+ ✓ test/hub/budget.test.ts (2 tests) 22645ms
+   ✓ free-plan row budget per listener-day (DO evicted between requests) (2)
+     ✓ a typical account: 9 stations, 15 000 remembered songs 10208ms
+     ✓ at the station limit: 30 stations, 25 000 songs, 300 followed playlists 12434ms
+ ✓ test/hub/skip-retest.test.ts (3 tests) 233ms
+ ✓ test/worker/genre-userhub.test.ts (5 tests) 411ms
+ ✓ test/client/home-answers.test.ts (9 tests) 27ms
+ ✓ test/spotify/availability.test.ts (10 tests) 335ms
+ ✓ test/hub/discovery.test.ts (10 tests) 2432ms
+   ✓ discovery (5)
+     ✓ finds unknown songs by the station's artists and mixes them into the deck 434ms
+     ✓ uses AI suggestions only after verifying them on Spotify 478ms
+     ✓ keeps a discovery the listener likes in its own playlist 596ms
+     ✓ drops a discovery the listener turns down 512ms
+ ✓ test/client/history-search.test.ts (11 tests) 41ms
+ ✓ test/hub/skips-truth.test.ts (7 tests) 38273ms
+   ✓ early skips against ground truth (4)
+     ✓ normal listening: finds the real skips and invents none 2623ms
+     ✓ car stop (the player holds the paused playlist while it is rewritten), then skips 4109ms
+     ✓ long stop with no player visible, nobody skips: nothing booked (later_less) 5197ms
+     ✓ long stop with no player visible, nobody skips: nothing booked (ban) 2471ms
+   ✓ early skips after a car stop, whatever Spotify does on resume (3)
+     ✓ never books a song that was not skipped early (later_less) 6498ms
+     ✓ never books a song that was not skipped early (consume) 9962ms
+     ✓ never books a song that was not skipped early (ban) 7404ms
+ ✓ test/hub/refused-start.test.ts (10 tests) 721ms
+ ✓ test/client/history-ratings-list.test.ts (5 tests) 40ms
+ ✓ test/client/rate-sheet-override-identity.repro.test.ts (3 tests) 39ms
+ ✓ test/core/retest.test.ts (6 tests) 25ms
+ ✓ test/hub/quota.test.ts (6 tests) 355ms
+ ✓ test/client/store-refusal.test.ts (6 tests) 34ms
+ ✓ test/fallback/compat-controller.test.ts (2 tests) 500ms
+   ✓ +1 saved on the current surface, -1 on the fallback sheet, „Rückgängig“ on the page left open: a conflict; -1 shown and kept 449ms
+ ✓ test/hub/history-preview.test.ts (3 tests) 874ms
+   ✓ history preview: the hub's part (3)
+     ✓ looks up only a stored Verlauf row, by song and time 548ms
+ ✓ test/hub/jetzt-recovery.test.ts (7 tests) 497ms
+ ✓ test/worker/preview-userhub.test.ts (4 tests) 946ms
+   ✓ asks Deezer outside the lock and answers the session that asked 347ms
+ ✓ test/hub/observation-policy.test.ts (21 tests) 28ms
+ ✓ test/worker/native-orchestrator.test.ts (3 tests) 330ms
+ ❯ test/hub/robustness.test.ts (117 tests | 2 failed) 188311ms
+   ✓ car stop: the deck is rewritten while the player is paused in it (RT-1) (7)
+     ✓ books nothing for a song that never played (later_less) 755ms
+     ✓ books nothing for a song that never played (ban) 376ms
+     ✓ books nothing for a song that never played (consume) 522ms
+     ✓ never books a skip when nobody skipped, whatever order Spotify resumes in (650 songs) 749ms
+     ✓ never books a skip when nobody skipped, whatever order Spotify resumes in (700 songs) 1612ms
+     ✓ never books a skip when nobody skipped, whatever order Spotify resumes in (750 songs) 1270ms
+     ✓ still books a real early skip after a car stop 627ms
+   ✓ a source playlist deleted in Spotify (RT-3) (2)
+     ✓ plays on without it, says so, and does not keep polling 1107ms
+     ✓ takes the playlist back when the listener follows it again 775ms
+   ✓ a big playlist collection read over several invocations (RT-5) (1)
+     ✓ keeps every playlist read in an earlier invocation 771ms
+   ✓ plays that reach recently-played late (RT-2) (1)
+     ✓ counts offline listening that shows up after newer plays, exactly once 443ms
+   ✓ a rewrite continues what a player may still have loaded (1)
+     ✓ a mix changed in the app applies at the next start from the app 510ms
+   ✓ a skip booked before its play showed up (1)
+     ✓ is taken back exactly once when the play arrives late 511ms
+   ✓ the station limit (1)
+     ✓ refuses more stations than the free plan's budget allows, before creating any 598ms
+   ✓ the consume rule with Spotify's list lagging behind (NF-6) (1)
+     ✓ ends a round only when every song was heard or used up once 1510ms
+   ✓ Spotify showing no player for a moment (NF-9) (1)
+     ✓ does not rewrite the deck under someone listening 1112ms
+   ✓ a song turned down that a player still has queued (1)
+     ✓ is moved past as soon as it comes up in a station 555ms
+   ✓ a small station after a car stop (NN-03/04) (4)
+     ✓ retains the unfinished entry and every ordered song ahead (60 songs) 203ms
+     ✓ retains the unfinished entry and every ordered song ahead (100 songs) 286ms
+     ✓ retains the unfinished entry and every ordered song ahead (200 songs) 268ms
+     ✓ retains the unfinished entry and every ordered song ahead (300 songs) 246ms
+   ✓ skip rules the hub sees with the app closed (red-team 4) (2)
+     ✓ a thumb up lifts a ban the skip rule set 285ms
+     ✓ under consume, only a skip seen playing uses the song up 204ms
+   ✓ songs a player brings back on its own (red-team 5) (3)
+     ✓ skips a song turned down while the player held the station (30 min pause) 559ms
+     ✓ skips a song turned down while the player held the station (480 min pause) 6948ms
+     ✓ skips a turned-down song every time it comes up, not only the first 1001ms
+   ❯ the listener's own choices and long stops (red-team 6) (5)
+     ✓ leaves a song the listener queues alone, even one heard today 1457ms
+     ✓ leaves a song the listener queues alone, even one heard today (guest mode) 1449ms
+     × still skips a turned-down song an old order brings back after 13 h 20075ms
+     × still skips a turned-down song an old order brings back after 20 h 20007ms
+     ✓ without Spotify access the hub looks only a few times an hour 761ms
+   ✓ the seventh review's cases (1)
+     ✓ a guest's early skip shortly before guest mode ends stays out of memory 920ms
+   ✓ the eighth review's cases (4)
+     ✓ a guest's skip 30 s before guest mode ends stays the guest's 740ms
+     ✓ a guest's skip 150 s before guest mode ends stays the guest's 1048ms
+     ✓ a song turned down during a 40-h hold is caught after a skip by hand onto it 6936ms
+     ✓ in "Alles", never played before, a song the listener queues plays 4177ms
+   ✓ the ninth review's cases (2)
+     ✓ a guest's skip stays the guest's when the owner switches guest mode off and taps the station 918ms
+     ✓ a turned-down song is skipped after a weekend with the phone out of sight 37215ms
+   ✓ the tenth look: older orders and the edges of guest time (3)
+     ✓ a song still playing when guest mode goes off: the guest's unless the owner hears 30 s of it (skips it) 447ms
+     ✓ a song still playing when guest mode goes off: the guest's unless the owner hears 30 s of it (hears it on) 705ms
+     ✓ a song that ended just as guest mode came on stays the owner's 432ms
+   ✓ the tenth review's cases (3)
+     ✓ the owner's short plays right after guest mode goes off count 472ms
+     ✓ after guest mode ran out on its own, the song running then is the guest's, the next ones count 799ms
+     ✓ a guest's play of a song the owner skipped leaves the skip and the ban 645ms
+   ✓ the eleventh review's cases (2)
+     ✓ a guest who skips just before guest mode goes off: the song then playing stays the guest's when the owner leaves it 587ms
+     ✓ a guest's play of a song the owner left minutes before leaves the owner's skip and ban 380ms
+   ✓ the twelfth review's cases (2)
+     ✓ a song from further down the station, queued, books no skip for the songs in between 398ms
+     ✓ a guest who skips just after the last look: the next song stays the guest's when the owner leaves it 416ms
+   ✓ the thirteenth review's cases (1)
+     ✓ guest mode off after a look at a paused player: the owner's next song counts 524ms
+   ✓ the fourteenth review's cases (4)
+     ✓ two songs from further up, queued in order, book no skip for the songs between them 518ms
+     ✓ skips that end right as the song seen last would have: still booked 357ms
+     ✓ the play of the song before shows up late, after a stop: the skips booked meanwhile go 306ms
+     ✓ a song queued from a few places ahead, then the listener stops: no skip for the songs between 461ms
+   ✓ the fifteenth review's cases (1)
+     ✓ a private session in Spotify books no skip, not even a ban 770ms
+   ✓ the sixteenth review's cases (4)
+     ✓ a skip never booked (guest) takes no earlier skip back when the song plays later 226ms
+     ✓ a skip never booked (private) takes no earlier skip back when the song plays later 517ms
+     ✓ a private session: what true-shuffle saw heard counts, once 1074ms
+     ✓ a private session Spotify lists after all: what true-shuffle saw heard counts, once 1216ms
+   ✓ the seventeenth review's cases (5)
+     ✓ a private session in a playlist of one's own: every song heard is counted 726ms
+     ✓ a private session in a playlist of one's own, paused and resumed: what plays after counts 516ms
+     ✓ a private session: a song left before 30 s is not counted, even after a pause 403ms
+     ✓ a private session that ends while a song heard past 30 s is paused: it still counts 334ms
+     ✓ a play arriving late takes back the skip it proves wrong, not the latest one 30ms
+   ✓ the eighteenth review's cases (7)
+     ✓ a moment without a player does not end a private session 778ms
+     ✓ a private session begun hours after the last one is seen within minutes 1363ms
+     ✓ a song paused after a minute does not come back when the station starts again 437ms
+     ✓ a song paused after a minute in a private session does not come back when the station starts again 1060ms
+     ✓ a private play paused for ten minutes counts once 333ms
+     ✓ a private play paused for ten minutes counts once (Spotify lists it) 321ms
+     ✓ a private session: a song seeked far and left after 20 s is not counted 246ms
+   ✓ the nineteenth review's cases (7)
+     ✓ a station tapped again in the app: the song shown is not replayed, and never booked as a skip 294ms
+     ✓ a start that fails leaves the song playing on untouched 254ms
+     ✓ the guest's paused song stays out of memory when the owner starts a station later 644ms
+     ✓ a song tapped at place 1 in Spotify, then the station started from the app: it does not come back 962ms
+     ✓ a song tapped at place 26 in Spotify, then the station started from the app: it does not come back 905ms
+     ✓ a private song paused for hours and heard to its end is stamped at its end 340ms
+     ✓ a private session whose player vanishes ends after six hours: no warning, no fast looks after a week 11257ms
+   ✓ the twentieth review's cases (7)
+     ✓ a song a start from the app replaced counts once and stays away 2001ms
+     ✓ a song a start from the app replaced counts once and stays away (Spotify lists it) 1608ms
+     ✓ the guest's paused song stays the guest's, also when Spotify lists it at the owner's start (hand) 433ms
+     ✓ the guest's paused song stays the guest's, also when Spotify lists it at the owner's start (timer) 371ms
+     ✓ the guest's paused song, resumed by the owner after the guest time, counts 175ms
+     ✓ a private song paused with seconds left is stamped when it really ended 218ms
+     ✓ a private player left paused in sight ends after six hours 8361ms
+   ✓ the twenty-first review's cases (7)
+     ✓ only the one play across the end of guest time is the guest's (hand) 337ms
+     ✓ only the one play across the end of guest time is the guest's (timer) 509ms
+     ✓ two starts within minutes: both replaced songs count once 449ms
+     ✓ two starts within minutes: both replaced songs count once (Spotify lists them) 415ms
+     ✓ once Spotify is known to list replaced songs, a song sought past 30 s is not counted 390ms
+     ✓ once Spotify is known to list replaced songs, a song sought past 30 s is not counted (paused) 423ms
+     ✓ guest time and the two days after it write the guest record only when it changes 1113ms
+   ✓ the twenty-second review's cases (11)
+     ✓ a song heard a minute and replaced by a start in Spotify (the same playlist) counts once 167ms
+     ✓ a song heard a minute and replaced by a start in Spotify (another playlist) counts once 188ms
+     ✓ a song heard a minute and replaced by a start in Spotify (the same playlist) counts once (Spotify lists it) 183ms
+     ✓ a song heard a minute and replaced by a start in Spotify (another playlist) counts once (Spotify lists it) 228ms
+     ✓ the guest's play across the end leaves the owner's earlier skip and ban 296ms
+     ✓ a seek after guest time does not hand the guest's play to the owner (hand) 223ms
+     ✓ a seek after guest time does not hand the guest's play to the owner (timer) 2464ms
+     ✓ a second guest time closes the first one's last play 357ms
+     ✓ a late listing of the song's play before does not make Spotify's word decide 430ms
+     ✓ outside a station, the play across the end heard to its end counts for the owner (hand) 147ms
+     ✓ outside a station, the play across the end heard to its end counts for the owner (timer) 210ms
+   ✓ the twenty-third review's cases (6)
+     ✓ the guest's song paused out of sight and left by the owner the next day stays the guest's (app) 529ms
+     ✓ the guest's song paused out of sight and left by the owner the next day stays the guest's (spotify) 594ms
+     ✓ a song seen playing a minute, paused, then out of sight counts when a start replaces it (app) 338ms
+     ✓ a song seen playing a minute, paused, then out of sight counts when a start replaces it (spotify) 283ms
+     ✓ a guest's song no look saw, paused across the end, stays the guest's (start) 460ms
+     ✓ a guest's song no look saw, paused across the end, stays the guest's (resume-skip) 824ms
+   ✓ hearts set in Spotify (3)
+     ✓ a heart set in Spotify (CarPlay, a watch) makes a favourite within minutes 200ms
+     ✓ an old heart Spotify greys out is no new heart, not even after a full import 5633ms
+     ✓ a heart seen while the full import runs survives its end 119ms
+   ✓ the twenty-fourth review's cases (3)
+     ✓ RT24-01: the guest's song paused across the end and resumed by the owner stays the guest's 1257ms
+     ✓ RT24-01: listings wait for a look that shows a song (a podcast after guest time) 665ms
+     ✓ RT24-02: a song played again after it ran out is a second play 842ms
+   ✓ the twenty-sixth review's cases (3)
+     ✓ RT26-01: listings held after a guest time are kept, none falls out of Spotify's last 50 1126ms
+     ✓ RT28-02: plays lost during a guest hold (more than 50 between two reads) are logged 1194ms
+     ✓ RT26-04: the guest's song resumed by the owner and heard to its end counts for the owner 535ms
+ ✓ test/worker/rating-userhub.test.ts (3 tests) 303ms
+ ✓ test/hub/do-reads-budget.test.ts (1 test) 6966ms
+   ✓ one day (4 h visible playback + 20 h paused) reads at most 10 % of what 1.2.0 read 6964ms
+ ✓ test/worker/native.test.ts (6 tests) 77ms
+ ✓ test/client/pending-mutations.test.ts (7 tests) 24ms
+ ✓ test/client/rate-sheet-override-coverage.test.ts (3 tests) 26ms
+ ✓ test/spotify/gate.test.ts (5 tests) 576ms
+   ✓ NN-09 deployment-wide provider gate (5)
+     ✓ confirmed operation survives same-user eviction without blocking untested other user 510ms
+ ✓ test/spotify/artist-scope.test.ts (8 tests) 801ms
+ ✓ test/client/song-tags.test.ts (10 tests) 29ms
+ ✓ test/shared/release.test.ts (5 tests) 25ms
+ ✓ test/hub/selection-ranking.test.ts (1 test) 170ms
+ ✓ test/hub/recovery.test.ts (2 tests) 179ms
+ ✓ test/hub/retest.test.ts (3 tests) 546ms
+   ✓ a deck carries retests of shunned songs; one plays and shows as such 417ms
+ ✓ test/worker/storage-limit.test.ts (5 tests) 88ms
+ ✓ test/client/rate-sheet-list-freshness.repro.test.ts (1 test) 23ms
+ ✓ test/hub/rated-pairs.test.ts (1 test) 337ms
+   ✓ queue, now playing and Verlauf: each song's thumb comes with the write number it stands at 334ms
+ ✓ test/worker/native-rolling.test.ts (1 test) 1064ms
+   ✓ actual bridge functions keep 10000 rolling native occurrences and same-epoch journal bounded 1062ms
+ ✓ test/worker/storage-limit-userhub.test.ts (3 tests) 66ms
+ ✓ test/hub/request-pressure.test.ts (1 test) 2966ms
+   ✓ NN-09 finite request-pressure measurements (1)
+     ✓ records visible, hidden, paused, device, reload and three-tab windows 2963ms
+ ✓ test/client/upcoming.test.ts (6 tests) 23ms
+ ✓ test/worker/remote-key.test.ts (2 tests) 45ms
+ ✓ test/hub/history-search.test.ts (1 test) 2998ms
+   ✓ 20 searches: one load of the Verlauf, then only the plays after it 2997ms
+ ✓ test/client/cassette-label.test.ts (2 tests) 9ms
+ ✓ test/hub/volume.test.ts (1 test) 256ms
+ ✓ test/core/song-progress.test.ts (6 tests) 12ms
+ ✓ test/spotify/rpc.test.ts (2 tests) 20ms
+ ✓ test/client/app-update.test.ts (3 tests) 10ms
+ ✓ test/hub/usage-audit.test.ts (1 test) 9807ms
+   ✓ audits full-day Spotify pressure and continued history during a device-only quota 9802ms
+ ✓ test/hub/play-from-history.test.ts (1 test) 396ms
+   ✓ plays exactly the Verlauf song on the device seen, only when asked with that device 394ms
+ ✓ test/shared/rating-number.test.ts (3 tests) 5ms
+ ✓ test/hub/genres.test.ts (2 tests) 4ms
+
+ Test Files  2 failed | 95 passed (97)
+      Tests  5 failed | 1402 passed (1407)
+   Start at  02:26:43
+   Duration  201.45s (tests 94%, import 4%, transform 2%)
+
+JSON report written to /tmp/ts-vitest-1424.json
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+ FAIL  test/hub/robustness.test.ts > the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
+Error: Test timed out in 20000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ test/hub/robustness.test.ts:525:3
+    523|
+    524|  for (const hours of [13, 20])
+    525|   it(`still skips a turned-down song an old order brings back after ${…
+       |   ^
+    526|    const h = await onboarded({ tracks: 600 });
+    527|    const sid = h.stationIds[0]!;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  test/client/rating-legacy/read-compat.test.ts > legacy reads without a write number > L2 first page −1 without `rated` after a thumb +1 here, sheet opened between ask and answer: sheet and Verlauf agree
+AssertionError: sheet and Verlauf for track-x: {"sheet":1,"verlauf":-1}: expected 1 to be -1 // Object.is equality
+
+- Expected
++ Received
+
+- -1
++ 1
+
+ ❯ expectAgree test/client/rating-legacy/read-compat.test.ts:57:71
+     55| function expectAgree(id: string) {
+     56|  const v = view(id);
+     57|  expect(v.sheet, `sheet and Verlauf for ${id}: ${JSON.stringify(v)}`).…
+       |                                                                       ^
+     58|  return v;
+     59| }
+ ❯ test/client/rating-legacy/read-compat.test.ts:139:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  test/client/rating-legacy/read-compat.test.ts > legacy reads without a write number > L2 first page −1 without `rated` after a thumb +1 here, sheet opened after the answer: sheet and Verlauf agree
+AssertionError: sheet and Verlauf for track-x: {"sheet":0,"verlauf":-1}: expected +0 to be -1 // Object.is equality
+
+- Expected
++ Received
+
+- -1
++ 0
+
+ ❯ expectAgree test/client/rating-legacy/read-compat.test.ts:57:71
+     55| function expectAgree(id: string) {
+     56|  const v = view(id);
+     57|  expect(v.sheet, `sheet and Verlauf for ${id}: ${JSON.stringify(v)}`).…
+       |                                                                       ^
+     58|  return v;
+     59| }
+ ❯ test/client/rating-legacy/read-compat.test.ts:139:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  test/client/rating-legacy/read-compat.test.ts > legacy reads without a write number > L7 snapshot −1 without `rated` after a thumb +1 here (ordered milliseconds), sheet open: sheet and Verlauf agree
+AssertionError: sheet and Verlauf for track-x: {"sheet":-1,"verlauf":0}: expected -1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ -1
+
+ ❯ expectAgree test/client/rating-legacy/read-compat.test.ts:57:71
+     55| function expectAgree(id: string) {
+     56|  const v = view(id);
+     57|  expect(v.sheet, `sheet and Verlauf for ${id}: ${JSON.stringify(v)}`).…
+       |                                                                       ^
+     58|  return v;
+     59| }
+ ❯ test/client/rating-legacy/read-compat.test.ts:201:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+known-failures: 1402 passed, 5 failed (3 known)
+NEW FAILURE: the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 13 h
+NEW FAILURE: the listener's own choices and long stops (red-team 6) > still skips a turned-down song an old order brings back after 20 h
