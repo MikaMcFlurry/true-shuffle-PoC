@@ -1,0 +1,26 @@
+[
+  {
+    "width": 390,
+    "colorScheme": "light",
+    "loginVisible": true,
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "colorScheme": "dark",
+    "loginVisible": true,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "colorScheme": "light",
+    "loginVisible": true,
+    "overflow": false
+  },
+  {
+    "width": 1440,
+    "colorScheme": "dark",
+    "loginVisible": true,
+    "overflow": false
+  }
+]
